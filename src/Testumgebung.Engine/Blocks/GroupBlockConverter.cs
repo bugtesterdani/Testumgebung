@@ -63,6 +63,7 @@ public static class GroupBlockConverter
             var locals = new HashSet<string>(parentLocals, StringComparer.Ordinal);
             // Jede Gruppe besitzt ihr eigenes Ergebnis; es ist keine äußere Port-Abhängigkeit.
             locals.Add(Scope.GroupResultVariable);
+            locals.Add(Scope.StationVariable);
             foreach (var variable in group2.Variables) locals.Add(variable.Name);
             if (group2.Resources.Count > 0) locals.Add(TestRun.ResourcesAcquiredVariable);
             Expr(group2.EntryCondition, locals);

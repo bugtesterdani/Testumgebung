@@ -11,6 +11,8 @@ Anmelden (oben rechts) mit dem Recht **Entwickeln**. Die Entwickleransicht öffn
   und eine **Exit-Gruppe** (läuft immer, auch bei Abbruch).
 * **Variablen** gehören zu Gruppen; Untergruppen sehen äußere Variablen, `../Name` sucht ab der Elterngruppe. Gemeinsame
   Auftragsdaten stehen im Hauptablauf (Projekt-Eigenschaften).
+  Die schreibgeschützte Systemvariable `Pruefplatz` liefert automatisch den Namen des aufrufenden Platzes,
+  auch in Codebibliotheken. Beispiele und Regeln: [Prüfplatz auslesen](../pruefplatzvariable.md).
 * **Werkerinteraktion**: Anweisung, Bild mit Bestätigung, Eingabe oder Auswahl; Datentyp, Pflicht, Standardwert, erlaubte
   Werte/Bereich, auf Antwort warten oder fortsetzen, Inhalt ersetzt vorherigen oder bleibt bis Gruppenende.
   Optional spielt **Audiodatei** eine externe MP3-/WAV-Datei vom Laufwerk oder über HTTP/HTTPS während des Wartens wiederholt ab.

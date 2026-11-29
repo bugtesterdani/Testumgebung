@@ -59,7 +59,7 @@ public sealed class VariableRowViewModel : ObservableObject
 
     public VariableDefinition? ToDefinition()
     {
-        if (Name == Scope.GroupResultVariable)
+        if (Scope.IsSystemVariable(Name))
         {
             Error = "Schreibgeschützte Systemvariable";
             return null;

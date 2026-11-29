@@ -8,6 +8,7 @@ using System.Globalization;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Code;
 using Testumgebung.Domain.Definitions;
+using Testumgebung.Domain.Scopes;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Persistence;
 using Testumgebung.Presentation.Mvvm;
@@ -19,10 +20,12 @@ internal static class CodeHelp
     public static string For(CodeLanguage language) => language switch
     {
         CodeLanguage.Python =>
+            "Pruefplatz: schreibgeschützter Name des aufrufenden Prüfplatzes. " +
             "Rückgabe: Pass(wert), Fail(meldung, wert), Error(meldung), Measured(wert, min, max, einheit). " +
             "Hardware: read(res), write(res, wert). Werker: ask(text), ask_number(text, min, max, einheit), confirm(text). " +
             "Sonstiges: log(text), live_output(text, percent, status), var(\"../Name\"), set_var(\"Name\", wert), sleep(s), cancelled().",
         CodeLanguage.Cpp =>
+            "Pruefplatz: schreibgeschützter Name des aufrufenden Prüfplatzes. " +
             "C++17-Funktionsrumpf. Rückgabe: Pass(wert), Fail(meldung, wert), Error(meldung), Measured(wert, min, max, einheit). " +
             "Hardware: Read(res), Write(res, wert). Werker: AskNumber(text, min, max, einheit), Confirm(text). " +
             "Sonstiges: Log(text), Var(\"../Name\"), VarText(…), SetVar(…), Sleep(ms), IsCancelled(). Typen: double, long long, bool, std::string.",
@@ -31,6 +34,7 @@ internal static class CodeHelp
             "(double, int32, LVBoolean, C-String), Ausgänge als Zeiger, String-Ausgang als (Puffer, Länge). " +
             "Optional: Int-Ausgang „Bewertung“ (0–3) und String-Ausgang „Fehler“. Bearbeitung extern in LabVIEW.",
         _ =>
+            "Pruefplatz: schreibgeschützter Name des aufrufenden Prüfplatzes. " +
             "Rückgabe: Pass(wert), Fail(meldung, wert), Error(meldung), Measured(wert, min, max, einheit). " +
             "Hardware: Read(res), Write(res, wert). Werker: Ask(text), AskNumber(text, min, max, einheit), Confirm(text). " +
             "Sonstiges: Log(text), LiveOutput(text, percent, status), Var<T>(\"../Name\"), SetVar(\"Name\", wert), Sleep(ms), IsCancelled.",
@@ -283,6 +287,11 @@ public sealed class PortRowViewModel : ObservableObject
 
     public CodePort? ToPort()
     {
+        if (Name == Scope.StationVariable)
+        {
+            Error = "Schreibgeschützte Systemvariable";
+            return null;
+        }
         if (string.IsNullOrWhiteSpace(Name) || !(char.IsLetter(Name[0]) || Name[0] == '_') || !Name.All(name => char.IsLetterOrDigit(name) || name == '_'))
         {
             Error = "Ungültiger Name";
@@ -308,8 +317,10 @@ internal sealed class LibraryTestHost(TestProject project, List<string> log) : I
 {
     private readonly Testumgebung.Hardware.HardwareRegistry _hardware = SampleProjects.CreateSimulation(project).Registry;
 
-    public object Get(string path) => throw new InvalidOperationException("Bausteingrenze: kein impliziter Zugriff auf äußere Variablen.");
-    public void Set(string path, object? value) => throw new InvalidOperationException("Bausteingrenze: kein impliziter Zugriff auf äußere Variablen.");
+    public object Get(string path) => path == Scope.StationVariable ? "" : throw new InvalidOperationException("Bausteingrenze: kein impliziter Zugriff auf äußere Variablen.");
+    public void Set(string path, object? value) => throw new InvalidOperationException(path == Scope.StationVariable
+        ? $"Systemvariable '{path}' ist schreibgeschützt."
+        : "Bausteingrenze: kein impliziter Zugriff auf äußere Variablen.");
 
     public Task<double> ReadAsync(string resource)
     {
@@ -499,7 +510,7 @@ public sealed class LibraryBlockViewModel : ObservableObject
             if (Block.Language == CodeLanguage.Python)
                 runtime = runtime.WithPythonEnvironment(definition.PythonEnvironmentId,
                     definition.Root.Variables.FirstOrDefault(variable => variable.Name == "PythonVenv" && variable.Type == VarType.String)?.Initial as string);
-            var result = await runtime.CompileAsync(new CodeRequest(Block.Language, Block.Source, Block.Ports) { Assemblies = _editor.Project.Definition.Assemblies }, CancellationToken.None);
+            var result = await runtime.CompileAsync(new CodeRequest(Block.Language, Block.Source, StationCodeContext.Ports(Block.Ports, Block.Language)) { Assemblies = _editor.Project.Definition.Assemblies }, CancellationToken.None);
             Diagnostics.Clear();
             foreach (var diagnostic in result.Diagnostics) Diagnostics.Add(diagnostic);
             BuildOk = result.Success;
@@ -539,12 +550,14 @@ public sealed class LibraryBlockViewModel : ObservableObject
             }
             var values = Block.Ports.Where(port => port.IsInput)
                 .ToDictionary(port => port.Name, port => (object?)(port.TestValue ?? TypedValue.Default(port.Type)));
+            values[Scope.StationVariable] = "";
             var definition = _editor.Project.Definition;
             if (Block.Language == CodeLanguage.Python)
                 runtime = runtime.WithPythonEnvironment(definition.PythonEnvironmentId,
                     definition.Root.Variables.FirstOrDefault(variable => variable.Name == "PythonVenv" && variable.Type == VarType.String)?.Initial as string);
-            var result = await runtime.InvokeAsync(new CodeRequest(Block.Language, Block.Source, Block.Ports, InvocationId) { Assemblies = _editor.Project.Definition.Assemblies }, values,
+            var result = await runtime.InvokeAsync(new CodeRequest(Block.Language, Block.Source, StationCodeContext.Ports(Block.Ports, Block.Language), InvocationId) { Assemblies = _editor.Project.Definition.Assemblies }, values,
                 new LibraryTestHost(_editor.Project, log), TimeSpan.FromSeconds(5), CancellationToken.None);
+            StationCodeContext.Verify(result, "");
             var outputs = Block.Ports.Where(port => port.IsOutput && result.Values.ContainsKey(port.Name))
                 .Select(port => $"{port.Name} = {Show(result.Values[port.Name])}");
             TestResult = $"{result.Rating.ToDisplay()}"

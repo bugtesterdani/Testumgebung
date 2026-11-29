@@ -69,6 +69,10 @@ public sealed class Scope : IValueResolver
     /// <summary>Live-Teilbewertung dieser Gruppeninstanz: NRESULT, PASS, FAIL oder ERROR.</summary>
     public const string GroupResultVariable = "GruppenErgebnis";
 
+    /// <summary>Konfigurierter Name des aufrufenden Prüfplatzes; leer ohne Platzkontext.</summary>
+    public const string StationVariable = "Pruefplatz";
+    public static bool IsSystemVariable(string name) => name is GroupResultVariable or StationVariable;
+
     /// <summary>Gemeinsame Quelle für Engine-Aggregation und Systemvariable; parallele Zugriffe sind atomar.</summary>
     public ResultAccumulator GroupResult { get; } = new();
 
@@ -102,11 +106,15 @@ public sealed class Scope : IValueResolver
         get { lock (SyncRoot) return _variables.Values.ToList(); }
     }
 
-    public static Scope CreateFor(GroupDefinition group, Scope? parent)
+    public static Scope CreateFor(GroupDefinition group, Scope? parent) => CreateFor(group, parent, null);
+
+    public static Scope CreateFor(GroupDefinition group, Scope? parent, string? stationName)
     {
         var scope = new Scope(group.Name, parent, group.IsInterfaceBoundary, group.Id);
         foreach (var variable in group.Variables) scope.Define(variable);
         scope.DefineComputed(GroupResultVariable, VarType.String, () => scope.GroupResult.Rating.ToDisplay());
+        var station = stationName ?? (parent?.TryLookup(StationVariable, out var inherited, out _) == true ? (string)inherited.Value : "");
+        scope.DefineComputed(StationVariable, VarType.String, () => station);
         return scope;
     }
 
@@ -115,7 +123,7 @@ public sealed class Scope : IValueResolver
 
     public Variable Define(string name, VarType type, object? initial = null)
     {
-        if (name == GroupResultVariable) throw new InvalidOperationException($"Systemvariable '{name}' darf nicht selbst definiert werden.");
+        if (IsSystemVariable(name)) throw new InvalidOperationException($"Systemvariable '{name}' darf nicht selbst definiert werden.");
         if (name.Contains('/')) throw new ArgumentException($"Ungültiger Variablenname '{name}'.", nameof(name));
         var variable = new Variable(name, type, initial is null ? TypedValue.Default(type) : TypedValue.Coerce(initial, type), this);
         lock (SyncRoot)

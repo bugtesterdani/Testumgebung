@@ -98,7 +98,7 @@ public sealed class ExpressionBuilderViewModel : ObservableObject
     private static bool IsStatusVariable(string path)
     {
         var name = path[(path.LastIndexOf('/') + 1)..];
-        return name is Domain.Scopes.Scope.GroupResultVariable or Engine.TestRun.ResourcesAcquiredVariable;
+        return Domain.Scopes.Scope.IsSystemVariable(name) || name == Engine.TestRun.ResourcesAcquiredVariable;
     }
     private VarType? SlotType()
     {

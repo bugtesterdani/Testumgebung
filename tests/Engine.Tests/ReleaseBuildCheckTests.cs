@@ -52,7 +52,7 @@ public sealed class ReleaseBuildCheckTests
             Assert.Equal(new[] { CodeLanguage.Python, CodeLanguage.CSharp, CodeLanguage.Python }, runtime.Requests.Select(r => r.Language));
             Assert.Equal(new[] { "library-source", "flow-source", "" }, runtime.Requests.Select(r => r.Source));
             Assert.All(runtime.Requests, r => Assert.Same(project.Definition.Assemblies, r.Assemblies));
-            Assert.Equal("Auftrag", Assert.Single(runtime.Requests[0].Variables).Name);
+            Assert.Equal(new[] { "Auftrag", "Pruefplatz" }, runtime.Requests[0].Variables.Select(port => port.Name));
             Assert.All(checks, check => Assert.Equal(mode == "success", check.Passed));
             if (mode == "success") Assert.All(checks, check => Assert.Contains("Build OK (fixture)", check.Detail));
             if (mode == "exception") Assert.All(checks, check => Assert.Equal("compiler unavailable", check.Detail));

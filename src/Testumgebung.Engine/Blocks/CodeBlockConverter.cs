@@ -77,8 +77,8 @@ public static partial class CodeBlockConverter
         var language = BlockCatalog.ParseLanguage(codeStep.Parameters.GetValueOrDefault("Sprache") ?? "C#");
         var source = codeStep.Parameters.GetValueOrDefault("Quelltext") ?? "";
         var deps = Analyze(language, source, visible);
-        if (deps.Ports.Any(port => port.Name == Scope.GroupResultVariable && port.IsOutput))
-            throw new InvalidOperationException("GruppenErgebnis ist schreibgeschützt und kann kein Ausgang eines konvertierten Bausteins sein.");
+        if (deps.Ports.Any(port => Scope.IsSystemVariable(port.Name) && port.IsOutput))
+            throw new InvalidOperationException("Systemvariable ist schreibgeschützt und kann kein Ausgang eines konvertierten Bausteins sein.");
 
         var block = new CodeBlockDefinition(blockId, codeStep.Name)
         {
@@ -87,14 +87,14 @@ public static partial class CodeBlockConverter
             Version = "0.1",
             Description = codeStep.Description ?? $"Aus CodeBlock „{codeStep.Name}“ erstellt.",
         };
-        block.Ports.AddRange(deps.Ports);
+        block.Ports.AddRange(deps.Ports.Where(port => port.Name != Scope.StationVariable));
 
         var parameters = new Dictionary<string, string>
         {
             ["Baustein"] = blockId,
             ["Timeout"] = codeStep.Parameters.GetValueOrDefault("Timeout") ?? "5",
         };
-        foreach (var port in deps.Ports)
+        foreach (var port in block.Ports)
         {
             if (port.IsInput) parameters[BlockCatalog.InputBindingPrefix + port.Name] = port.Name;
             if (port.Direction == PortDirection.Output) parameters[BlockCatalog.OutputBindingPrefix + port.Name] = port.Name;
@@ -112,6 +112,7 @@ public static partial class CodeBlockConverter
         foreach (var group in definition.AncestorsOf(nodeId).Reverse())
         {
             if (seen.Add(Scope.GroupResultVariable)) result.Add((Scope.GroupResultVariable, VarType.String));
+            if (seen.Add(Scope.StationVariable)) result.Add((Scope.StationVariable, VarType.String));
             foreach (var variable in group.Variables)
                 if (seen.Add(variable.Name)) result.Add((variable.Name, variable.Type));
             if (group.Resources.Count > 0 && seen.Add(TestRun.ResourcesAcquiredVariable))

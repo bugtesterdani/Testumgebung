@@ -291,8 +291,7 @@ public sealed class TestDefinition
             diagnostics.Add("Hauptablauf, Init, Loop und Finalization dürfen nicht deaktiviert werden; einzelne Kinder deaktivieren.");
         foreach (var dup in GroupLibrary.GroupBy(groupBlock => groupBlock.Id).Where(group => group.Count() > 1))
             diagnostics.Add($"Baustein-Id '{dup.Key}' ist mehrfach vergeben.");
-        foreach (var block in GroupLibrary.Where(groupBlock => groupBlock.Ports.Any(port => port.Name == Scope.GroupResultVariable)))
-            diagnostics.Add($"Baustein '{block.Name}': '{Scope.GroupResultVariable}' ist für die Systemvariable reserviert und kein grafischer Portname.");
+        ValidateSystemVariables(all, diagnostics);
         foreach (var dup in all.GroupBy(node => node.Id).Where(group => group.Count() > 1))
             diagnostics.Add($"Knoten-Id '{dup.Key}' ist mehrfach vergeben.");
         foreach (var group in all.OfType<GroupDefinition>())
@@ -310,12 +309,22 @@ public sealed class TestDefinition
                     catch (ExpressionException ex) { diagnostics.Add($"Gruppe '{group.Name}': {ex.Message}"); }
                 }
             }
-            if (group.Variables.Any(variable => variable.Name == Scope.GroupResultVariable))
-                diagnostics.Add($"Gruppe '{group.Name}': '{Scope.GroupResultVariable}' ist eine schreibgeschützte Systemvariable.");
             foreach (var dupVar in group.Variables.GroupBy(variable => variable.Name).Where(group2 => group2.Count() > 1))
                 diagnostics.Add($"Gruppe '{group.Name}': Variable '{dupVar.Key}' doppelt definiert.");
         }
         return diagnostics;
+    }
+
+    private void ValidateSystemVariables(IEnumerable<NodeDefinition> nodes, List<string> diagnostics)
+    {
+        foreach (var block in GroupLibrary)
+            foreach (var port in block.Ports.Where(port => Scope.IsSystemVariable(port.Name)))
+                diagnostics.Add($"Baustein '{block.Name}': '{port.Name}' ist für die Systemvariable reserviert und kein grafischer Portname.");
+        foreach (var block in Library.Where(block => block.Ports.Any(port => port.Name == Scope.StationVariable)))
+            diagnostics.Add($"Baustein '{block.Name}': '{Scope.StationVariable}' ist eine schreibgeschützte Systemvariable und kein Portname.");
+        foreach (var group in nodes.OfType<GroupDefinition>())
+            foreach (var variable in group.Variables.Where(variable => Scope.IsSystemVariable(variable.Name)))
+                diagnostics.Add($"Gruppe '{group.Name}': '{variable.Name}' ist eine schreibgeschützte Systemvariable.");
     }
 }
 
