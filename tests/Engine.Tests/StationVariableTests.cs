@@ -172,6 +172,26 @@ public sealed class StationVariableTests
 
     private static TestRun Run(TestDefinition definition, string station) => new(definition, new TestRunOptions
         { StationName = station, CodeRuntime = CodeBlockTests.SharedRuntime.Value });
+
+    [Theory]
+    [InlineData("C#")]
+    [InlineData("Python")]
+    [InlineData("C++")]
+    public async Task Command_line_build_accepts_library_station_context(string language)
+    {
+        var source = language == "Python" ? "log(Pruefplatz)\nreturn Pass()" : "Log(Pruefplatz); return Pass();";
+        var block = new CodeBlockDefinition("station-library", "Station library")
+            { Language = BlockCatalog.ParseLanguage(language), Source = source };
+        var definition = Test(Group("loop"));
+        definition.Library.Add(block);
+        var report = new Testumgebung.Cli.Report();
+        await Testumgebung.Cli.ProjectChecks.BuildAsync("station.tproj.json", new TestProject(definition),
+            CodeBlockTests.SharedRuntime.Value, report, CancellationToken.None);
+        var result = Assert.Single(report.Results);
+        Assert.True(result.Outcome == Testumgebung.Cli.CheckOutcome.Passed, result.Message);
+        Assert.Empty(block.Ports);
+    }
+
     private static StepDefinition Code(string language, string source, bool library) => BlockCatalog.Default.Create(
         library ? BlockCatalog.LibraryBlock : BlockCatalog.Code, "code", parameters: library
             ? new Dictionary<string, string> { ["Baustein"] = "lib", ["Timeout"] = "30" }
