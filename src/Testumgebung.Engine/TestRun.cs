@@ -217,7 +217,7 @@ public sealed class TestRun
         var parentScope = BuildDebugContext(groupId, context);
         if (group.ParsedEntryCondition is { } condition)
         {
-            var probe = Scope.CreateFor(group, parentScope);
+            var probe = Scope.CreateFor(group, parentScope, Options.StationName);
             string? refusal = null;
             try
             {
@@ -259,7 +259,7 @@ public sealed class TestRun
         if (Definition.OwningGroupBlock(nodeId) is { } block) scope = PortScope(block, new Dictionary<string, object?>());
         foreach (var ancestor in Definition.AncestorsOf(nodeId))
         {
-            scope = Scope.CreateFor(ancestor, scope);
+            scope = Scope.CreateFor(ancestor, scope, Options.StationName);
             if (ancestor.Resources.Count > 0 && !scope.TryGetLocal(ResourcesAcquiredVariable, out _))
                 scope.Define(ResourcesAcquiredVariable, VarType.Bool, false);
         }
@@ -561,7 +561,7 @@ public sealed class TestRun
             // 1. Scope initialisieren
             try
             {
-                var initialized = Scope.CreateFor(group, parentScope);
+                var initialized = Scope.CreateFor(group, parentScope, Options.StationName);
                 if (group == Definition.Root && Options.SessionPresets is { Count: > 0 } sessionPresets)
                     ApplyPresets(group, initialized, sessionPresets);
                 if (group.Resources.Count > 0 && !initialized.TryGetLocal(ResourcesAcquiredVariable, out _))

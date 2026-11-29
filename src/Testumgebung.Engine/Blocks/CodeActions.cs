@@ -7,6 +7,7 @@ using Testumgebung.Contracts;
 using Testumgebung.Domain.Code;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Domain.Expressions;
+using Testumgebung.Domain.Scopes;
 
 namespace Testumgebung.Engine.Blocks;
 
@@ -14,12 +15,14 @@ namespace Testumgebung.Engine.Blocks;
 internal sealed class StepCodeHost(IStepContext context, bool allowVariables, CodeDebugCapability capability = CodeDebugCapability.FullLineStepping) : ICodeHost
 {
     public object Get(string path)
-        => allowVariables
+        => allowVariables || path == Scope.StationVariable
             ? context.Get(path)
             : throw new InvalidOperationException("Bausteingrenze: kein impliziter Zugriff auf äußere Variablen – Eingänge verwenden.");
 
     public void Set(string path, object? value)
     {
+        if (path == Scope.StationVariable)
+            throw new InvalidOperationException($"Systemvariable '{path}' ist schreibgeschützt.");
         if (!allowVariables)
             throw new InvalidOperationException("Bausteingrenze: kein impliziter Zugriff auf äußere Variablen – Ausgänge verwenden.");
         context.Set(path, value);
@@ -151,9 +154,12 @@ public sealed class LibraryBlockAction(
             }
         }
 
+        values[Scope.StationVariable] = context.Get(Scope.StationVariable);
         var result = await runtime.InvokeAsync(
-            new CodeRequest(block.Language, block.Source, block.Ports, CodeInvocation.NextId(context), context.CodeDebugConfig) { Assemblies = context.ManagedAssemblies },
+            new CodeRequest(block.Language, block.Source, StationCodeContext.Ports(block.Ports), CodeInvocation.NextId(context), context.CodeDebugConfig) { Assemblies = context.ManagedAssemblies },
             values, new StepCodeHost(context, allowVariables: false, CodeDebug.CapabilityOf(block.Language)), abortTimeout, context.CancellationToken).ConfigureAwait(false);
+
+        StationCodeContext.Verify(result, values[Scope.StationVariable]);
 
         if (!result.Cancelled)
         {
