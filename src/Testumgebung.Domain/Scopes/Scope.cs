@@ -106,7 +106,9 @@ public sealed class Scope : IValueResolver
         get { lock (SyncRoot) return _variables.Values.ToList(); }
     }
 
-    public static Scope CreateFor(GroupDefinition group, Scope? parent, string? stationName = null)
+    public static Scope CreateFor(GroupDefinition group, Scope? parent) => CreateFor(group, parent, null);
+
+    public static Scope CreateFor(GroupDefinition group, Scope? parent, string? stationName)
     {
         var scope = new Scope(group.Name, parent, group.IsInterfaceBoundary, group.Id);
         foreach (var variable in group.Variables) scope.Define(variable);

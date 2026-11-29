@@ -310,7 +310,7 @@ public sealed partial class ReleasesViewModel : ObservableObject
     {
         var definition = project.Definition;
         var requests = new List<(string Name, CodeRequest Request)>();
-        foreach (var codeBlock in definition.Library) requests.Add(($"Baustein {codeBlock.Name} ({codeBlock.Language})", new CodeRequest(codeBlock.Language, codeBlock.Source, StationCodeContext.Ports(codeBlock.Ports)) { Assemblies = definition.Assemblies }));
+        foreach (var codeBlock in definition.Library) requests.Add(($"Baustein {codeBlock.Name} ({codeBlock.Language})", new CodeRequest(codeBlock.Language, codeBlock.Source, StationCodeContext.Ports(codeBlock.Ports, codeBlock.Language)) { Assemblies = definition.Assemblies }));
         foreach (var step in definition.EnabledNodes().OfType<StepDefinition>().Where(step2 => step2.BlockType == BlockCatalog.Code))
         {
             var ports = CodeBlockConverter.VisibleVariables(definition, step.Id).Select(variable => new CodePort(variable.Name, variable.Type, PortDirection.InOut)).ToList();

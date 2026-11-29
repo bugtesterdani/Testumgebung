@@ -156,7 +156,7 @@ public sealed class LibraryBlockAction(
 
         values[Scope.StationVariable] = context.Get(Scope.StationVariable);
         var result = await runtime.InvokeAsync(
-            new CodeRequest(block.Language, block.Source, StationCodeContext.Ports(block.Ports), CodeInvocation.NextId(context), context.CodeDebugConfig) { Assemblies = context.ManagedAssemblies },
+            new CodeRequest(block.Language, block.Source, StationCodeContext.Ports(block.Ports, block.Language), CodeInvocation.NextId(context), context.CodeDebugConfig) { Assemblies = context.ManagedAssemblies },
             values, new StepCodeHost(context, allowVariables: false, CodeDebug.CapabilityOf(block.Language)), abortTimeout, context.CancellationToken).ConfigureAwait(false);
 
         StationCodeContext.Verify(result, values[Scope.StationVariable]);
