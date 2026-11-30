@@ -51,7 +51,9 @@ public sealed class CatalogValidationTests
         var serializer = new ProjectSerializer();
         var copy = serializer.Clone(project);
         var copiedStep = Assert.IsType<StepDefinition>(copy.Definition.Find("step"));
-        Assert.Equal(value, copiedStep.Parameters[parameter]);
+        if (type == TraceBlocks.Point && parameter == TraceBlocks.AfterEndCallParameter && value == TraceBlocks.AfterEndAutomatic)
+            Assert.False(copiedStep.Parameters.ContainsKey(parameter)); // Impliziter Standard erhält bestehende Freigabe-Prüfsummen.
+        else Assert.Equal(value, copiedStep.Parameters[parameter]);
         var replacement = ProcessBlocks.Replacement(type);
         if (CurveOutputBlocks.LegacyAction(type) is { } curveAction)
             replacement = (BlockCatalog.CurveOutput, curveAction);

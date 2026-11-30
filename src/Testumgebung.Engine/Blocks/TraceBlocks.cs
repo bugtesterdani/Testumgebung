@@ -24,6 +24,15 @@ public static class TraceBlocks
         "Bei Aufnahmeende immer zur Prüflings-Exit-Gruppe (PASS / FAIL / ERROR)", ParameterKind.Bool, "false");
 
     public const string ExitDutOnEarlyStopParameter = "BeiVorzeitigemEndeZurExitGruppe";
+    // NachAufnahmeende ist bereits durch TraceEndOptions (allgemeine Exit-Auswahl) belegt.
+    public const string AfterEndCallParameter = "AufrufNachAufnahmeende";
+    public const string AfterEndAutomatic = "Automatisch", AfterEndIgnore = "Ignorieren", AfterEndError = "ERROR und Prüflings-Exit";
+
+    internal static void OmitPointDefault(StepDefinition step)
+    {
+        if (step.BlockType == Point && step.Parameters.GetValueOrDefault(AfterEndCallParameter) == AfterEndAutomatic)
+            step.Parameters.Remove(AfterEndCallParameter);
+    }
 
     internal static void ConfigureStartupWindow(StepDefinition step, IReadOnlyDictionary<string, string>? supplied)
     {
@@ -56,7 +65,11 @@ public static class TraceBlocks
         catalog.Register(new(Point, "Messpunkt ergänzen", "Messwertverläufe", "measure", "Ergänzt alle Kanäle. Eine Grenzverletzung bleibt FAIL; die zusätzliche Abbruchabweichung beendet nur die Aufnahme. Bereits beendete Aufnahmen werden nicht weiter abgefragt.",
             new[] { Name() }.Concat(ReaderParameters()).Concat([new("Zeit", "Zeit [s], leer = seit Aufnahmebeginn", ParameterKind.Expression),
                 new("VorzeitigesEndeZiel", "Vorzeitiges Ende → Boolvariable", ParameterKind.Variable),
-                new("StabilesZiel", "Stabiles Ziel erreicht → Boolvariable", ParameterKind.Variable), ExitDutOption(), ExitOnEndOption()]).ToArray(), CreatePoint));
+                new("StabilesZiel", "Stabiles Ziel erreicht → Boolvariable", ParameterKind.Variable),
+                new(AfterEndCallParameter, "Aufruf nach Aufnahmeende", ParameterKind.Choice, AfterEndAutomatic,
+                    Choices: [AfterEndAutomatic, AfterEndIgnore, AfterEndError],
+                    Hint: "Automatisch: Ruft derselbe Messpunkt eine bereits beendete Aufnahme erneut auf (nur in Wiederholungen möglich), ergibt das ERROR und die Prüflings-Exit-Gruppe startet sofort. Ein anderer Messpunkt in gerader Schrittfolge wird ignoriert."),
+                ExitDutOption(), ExitOnEndOption()]).ToArray(), CreatePoint));
         catalog.Register(new(Stop, "Verlauf beenden und bewerten", "Messwertverläufe", "measure", "Bewertet den Verlauf. Normale Grenzverletzungen und vorzeitiges Ende wegen Abweichung ergeben FAIL. Fehlende vollständige Daten ergeben ERROR. Wegen Mindeststeigung gesammelte Fenster zählen als vollständig; ausschließlich Anlaufausnahmen nicht.",
             [Name(), ResultTarget(), ExitDutOption(), ExitOnEndOption()], parameters => new DelegateAction(ctx =>
             {
@@ -182,10 +195,12 @@ public static class TraceBlocks
         var earlyStopTarget = parameters.Optional("VorzeitigesEndeZiel");
         var stableTarget = parameters.Optional("StabilesZiel");
         var exitDut = parameters.Bool(ExitDutOnEarlyStopParameter);
+        var afterEnd = parameters.Choice(AfterEndCallParameter);
         return new DelegateAction(async ctx =>
         {
-            if (ctx.Recordings.IsEnded(ctx.ProcessOwner, name)) return StepOutcome.Unrated(message: "Aufnahme bereits beendet; keine weitere Messung.")
-                with { ExitDut = parameters.Bool(ExitDutOnEndParameter) };
+            var repeated = ctx.Recordings.RegisterQuery(ctx.ProcessOwner, name, ctx.StepId);
+            if (ctx.Recordings.IsEnded(ctx.ProcessOwner, name))
+                return EndedPointOutcome(name, afterEnd, repeated, parameters.Bool(ExitDutOnEndParameter));
             if (ctx.Recordings.IsPaused(ctx.ProcessOwner, name)) return StepOutcome.Unrated(message: "Messzeit pausiert; keine Messung.");
             ValidateEarlyStopTarget(ctx, earlyStopTarget);
             if (stableTarget is not null && ctx.Get(stableTarget) is not bool)
@@ -208,6 +223,17 @@ public static class TraceBlocks
             }
             catch { ctx.Recordings.Invalidate(ctx.ProcessOwner, name); throw; }
         });
+    }
+
+    private static StepOutcome EndedPointOutcome(string name, string mode, bool repeated, bool exitOnEnd)
+    {
+        if (mode == AfterEndError || (mode == AfterEndAutomatic && repeated))
+        {
+            var reason = repeated ? "und wird in einer Wiederholung erneut abgefragt" : "und wird erneut abgefragt";
+            return StepOutcome.Error($"Aufnahme „{name}“ ist bereits beendet {reason} – Ablauffehler. Prüflings-Exit-Gruppe wird ausgeführt.")
+                with { ExitDut = true };
+        }
+        return StepOutcome.Unrated(message: "Aufnahme bereits beendet; keine weitere Messung.") with { ExitDut = exitOnEnd };
     }
     private static void ValidateEarlyStopTarget(IStepContext ctx, string? target)
     {

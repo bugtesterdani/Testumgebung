@@ -6823,6 +6823,22 @@
           "section": "Zielerkennung"
         },
         {
+          "name": "AufrufNachAufnahmeende",
+          "label": "Aufruf nach Aufnahmeende",
+          "kind": "Choice",
+          "default": "Automatisch",
+          "required": false,
+          "choices": [
+            "Automatisch",
+            "Ignorieren",
+            "ERROR und Pr\u00FCflings-Exit"
+          ],
+          "hint": "Automatisch: Ruft derselbe Messpunkt eine bereits beendete Aufnahme erneut auf (nur in Wiederholungen m\u00F6glich), ergibt das ERROR und die Pr\u00FCflings-Exit-Gruppe startet sofort. Ein anderer Messpunkt in gerader Schrittfolge wird ignoriert.",
+          "visibleWhen": null,
+          "advanced": false,
+          "section": "Grenzauswertung"
+        },
+        {
           "name": "BeiVorzeitigemEndeZurExitGruppe",
           "label": "Bei vorzeitigem Ende zur Pr\u00FCflings-Exit-Gruppe",
           "kind": "Bool",
