@@ -106,6 +106,8 @@ public sealed record TraceTargetBand(double Minimum, double Maximum, int Consecu
 /// <summary>One finite recording with a common receipt-time base for all channels.</summary>
 internal sealed class EnvelopeRecording
 {
+    private readonly HashSet<string> _queries = new(StringComparer.Ordinal);
+    public bool RegisterQuery(string stepId) => !_queries.Add(stepId);
     private readonly TraceChannelDefinition[] _channels;
     private readonly CurveEnvelope[] _envelopes;
     private readonly SlopeLimits? _slope;
@@ -599,6 +601,11 @@ public sealed class EnvelopeRecordings
     }
     public bool IsPaused(string owner, string name) { lock (_gate) return Get(owner, name).IsPaused; }
     public bool IsEnded(string owner, string name) { lock (_gate) return Get(owner, name).Ended; }
+    /// <summary>Merkt die Abfrage bis zum Neustart/Entfernen der Aufnahme; true bei derselben StepId.</summary>
+    public bool RegisterQuery(string owner, string name, string stepId)
+    {
+        lock (_gate) return Get(owner, name).RegisterQuery(stepId);
+    }
     public bool TargetReached(string owner, string name) { lock (_gate) return Get(owner, name).TargetReached; }
     public bool HasViolation(string owner, string name) { lock (_gate) return Get(owner, name).HasViolation; }
     public void Invalidate(string owner, string name) { lock (_gate) { if (_recordings.TryGetValue((owner, name), out var recording)) recording.Invalidate(); } }

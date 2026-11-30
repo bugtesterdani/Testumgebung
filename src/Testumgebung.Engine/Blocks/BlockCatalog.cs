@@ -214,6 +214,7 @@ public sealed class BlockCatalog
     public IReadOnlyList<string> Rebuild(StepDefinition step)
     {
         if (step.BlockType is null) return [];
+        TraceBlocks.OmitPointDefault(step);
         if (!TryGet(step.BlockType, out var block))
         {
             var msg = $"Unbekannter Bausteintyp '{step.BlockType}'.";
