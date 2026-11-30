@@ -189,12 +189,14 @@ public sealed class PythonEnvironments(string? workerDirectory = null, string? e
 
     public static ProcessStartInfo ConsoleStartInfo(string executable)
     {
+        executable = PythonProcessPath.Resolve(executable);
         var directory = Path.GetDirectoryName(Path.GetFullPath(executable))!;
-        if (!File.Exists(executable) || !File.Exists(Path.Combine(directory, "Konsole.ps1")))
-            throw new FileNotFoundException("Python-Umgebung oder Konsolenskript fehlt. Bitte eine neue Umgebung erstellen.");
+        var script = Path.Combine(directory, "Konsole.ps1");
+        if (!File.Exists(executable) || !File.Exists(script))
+            throw new FileNotFoundException($"Python-Umgebung oder Konsolenskript fehlt: {script}");
         var start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe"))
         { UseShellExecute = false, WorkingDirectory = directory, CreateNoWindow = false, WindowStyle = ProcessWindowStyle.Normal };
-        foreach (var argument in new[] { "-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(directory, "Konsole.ps1") })
+        foreach (var argument in new[] { "-NoProfile", "-NoExit", "-ExecutionPolicy", "Bypass", "-File", script })
             start.ArgumentList.Add(argument);
         return start;
     }

@@ -14,6 +14,27 @@ public sealed class PythonEnvironmentTests
 {
     private static string Temp() => Path.Combine(Path.GetTempPath(), "tu-python-env-tests-" + Guid.NewGuid().ToString("N"));
 
+    [Fact]
+    public void Managed_python_process_uses_existing_physical_msix_path()
+    {
+        const string family = "Testumgebung.Desktop_test";
+        var localAppData = Temp();
+        var relative = Path.Combine("Testumgebung", "PythonEnvironments", "Python-fixture", "python.exe");
+        var logical = Path.Combine(localAppData, relative);
+        var physical = Path.Combine(localAppData, "Packages", family, "LocalCache", "Local", relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(physical)!);
+        try
+        {
+            Assert.Equal(logical, PythonProcessPath.Resolve(logical, localAppData, family));
+            File.WriteAllText(physical, "fixture");
+            Assert.Equal(physical, PythonProcessPath.Resolve(logical, localAppData, family));
+            Assert.Equal(physical, PythonProcessPath.Resolve(physical, localAppData, family));
+            Assert.Equal(logical, PythonProcessPath.Resolve(logical, localAppData, null));
+            Assert.Equal("python", PythonProcessPath.Resolve("python", localAppData, family));
+        }
+        finally { Directory.Delete(localAppData, true); }
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("broken")]
