@@ -131,7 +131,11 @@ public sealed class ShellViewModel : ObservableObject
             Editor.ProjectReplaced += () =>
             {
                 if (Coordinator.IsSuggestion && Coordinator.RunningStations.Count == 0)
-                    Coordinator.Replace(StationSetup.Default(Editor.Project, Stations.Select(st => st.Name).ToList()));
+                {
+                    var setup = StationSetup.Default(Editor.Project, Stations.Select(st => st.Name).ToList());
+                    setup.Sicherheit = new() { Schleifenwaechter = Coordinator.Setup.Sicherheit.Schleifenwaechter };
+                    Coordinator.Replace(setup);
+                }
             };
         }
 

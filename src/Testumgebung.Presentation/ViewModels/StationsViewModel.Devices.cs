@@ -197,7 +197,9 @@ public sealed partial class StationsViewModel
 
     private void RestoreSuggestion()
     {
+        var safety = _draft.Sicherheit;
         _draft = StationSetup.Default(Project, _draft.Stations.Select(station => station.Name).ToList());
+        _draft.Sicherheit = safety;
         Devices.Clear();
         foreach (var device in _draft.Devices) Devices.Add(new DeviceRow(device, Edited, () => Project));
         LoadRows();

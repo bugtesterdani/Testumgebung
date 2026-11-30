@@ -46,6 +46,26 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto"
                           Visibility="{Binding DataContext.Page, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PageVis}, ConverterParameter=Settings}">
                 <StackPanel>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                            DataContext="{Binding DataContext.StationsPage, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                        <StackPanel IsEnabled="{Binding DataContext.CanManage, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · Schleifenwächter" />
+                            <CheckBox Content="Wiederholungen ohne Fortschritt überwachen" IsChecked="{Binding WatchdogEnabled}" Margin="0,0,0,8" />
+                            <TextBlock Style="{StaticResource Label}" Text="Aufeinanderfolgende Runden ohne Fortschritt (10 bis 1.000.000)" />
+                            <TextBox Text="{Binding WatchdogRounds, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,8" />
+                            <TextBlock Style="{StaticResource Label}" Text="Reaktion" />
+                            <ComboBox ItemsSource="{x:Static vm:StationsViewModel.WatchdogReactions}" SelectedItem="{Binding WatchdogReaction}" />
+                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8"
+                                       Text="Gilt für alle Prüfplätze dieses PCs, auch für freigegebene Programme. Gruppen können die Vorgabe überschreiben. ERROR beendet die Schleife und fordert im regulären Prüfling dessen Exit an. Warnung bremst weitere leere Runden. Speichern übernimmt die gesamte Prüfplatzkonfiguration; alle Prüfungen müssen beendet sein. Recht Verwalten erforderlich." />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Sicherheit und Prüfplatzkonfiguration speichern" Command="{Binding SaveCommand}" Style="{StaticResource ToolButton}" />
+                                <Button Content="Verwerfen" Command="{Binding DiscardCommand}" Style="{StaticResource ToolButton}" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource ErrorText}" Text="{Binding Error}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding CheckSummary}" TextWrapping="Wrap" Style="{StaticResource Caption}" />
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Werkeransicht" />

@@ -208,6 +208,7 @@ public sealed partial class StationViewModel
             Operator = this,
             Debugger = Debug.Controller,
             StationName = Name,
+            LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
             CodeRuntime = _codeRuntime,
             PythonVenv = pythonVenv,
             ExpectedPythonFingerprint = _runPythonFingerprint,
@@ -385,6 +386,7 @@ public sealed partial class StationViewModel
             AccessJournal = _coordinator?.Journal,
             Operator = this,
             StationName = Name,
+            LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
             CodeRuntime = _codeRuntime,
         }, runId: $"{Name.Replace(' ', '-')}-Debug");
     }

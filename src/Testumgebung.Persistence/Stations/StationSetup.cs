@@ -86,12 +86,24 @@ public sealed class StationConfig
 }
 
 /// <summary>
-/// Prüfplatzkonfiguration des Rechners (<c>%ProgramData%\Testumgebung\pruefplaetze.json</c>): Geräte, Prüfplätze und je
-/// Prüfplatz die Zuordnung abstrakter Namen zu Gerät/Kanal. Projekte bleiben geräteunabhängig.
-/// Sperrschlüssel = Gerät/Kanal: Zwei Namen für denselben Kanal eines gemeinsamen Geräts teilen eine Sperre.
+/// Rechnerweite Sicherheitsvorgaben, unabhängig vom ausgewählten Prüfprogramm.
 /// </summary>
+public sealed class SafetySettings
+{
+    public LoopWatchdogOptions Schleifenwaechter { get; set; } = new();
+}
+
+/// <summary>Prüfplätze, Gerätezuordnungen und Sicherheit in %ProgramData%/Testumgebung/pruefplaetze.json.</summary>
 public sealed class StationSetup
 {
+    public SafetySettings Sicherheit { get; set; } = new();
+    public void ValidateSafety()
+    {
+        if (Sicherheit?.Schleifenwaechter is not { } watchdog)
+            throw new StationSetupException("Schleifenwächter: Sicherheitskonfiguration fehlt.");
+        try { watchdog.Validate(); }
+        catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
+    }
     /// <summary>Nur für den lokalen Simulationsstart; wird nicht als Produktionskonfiguration gespeichert.</summary>
     [JsonIgnore]
     public IReadOnlyList<TestProject> ExampleProjects { get; set; } = [];
@@ -216,6 +228,7 @@ public sealed class StationSetupStore(string path)
             var setup = JsonSerializer.Deserialize<StationSetup>(File.ReadAllText(Path), Json)
                         ?? throw new StationSetupException("Prüfplatzkonfiguration ist leer.");
             if (setup.Format != 1) throw new StationSetupException($"Unbekanntes Format {setup.Format} der Prüfplatzkonfiguration.");
+            setup.ValidateSafety();
             return setup;
         }
         catch (JsonException ex)
@@ -227,6 +240,7 @@ public sealed class StationSetupStore(string path)
     /// <summary>Atomar speichern – scheitert ohne Schreibrecht (typisch: nur Administratoren).</summary>
     public void Save(StationSetup setup)
     {
+        setup.ValidateSafety();
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
         var temp = Path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(setup, Json));

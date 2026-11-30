@@ -95,6 +95,7 @@ public sealed partial class StationViewModel
             : SampleProjects.CreateSimulation(selectionProject).Registry,
         Operator = this,
         StationName = Name,
+            LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
         CodeRuntime = _codeRuntime,
     };
 }

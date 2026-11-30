@@ -23,10 +23,14 @@ internal sealed class IterationProgressTracker
         _current.Value = frame;
         return frame;
     }
-    public void Mark()
+    public void Mark() => Mark(_current.Value);
+    public Action Capture()
     {
-        for (var frame = _current.Value; frame is not null; frame = frame.Parent) frame.Mark();
+        var frame = _current.Value;
+        return () => Mark(frame);
     }
+    private static void Mark(Frame? current)
+    { for (var frame = current; frame is not null; frame = frame.Parent) frame.Mark(); }
 }
 
 internal enum WatchdogDecision { Continue, Error, Warn, Delay }
@@ -39,6 +43,7 @@ internal sealed class LoopWatchdog(LoopWatchdogOptions options, Scope scope, Exp
     private DateTimeOffset _started;
     private int _empty;
     private bool _warned;
+    public bool HadProgress { get; private set; }
     public void BeginRound()
     {
         _started = clock.Now;
@@ -47,7 +52,8 @@ internal sealed class LoopWatchdog(LoopWatchdogOptions options, Scope scope, Exp
     private object? Value(string name) => scope.TryLookup(name, out var variable, out _) ? variable.Value : null;
     public WatchdogDecision EndRound(bool marked)
     {
-        if (marked || clock.Now - _started >= TimeSpan.FromMilliseconds(10) || VariablesChanged())
+        HadProgress = marked || clock.Now - _started >= TimeSpan.FromMilliseconds(10) || VariablesChanged();
+        if (HadProgress)
         {
             _empty = 0;
             return WatchdogDecision.Continue;

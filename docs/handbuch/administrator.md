@@ -20,6 +20,12 @@ Installation, Ablageorte und Rechte: `docs/installation.md`.
 
 ## Systemprüfung
 
+Unter **Einstellungen → Sicherheit · Schleifenwächter** die PC-Vorgaben für
+Wiederholungen ohne Fortschritt verwalten. Standard: aktiv, 1000 Runden, ERROR.
+Die Werte stehen in der gemeinsamen Prüfplatzkonfiguration und können nur ohne
+laufende Prüfung übernommen werden. Details und Gruppen-Ausnahmen:
+[Schleifenwächter](../schleifenwaechter.md).
+
 Prüft: Ordner beschreibbar (Ergebnisse, Wiederherstellung, Outbox, Zwischenaufzeichnung), freien Speicher, Rechte auf
 ProgramData (Werker: nur lesen ist erwartet), Prüfplatzkonfiguration und Geräte (optional mit `*IDN?`), Zugang,
 Datenbankverbindung, offene Outbox, unvollständige Prüfläufe, Python, C++-Toolchain, VISA und NI-DAQmx (Fehler nur, wenn

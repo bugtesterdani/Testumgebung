@@ -331,6 +331,7 @@ public sealed class TestRun
     private readonly AsyncLocal<DutFlow?> _dutFlow = new();
     private readonly IterationProgressTracker _iterationProgress = new();
     internal void ReportProgress() => _iterationProgress.Mark();
+    internal Action CaptureProgressReporter() => _iterationProgress.Capture();
     private readonly AsyncLocal<string?> _resultScope = new();
 
     private bool DutExitPending(ExecutionPhase phase) => !phase.IsExit && _dutFlow.Value?.ExitRequested == true;
@@ -833,15 +834,9 @@ public sealed class TestRun
             Emit(new GroupIterationStarted(iteration) { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = iteration,
                 ScopeId = scope.Id, ResultReset = iteration > 1 && group.ResultBeforeRepeat == RepeatResultPolicy.ResetToNResult });
 
-            WatchdogDecision decision;
-            using (var progress = _iterationProgress.Enter())
-            {
-                watchdog?.BeginRound();
-                await ExecuteIterationChildrenAsync();
-                decision = watchdog?.EndRound(progress.HasProgress) ?? WatchdogDecision.Continue;
-            }
+            var decision = await ExecuteTrackedIterationAsync(watchdog, ExecuteIterationChildrenAsync).ConfigureAwait(false);
 
-            if (ShouldFinishIteration(repetition, phase, repeatExpression, scope, group, accumulator)) break;
+            if (!CanContinue(phase) || ShouldFinishIteration(repetition, phase, repeatExpression, scope, group, accumulator)) break;
             if (await ApplyWatchdogAsync(watchdog, decision, group, phase, accumulator).ConfigureAwait(false)) break;
         }
         return iteration;
@@ -854,13 +849,25 @@ public sealed class TestRun
         if (decision == WatchdogDecision.Error)
         {
             accumulator.Merge(ResultRating.Error);
-            ReportProgress();
             if (!phase.IsExit && _dutFlow.Value is { } flow) flow.ExitRequested = true;
             return true;
         }
         if (decision == WatchdogDecision.Delay)
-            await Clock.Delay(TimeSpan.FromMilliseconds(10), phase.Token).ConfigureAwait(false);
+        {
+            try { await Clock.Delay(TimeSpan.FromMilliseconds(10), phase.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (phase.IsCancelled) { return true; }
+        }
         return false;
+    }
+
+    private async Task<WatchdogDecision> ExecuteTrackedIterationAsync(LoopWatchdog? watchdog, Func<Task> execute)
+    {
+        using var progress = _iterationProgress.Enter();
+        watchdog?.BeginRound();
+        await execute().ConfigureAwait(false);
+        var decision = watchdog?.EndRound(progress.HasProgress) ?? WatchdogDecision.Continue;
+        if (watchdog?.HadProgress == true) ReportProgress();
+        return decision;
     }
 
     private bool TryEvaluate(Expression expression, Scope scope, GroupDefinition group, ResultAccumulator accumulator, out bool value)
