@@ -168,6 +168,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                     var python = selection == PythonEnvironments.BundledId || selection?.StartsWith("id:", StringComparison.Ordinal) == true
                         ? PythonEnvironmentResolver.Resolve(_options.WorkerDirectory, selection, null, null, _options.EnvironmentCatalog)
                         : CodeRuntimeOptions.ResolvePython(_options.WorkerDirectory, selection);
+                    python = PythonProcessPath.Resolve(python);
                     try
                     {
                         return WorkerProcess.Start(python, ["-u", script]);

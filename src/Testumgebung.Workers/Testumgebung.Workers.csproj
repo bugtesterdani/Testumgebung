@@ -9,5 +9,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="python\worker.py" />
+    <InternalsVisibleTo Include="Engine.Tests" />
   </ItemGroup>
 </Project>
