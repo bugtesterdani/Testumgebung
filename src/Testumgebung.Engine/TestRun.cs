@@ -453,7 +453,7 @@ public sealed class TestRun
             PopFrame(step.Id);
         }
 
-        if (outcome.Rating != ResultRating.NResult) ReportProgress();
+        if (outcome.Rating != ResultRating.NResult && !outcome.IsPropagatedGroupResult) ReportProgress();
         Emit(new StepCompleted(outcome.Rating, outcome.Value, outcome.Unit, outcome.LowLimit, outcome.HighLimit, outcome.Message, cancelled)
         {
             Time = Clock.Now,

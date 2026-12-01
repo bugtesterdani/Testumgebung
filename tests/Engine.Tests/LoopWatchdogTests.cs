@@ -283,6 +283,46 @@ public sealed class LoopWatchdogTests
         Assert.False(result.OperatorAbort);
         Assert.Equal(10, run.GroupResult("outer").Iterations);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Graphical_block_watchdog_errors_do_not_mask_empty_outer_loops(bool inExit)
+    {
+        var inner = Group("inner"); inner.Repetition = Repetition.Endless;
+        var call = new StepDefinition("call", "call", new GroupBlockAction("block", new Dictionary<string, string>(), new Dictionary<string, string>()));
+        var outer = Group("outer").Add(call); outer.Repetition = Repetition.Endless;
+        var container = Group("container");
+        if (inExit) container.ExitGroup = Group("exit").Add(outer, Steps.Rate("safe", ResultRating.Pass));
+        else container.Add(outer);
+        var definition = Test(Group("loop").Add(container));
+        definition.GroupLibrary.Add(new("block", "block", inner));
+        var run = new TestRun(definition, new TestRunOptions { Clock = new VirtualClock(), LoopWatchdog = Limit() });
+        AbortAfter(run, "outer", 25);
+        var result = await Execute(run);
+        Assert.Equal(ResultRating.Error, result.Rating);
+        Assert.False(result.OperatorAbort);
+        Assert.Equal(10, run.GroupResult("outer").Iterations);
+        if (inExit) Assert.Single(run.Steps("safe"));
+    }
+
+    [Theory]
+    [InlineData(ResultRating.Pass)]
+    [InlineData(ResultRating.Fail)]
+    [InlineData(ResultRating.Error)]
+    public async Task Actual_ratings_inside_graphical_blocks_still_count_as_progress(ResultRating rating)
+    {
+        var body = Group("body").Add(Steps.Rate("rated", rating));
+        var call = new StepDefinition("call", "call", new GroupBlockAction("block", new Dictionary<string, string>(), new Dictionary<string, string>()));
+        var outer = Group("outer").Add(call); outer.Repetition = Repetition.Endless;
+        var definition = Test(Group("loop").Add(outer));
+        definition.GroupLibrary.Add(new("block", "block", body));
+        var run = new TestRun(definition, new TestRunOptions { Clock = new VirtualClock(), LoopWatchdog = Limit() });
+        AbortAfter(run, "outer", 25);
+        await Execute(run);
+        Assert.Equal(24, run.Steps("rated").Count());
+        Assert.DoesNotContain(run.Events.OfType<Diagnostic>(), IsWatchdog);
+    }
+
     private sealed class Answers : IOperatorInterface
     {
         public Task<object?> AskAsync(string runId, OperatorPrompt prompt, CancellationToken cancellationToken) => Task.FromResult<object?>(true);

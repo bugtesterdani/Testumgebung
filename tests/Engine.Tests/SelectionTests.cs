@@ -169,6 +169,31 @@ public sealed class SelectionTests : IDisposable
         Assert.Contains("Test auswählen", why);
     }
 
+    [Theory]
+    [InlineData(true, LoopWatchdogReaction.ERROR, 12)]
+    [InlineData(true, LoopWatchdogReaction.Warnung, 25)]
+    [InlineData(false, LoopWatchdogReaction.ERROR, 25)]
+    public async Task Eigener_Auswahlablauf_uebernimmt_Schleifenwaechter(bool enabled, LoopWatchdogReaction reaction, int expected)
+    {
+        var rounds = 0;
+        var empty = Group("empty").Var("done", VarType.Bool, false).Add(Steps.Code("tick", "tick", ctx =>
+        {
+            if (++rounds == 25) ctx.Set("done", true);
+            return StepOutcome.Unrated();
+        }));
+        empty.Repetition = new(RepeatMode.Until, Expression: "done");
+        var project = new TestProject(Test(Group("loop").Add(empty,
+            S(BlockCatalog.SelectTest, "wahl", "Test auswählen", ("Testkennung", "\"DC-Prüfung\"")))));
+        var (value, error) = await TestSelector.RunCustomAsync(project, "SN-5", null, new TestRunOptions
+        {
+            Clock = new VirtualClock(),
+            LoopWatchdog = new(enabled, 12, reaction),
+        }).Within();
+        Assert.Equal(expected, rounds);
+        if (enabled && reaction == LoopWatchdogReaction.ERROR) { Assert.Null(value); Assert.NotNull(error); }
+        else { Assert.NotNull(value); Assert.Null(error); }
+    }
+
     [Fact]
     public async Task Eigener_Auswahlablauf_nur_mit_einem_CodeBlock()
     {
