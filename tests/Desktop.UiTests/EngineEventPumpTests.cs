@@ -108,7 +108,9 @@ public sealed partial class DevelopmentWorkspaceTests
             while (true)
             {
                 linked.Token.ThrowIfCancellationRequested();
-                for (var i = 0; i < 1000; i++) host.ReportLiveOutput(new("x"));
+                // Die Ereignislast soll gemessen werden, ohne zusätzliche fortlaufende
+                // IsIndeterminate-Animation auf dem bildschirmlosen CI-Renderer.
+                for (var i = 0; i < 1000; i++) host.ReportLiveOutput(new("x", Percent: 50));
                 var count = Interlocked.Add(ref Count, 1000);
                 var wait = TimeSpan.FromSeconds(count / 100000d) - watch.Elapsed;
                 if (wait > TimeSpan.Zero) await Task.Delay(wait, linked.Token);
