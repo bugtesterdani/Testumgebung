@@ -54,7 +54,10 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(1), $"Abbruchbanner erst nach {elapsed.Elapsed}");
             Console.WriteLine($"Engine-Lasttest: {runtime.Count} Ereignisse; Klick {accepted.GetValueOrDefault().TotalMilliseconds:0.0} ms; Signal und sichtbares Banner {elapsed.Elapsed.TotalMilliseconds:0.0} ms.");
             runtime.ReleaseExit.TrySetResult();
-            PumpFloodUntil(dispatcher, () => run.IsCompleted && station.LastStatus is not null, TimeSpan.FromSeconds(20));
+            // Die 1-s-Abbruchgrenze ist oben bereits geprüft. Die vollständige Anzeige des
+            // Rückstaus darf unter instrumentierten CI-Renderern länger dauern.
+            PumpFloodUntil(dispatcher, () => run.IsCompleted && station.LastStatus is not null, TimeSpan.FromSeconds(60),
+                () => $"Ereignisse: {runtime.Count}; Ablauf: {run.Status}; Engine: {station.RunTask?.Status}; Anzeige: {station.State}; Ergebnis: {station.LastStatus}");
             run.GetAwaiter().GetResult();
             Assert.True(station.LastStatus!.Value.OperatorAbort);
         }
@@ -70,7 +73,7 @@ public sealed partial class DevelopmentWorkspaceTests
         public void InvokeClick() => OnClick();
     }
 
-    private static void PumpFloodUntil(Dispatcher dispatcher, Func<bool> done, TimeSpan? timeout = null)
+    private static void PumpFloodUntil(Dispatcher dispatcher, Func<bool> done, TimeSpan? timeout = null, Func<string>? state = null)
     {
         var frame = new DispatcherFrame();
         var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromMilliseconds(5) };
@@ -80,7 +83,7 @@ public sealed partial class DevelopmentWorkspaceTests
         timer.Start(); deadline.Start();
         try { Dispatcher.PushFrame(frame); }
         finally { timer.Stop(); deadline.Stop(); }
-        Assert.True(done(), "Dispatcher-Lasttest hat das Zeitlimit überschritten.");
+        Assert.True(done(), "Dispatcher-Lasttest hat das Zeitlimit überschritten. " + state?.Invoke());
     }
 
     private sealed class FloodRuntime : ICodeRuntime, IDisposable
