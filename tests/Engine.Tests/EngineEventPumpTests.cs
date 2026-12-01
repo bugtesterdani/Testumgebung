@@ -135,9 +135,10 @@ public sealed class EngineEventPumpTests
         using var pump = new EngineEventPump(ui, output.Add, new Clock());
         for (var i = 0; i < 4001; i++) pump.Enqueue(Log(i.ToString()));
         var completed = false; pump.Post(() => completed = true);
+        Assert.False(pump.IsIdle);
         Assert.Single(ui.Work); ui.One(); Assert.Equal(2000, output.Count); Assert.False(completed); Assert.Single(ui.Work);
         Assert.Equal(TimeSpan.FromMilliseconds(100), ui.Delays.Last()); ui.All();
-        Assert.True(completed); Assert.Equal(4001, output.Count);
+        Assert.True(completed); Assert.Equal(4001, output.Count); Assert.True(pump.IsIdle);
         pump.Enqueue(Log()); Assert.Equal(TimeSpan.Zero, ui.Delays.Last()); ui.All();
     }
 
@@ -213,7 +214,10 @@ public sealed class EngineEventPumpTests
         var project = new TestProject(Kit.Test(loop)); var ui = new QueueDispatcher();
         var station = new StationViewModel("Station", () => project, new ResourceManager(), ui, clock: new VirtualClock());
         await station.StartSimulationAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(station.CanStart);
+        await station.StartSimulationAsync(); // Kein neuer Lauf darf die ausstehenden Abschlussereignisse verdrängen.
         ui.Pump();
+        Assert.True(station.CanStart);
         var rows = station.Protocol.Where(row => row.Kind == ProtocolKind.Step).ToArray();
         Assert.Equal(1200, rows.Sum(row => row.Occurrences));
         if (differentNodes) Assert.All(rows, row => Assert.Equal(1, row.Occurrences));

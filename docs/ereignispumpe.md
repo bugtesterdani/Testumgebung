@@ -45,9 +45,11 @@ nummerierte Engine-Bestätigung und Exit-Folge folgen geordnet über die Pumpe.
 Auch ein erneuter Abbruch geht direkt zur Engine.
 
 Eine Abschlussanzeige wird erst nach den vorher eingereihten Ereignissen
-angewendet. Beginnt bereits ein neuer Lauf, wird die alte Anzeigepumpe verworfen:
-alte Ereignisse und Abschlussanzeigen dürfen die neue Ansicht nicht verändern.
-Das betrifft keine bereits separat aufgezeichneten Ergebnisse.
+angewendet. Erst danach wird der nächste Start freigegeben. Damit werden auch
+bei einem schnellen Neustart alle Dialog-, Gruppen- und Abschlusssignale des
+vorherigen Laufs verarbeitet, bevor die Anzeige zurückgesetzt wird.
+Eine gezielte neue Debug-Ausführung ersetzt ihren bisherigen Anzeigekontext;
+verspätete Debug-Anzeigen des vorherigen Aufrufs werden dann verworfen.
 
 Tests prüfen unter anderem ein 100.000-Ereignisse/s-Szenario auf einem echten
 WPF-STA-Dispatcher: Klick, Engine-Abbruchsignal und sichtbares Werkerbanner

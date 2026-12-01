@@ -51,6 +51,8 @@ public sealed partial class DevelopmentWorkspaceTests
             var banner = Descendants(view).OfType<Border>().Single(border =>
                 BindingOperations.GetBindingExpression(border, UIElement.VisibilityProperty)?.ParentBinding.Path.Path == "IsAborting");
             Assert.Equal(Visibility.Visible, banner.Visibility);
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(1), $"Abbruchbanner erst nach {elapsed.Elapsed}");
+            Console.WriteLine($"Engine-Lasttest: {runtime.Count} Ereignisse; Klick {accepted.GetValueOrDefault().TotalMilliseconds:0.0} ms; Signal und sichtbares Banner {elapsed.Elapsed.TotalMilliseconds:0.0} ms.");
             runtime.ReleaseExit.TrySetResult();
             PumpFloodUntil(dispatcher, () => run.IsCompleted && station.LastStatus is not null, TimeSpan.FromSeconds(20));
             run.GetAwaiter().GetResult();

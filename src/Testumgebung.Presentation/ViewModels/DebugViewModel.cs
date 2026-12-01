@@ -239,7 +239,7 @@ public sealed class DebugViewModel : ObservableObject
         private set => SetProperty(ref _targetResult, value);
     }
 
-    public bool CanExecuteTargeted => !_station.IsRunning;
+    public bool CanExecuteTargeted => _station.CanBeginRun;
 
     internal void RaiseRunState() => OnPropertyChanged(nameof(CanExecuteTargeted));
 
@@ -325,7 +325,7 @@ public sealed class DebugViewModel : ObservableObject
     /// </summary>
     public async Task ExecuteTargetedAsync(string nodeId, Func<TestRun> createRun)
     {
-        if (_station.IsRunning)
+        if (!_station.CanBeginRun)
         {
             TargetResult = "Nur möglich, solange kein Test läuft.";
             return;

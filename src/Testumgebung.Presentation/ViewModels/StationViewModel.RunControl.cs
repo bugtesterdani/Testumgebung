@@ -100,7 +100,7 @@ public sealed partial class StationViewModel
     private async Task RunProjectWithReferenceAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets,
         int? dutLimit, string? selectionNote, bool simulationOnly, bool orderSession, string? pythonVenv, ReferenceRunRequest? reference)
     {
-        if (IsRunning || (!simulationOnly && reference is null && BlockProductionForReference())) return;
+        if (!CanBeginRun || (!simulationOnly && reference is null && BlockProductionForReference())) return;
         if (!simulationOnly && BlockWearStart()) return;
         _referenceRun = reference;
         var completion = _completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -311,6 +311,7 @@ public sealed partial class StationViewModel
     {
         _eventPump?.Dispose();
         _eventPump = new EngineEventPump(_ui, Handle);
+        _eventPump.Drained += RaiseRunState;
         PrepareRunDisplay(project, presets, orderSession, selectionNote);
         var resourceIds = CalibrationResourceIds();
         var accessed = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);

@@ -16,6 +16,10 @@ public sealed class EngineEventPump(IUiDispatcher dispatcher, Action<EngineEvent
     private int _disposed;
     /// <summary>Rückstau des aktuell angezeigten Stapels; nur im UI-Handler auswerten.</summary>
     public bool IsBacklogged { get; private set; }
+    /// <summary>Im UI-Kontext: alle Ereignisse und Folgeanzeigen sind abgearbeitet.</summary>
+    public bool IsIdle => Volatile.Read(ref _scheduled) == 0 && _queue.IsEmpty;
+    /// <summary>Meldet im UI-Kontext, dass auch Abschlussanzeigen abgearbeitet sind.</summary>
+    public event Action? Drained;
 
     public void Enqueue(EngineEvent item) => Add(item);
     /// <summary>Abschlussanzeige nach allen davor eingereihten Ereignissen.</summary>
@@ -50,6 +54,7 @@ public sealed class EngineEventPump(IUiDispatcher dispatcher, Action<EngineEvent
         {
             Interlocked.Exchange(ref _scheduled, 0);
             if (Volatile.Read(ref _disposed) == 0 && (_pending.Count > 0 || !_queue.IsEmpty)) Schedule(true);
+            else if (Volatile.Read(ref _disposed) == 0) Drained?.Invoke();
         }
     }
     private void ReadBatch(long started)

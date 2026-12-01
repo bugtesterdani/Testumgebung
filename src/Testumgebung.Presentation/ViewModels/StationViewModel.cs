@@ -396,7 +396,14 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         _ = task.ContinueWith(task2 => { lock (_storageGate) _storageTasks.Remove(task2); },
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
-    public bool CanStart => !IsRunning && (!Selection.IsActive || Selection.CanStart || Selection.CanSubmitOrder);
+    internal bool CanBeginRun => !IsRunning && (_eventPump?.IsIdle ?? true);
+    public bool CanStart => CanBeginRun && (!Selection.IsActive || Selection.CanStart || Selection.CanSubmitOrder);
+
+    internal void PostAfterRunDisplay(Action action)
+    {
+        if (_eventPump is { } events) events.Post(action);
+        else _ui.Post(action);
+    }
     public bool CanAbort => IsRunning || Selection.IsActive;
 
     public EngineState State
