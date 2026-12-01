@@ -355,11 +355,16 @@ public sealed partial class StationViewModel
             SetMeasurement(new MeasurementRow(name, value, sc.Unit ?? "", limits, sc.Rating));
         }
 
-        var status = sc.Cancelled ? "Abgebrochen" : sc.Rating == ResultRating.Error ? "Fehler" : "OK";
         AddProtocol(new ProtocolEntry(sc.Time, isMeasurement ? ProtocolKind.Measure : ProtocolKind.Step, Last(sc.Path), value, sc.Unit ?? "—", limits,
-            sc.Rating, sc.Message is null ? status : $"{status}: {sc.Message}", Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : "") { NodeId = sc.NodeId },
+            sc.Rating, StepStatus(sc), Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : "") { NodeId = sc.NodeId },
             summarize: _eventPump?.IsBacklogged == true);
         OnPropertiesChanged(nameof(ProgressText), nameof(DutProgress));
+    }
+
+    private static string StepStatus(StepCompleted step)
+    {
+        var status = step.Cancelled ? "Abgebrochen" : step.Rating == ResultRating.Error ? "Fehler" : "OK";
+        return step.Message is null ? status : $"{status}: {step.Message}";
     }
 
     private void MarkOverview(string nodeId, ItemState state, ResultRating? rating)
