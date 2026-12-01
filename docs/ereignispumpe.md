@@ -48,8 +48,9 @@ Eine Abschlussanzeige wird erst nach den vorher eingereihten Ereignissen
 angewendet. Erst danach wird der nächste Start freigegeben. Damit werden auch
 bei einem schnellen Neustart alle Dialog-, Gruppen- und Abschlusssignale des
 vorherigen Laufs verarbeitet, bevor die Anzeige zurückgesetzt wird.
-Eine gezielte neue Debug-Ausführung ersetzt ihren bisherigen Anzeigekontext;
-verspätete Debug-Anzeigen des vorherigen Aufrufs werden dann verworfen.
+Gezielte Debug-Ausführungen teilen sich die Pumpe ihrer Debug-Ansicht. Auch wenn
+mehrere Aufrufe vor dem nächsten Anzeigeauftrag enden, bleiben ihre Ereignisse
+und Abschlussanzeigen in der Warteschlange erhalten.
 
 Tests prüfen unter anderem ein 100.000-Ereignisse/s-Szenario auf einem echten
 WPF-STA-Dispatcher: Klick, Engine-Abbruchsignal und sichtbares Werkerbanner

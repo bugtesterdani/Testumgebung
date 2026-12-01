@@ -342,8 +342,7 @@ public sealed class DebugViewModel : ObservableObject
         }
 
         var run = createRun();
-        _targetedEvents?.Dispose();
-        var events = _targetedEvents = new EngineEventPump(_ui, Handle);
+        var events = _targetedEvents ??= new EngineEventPump(_ui, Handle);
         run.EventRaised += events.Enqueue;
         try
         {

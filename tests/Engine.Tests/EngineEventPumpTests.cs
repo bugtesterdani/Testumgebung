@@ -241,4 +241,22 @@ public sealed class EngineEventPumpTests
         ui.Pump();
         Assert.True(pair.CanStart); Assert.True(readyNotified);
     }
+
+    [Fact]
+    public async Task Consecutive_targeted_runs_preserve_earlier_debug_events_until_UI_catches_up()
+    {
+        StepDefinition Evaluate(string id) => BlockCatalog.Default.Create(BlockCatalog.Evaluate, id, id,
+            new Dictionary<string, string> { ["Bedingung"] = "true" });
+        var definition = Kit.Test(Kit.Group("loop").Add(Evaluate("first"), Evaluate("second")));
+        var ui = new QueueDispatcher();
+        var station = new StationViewModel("Station", () => new TestProject(definition), new ResourceManager(), ui);
+        var completed = new List<string>();
+        station.Debug.MarkNode = (id, marker) => { if (marker == RunMarker.Done) completed.Add(id); };
+        await station.Debug.ExecuteTargetedAsync("first", () => new TestRun(definition));
+        await station.Debug.ExecuteTargetedAsync("second", () => new TestRun(definition));
+        Assert.Empty(completed);
+        ui.Pump();
+        Assert.Contains("first", completed); Assert.Contains("second", completed);
+        Assert.StartsWith("Ausgeführt: PASS", station.Debug.TargetResult);
+    }
 }
