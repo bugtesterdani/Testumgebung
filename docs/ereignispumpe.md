@@ -44,6 +44,10 @@ sofort an. Das wartet nicht auf ältere Protokoll- oder Live-Ereignisse. Die
 nummerierte Engine-Bestätigung und Exit-Folge folgen geordnet über die Pumpe.
 Auch ein erneuter Abbruch geht direkt zur Engine.
 
+Bei wartenden Werkerdialogen wird auch die Antwortregistrierung in dieselbe
+Warteschlange eingereiht. Sie kann die Anzeige nicht mit höherer Priorität
+überholen; Anzeige und Antwort verwenden dieselbe Karte.
+
 Eine Abschlussanzeige wird erst nach den vorher eingereihten Ereignissen
 angewendet. Erst danach wird der nächste Start freigegeben. Damit werden auch
 bei einem schnellen Neustart alle Dialog-, Gruppen- und Abschlusssignale des
@@ -51,6 +55,10 @@ vorherigen Laufs verarbeitet, bevor die Anzeige zurückgesetzt wird.
 Gezielte Debug-Ausführungen teilen sich die Pumpe ihrer Debug-Ansicht. Auch wenn
 mehrere Aufrufe vor dem nächsten Anzeigeauftrag enden, bleiben ihre Ereignisse
 und Abschlussanzeigen in der Warteschlange erhalten.
+Normale Starts und Simulationen warten zusätzlich auf das Ende aktiver gezielter
+Debug-Ausführungen und deren ausstehende Anzeigen. Sobald die Debug-Pumpe leer
+ist, werden die Startknöpfe automatisch aktualisiert. Weitere gezielte Aufrufe
+können weiterhin vor dem nächsten Anzeigeauftrag eingereiht werden.
 
 Tests prüfen unter anderem ein 100.000-Ereignisse/s-Szenario auf einem echten
 WPF-STA-Dispatcher: Klick, Engine-Abbruchsignal und sichtbares Werkerbanner

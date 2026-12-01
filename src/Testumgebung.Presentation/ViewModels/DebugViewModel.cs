@@ -77,6 +77,7 @@ public sealed class DebugViewModel : ObservableObject
     private readonly StationViewModel _station;
     private readonly IUiDispatcher _ui;
     private EngineEventPump? _targetedEvents;
+    private int _targetedRuns;
     private readonly Func<string> _user;
     private readonly Dictionary<string, StepCompleted> _lastStep = new(StringComparer.Ordinal);
     private PauseInfo? _pause;
@@ -239,7 +240,8 @@ public sealed class DebugViewModel : ObservableObject
         private set => SetProperty(ref _targetResult, value);
     }
 
-    public bool CanExecuteTargeted => _station.CanBeginRun;
+    internal bool IsDisplayIdle => Volatile.Read(ref _targetedRuns) == 0 && (_targetedEvents?.IsIdle ?? true);
+    public bool CanExecuteTargeted => _station.CanBeginTargeted;
 
     internal void RaiseRunState() => OnPropertyChanged(nameof(CanExecuteTargeted));
 
@@ -325,7 +327,7 @@ public sealed class DebugViewModel : ObservableObject
     /// </summary>
     public async Task ExecuteTargetedAsync(string nodeId, Func<TestRun> createRun)
     {
-        if (!_station.CanBeginRun)
+        if (!_station.CanBeginTargeted)
         {
             TargetResult = "Nur möglich, solange kein Test läuft.";
             return;
@@ -342,8 +344,15 @@ public sealed class DebugViewModel : ObservableObject
         }
 
         var run = createRun();
-        var events = _targetedEvents ??= new EngineEventPump(_ui, Handle);
+        if (_targetedEvents is null)
+        {
+            _targetedEvents = new EngineEventPump(_ui, Handle);
+            _targetedEvents.Drained += _station.RaiseRunState;
+        }
+        var events = _targetedEvents;
         run.EventRaised += events.Enqueue;
+        Interlocked.Increment(ref _targetedRuns);
+        _station.RaiseRunState();
         try
         {
             var isGroup = run.Definition.Find(nodeId) is Domain.Definitions.GroupDefinition;
@@ -358,6 +367,11 @@ public sealed class DebugViewModel : ObservableObject
         catch (Exception ex) when (ex is TypeMismatchException or VariableNotFoundException or KeyNotFoundException)
         {
             events.Post(() => TargetResult = $"Kontext ungültig: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _targetedRuns);
+            events.Post(_station.RaiseRunState);
         }
     }
 

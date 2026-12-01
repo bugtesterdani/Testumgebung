@@ -409,7 +409,7 @@ public sealed partial class StationViewModel
         _run.RequestAbort();
     }
 
-    private void RaiseRunState()
+    internal void RaiseRunState()
     {
         OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint));
         Selection.RaiseRunning();

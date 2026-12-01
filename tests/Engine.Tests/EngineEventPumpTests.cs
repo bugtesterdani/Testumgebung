@@ -36,6 +36,50 @@ public sealed class EngineEventPumpTests
         public void All() { while (Work.TryDequeue(out var action)) action(); }
     }
 
+    private sealed class PriorityDispatcher : IUiDispatcher
+    {
+        private readonly ConcurrentQueue<Action> _normal = new(), _background = new();
+        public void Post(Action action) => _normal.Enqueue(action);
+        public void PostBackground(Action action) => _background.Enqueue(action);
+        public void Pump()
+        {
+            while (_normal.TryDequeue(out var action) || _background.TryDequeue(out action)) action();
+        }
+        public async Task Until(Func<bool> done)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(10);
+            do
+            {
+                Pump();
+                if (done()) return;
+                if (DateTime.UtcNow > deadline) throw new TimeoutException("Priority dispatcher did not reach expected state");
+                await Task.Delay(1);
+            } while (true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Waiting_prompt_and_answer_registration_use_one_card_with_background_priority(bool abort)
+    {
+        var ask = BlockCatalog.Default.Create(BlockCatalog.Operator, "ask", "Ask", new Dictionary<string, string>());
+        var project = new TestProject(Kit.Test(Kit.Group("loop").Add(ask)));
+        var ui = new PriorityDispatcher();
+        var station = new StationViewModel("Station", () => project, new ResourceManager(), ui);
+        var run = station.StartSimulationAsync();
+        await ui.Until(() => station.Contents.Any(card => card.IsAwaiting));
+        var card = Assert.Single(station.Contents);
+        Assert.True(card.IsAwaiting);
+        if (abort) station.RequestAbort();
+        else card.Confirm();
+        await ui.Until(() => run.IsCompleted && station.LastStatus is not null);
+        await run;
+        Assert.Empty(station.Contents);
+        Assert.Equal(abort, station.LastStatus!.Value.OperatorAbort);
+        Assert.True(station.CanStart);
+    }
+
     [Fact]
     public void Live_output_merges_by_card_and_retains_last_nonnull_status_and_percent()
     {
@@ -242,21 +286,60 @@ public sealed class EngineEventPumpTests
         Assert.True(pair.CanStart); Assert.True(readyNotified);
     }
 
-    [Fact]
-    public async Task Consecutive_targeted_runs_preserve_earlier_debug_events_until_UI_catches_up()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Consecutive_targeted_runs_preserve_earlier_debug_events_until_UI_catches_up(bool previousNormalRun)
     {
         StepDefinition Evaluate(string id) => BlockCatalog.Default.Create(BlockCatalog.Evaluate, id, id,
             new Dictionary<string, string> { ["Bedingung"] = "true" });
         var definition = Kit.Test(Kit.Group("loop").Add(Evaluate("first"), Evaluate("second")));
         var ui = new QueueDispatcher();
         var station = new StationViewModel("Station", () => new TestProject(definition), new ResourceManager(), ui);
+        if (previousNormalRun) { await station.StartSimulationAsync(); ui.Pump(); }
+        var previousRun = station.Run;
+        var readyNotified = false;
+        station.StartCommand.CanExecuteChanged += (_, _) => { if (station.CanStart) readyNotified = true; };
         var completed = new List<string>();
         station.Debug.MarkNode = (id, marker) => { if (marker == RunMarker.Done) completed.Add(id); };
         await station.Debug.ExecuteTargetedAsync("first", () => new TestRun(definition));
         await station.Debug.ExecuteTargetedAsync("second", () => new TestRun(definition));
         Assert.Empty(completed);
+        Assert.True(station.Debug.CanExecuteTargeted);
+        Assert.False(station.CanStart); Assert.False(readyNotified);
+        await station.StartSimulationAsync(); Assert.Same(previousRun, station.Run);
         ui.Pump();
+        Assert.True(station.CanStart); Assert.True(readyNotified);
         Assert.Contains("first", completed); Assert.Contains("second", completed);
         Assert.StartsWith("Ausgeführt: PASS", station.Debug.TargetResult);
+        await station.StartSimulationAsync(); ui.Pump();
+        Assert.NotSame(previousRun, station.Run);
+        Assert.Equal(ResultRating.Pass, station.LastStatus!.Value.Rating);
+    }
+
+    [Fact]
+    public async Task Active_targeted_execution_blocks_normal_start_even_when_its_display_is_idle()
+    {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var step = new StepDefinition("gate", "Gate", new DelegateAction(async _ =>
+        {
+            reached.TrySetResult();
+            await release.Task;
+            return StepOutcome.Pass();
+        }));
+        var definition = Kit.Test(Kit.Group("loop").Add(step));
+        var ui = new QueueDispatcher();
+        var station = new StationViewModel("Station", () => new TestProject(definition), new ResourceManager(), ui);
+        var targeted = station.Debug.ExecuteTargetedAsync("gate", () => new TestRun(definition));
+        try
+        {
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(10)); ui.Pump();
+            Assert.False(station.CanStart); Assert.True(station.Debug.CanExecuteTargeted);
+            await station.StartSimulationAsync(); Assert.Null(station.Run);
+        }
+        finally { release.TrySetResult(); }
+        await targeted.WaitAsync(TimeSpan.FromSeconds(10)); ui.Pump();
+        Assert.True(station.CanStart);
     }
 }
