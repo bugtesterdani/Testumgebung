@@ -66,7 +66,7 @@ public partial class MainWindow : Window
             LoadError = stationError,
         };
 
-        Shell = new ShellViewModel(SynchronizationContextDispatcher.FromCurrent(), CreateFileDialogService(startup), project: exampleProject, codeRuntime: _codeRuntime,
+        Shell = new ShellViewModel(new WpfUiDispatcher(Dispatcher), CreateFileDialogService(startup), project: exampleProject, codeRuntime: _codeRuntime,
             services: _services, settingsStore: store, identity: identity, releases: _releases,
             stations: coordinator, stationStore: exampleMode ? null : stationStore,
             operatorAudio: new Audio.OperatorAudioPlayer());

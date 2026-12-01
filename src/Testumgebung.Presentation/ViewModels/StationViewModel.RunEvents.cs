@@ -386,10 +386,10 @@ public sealed partial class StationViewModel
         }
         (StatusText, StatusKind) = State switch
         {
+            _ when IsAborting => ("Abschließen", StationStatusKind.Aborting),
             EngineState.WaitingResource => ($"Warten auf {_waitingResource ?? "Ressource"}", StationStatusKind.Waiting),
             EngineState.AwaitingOperator => ("Wartet auf Werker", StationStatusKind.Waiting),
             EngineState.PausedBeforeResultReturn => ("Pausiert", StationStatusKind.Paused),
-            _ when AbortCount > 0 => ("Abschließen", StationStatusKind.Aborting),
             EngineState.Initializing => ("Initialisierung", StationStatusKind.Running),
             EngineState.Finalizing => ("Abschließen", StationStatusKind.Aborting),
             _ => ("Prüfung läuft", StationStatusKind.Running),

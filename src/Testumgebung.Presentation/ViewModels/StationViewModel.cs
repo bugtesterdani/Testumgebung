@@ -141,6 +141,8 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     private const int MaxProtocol = 2000;
 
     private readonly IUiDispatcher _ui;
+    private EngineEventPump? _eventPump;
+    private bool _abortRequestedLocally;
     private readonly Func<TestProject> _projectSource;
     private readonly ProjectSerializer _serializer;
     private readonly IResourceManager _resources;
@@ -451,7 +453,7 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         }
     }
 
-    public bool IsAborting => _abortCount > 0 && IsRunning;
+    public bool IsAborting => (_abortRequestedLocally || _abortCount > 0) && IsRunning;
 
     public string CurrentStepName
     {

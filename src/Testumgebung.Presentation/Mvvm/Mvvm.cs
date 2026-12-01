@@ -55,18 +55,36 @@ public sealed class RelayCommand(Action<object?> execute, Func<object?, bool>? c
 public interface IUiDispatcher
 {
     void Post(Action action);
+    /// <summary>Anzeigeaktualisierung unterhalb der Eingabepriorität; einfache Hosts führen sofort aus.</summary>
+    void PostBackground(Action action) => Post(action);
+    /// <summary>Folgeauftrag nach einer kurzen Anzeigepause. Hosts ohne Ereignisschleife brauchen keine Pause.</summary>
+    void PostBackground(Action action, TimeSpan delay) => PostBackground(action);
 }
 
 /// <summary>Führt sofort aus (Tests, Konsolen).</summary>
 public sealed class ImmediateDispatcher : IUiDispatcher
 {
     private readonly object _gate = new();
+    private readonly Queue<Action> _background = new();
+    private bool _draining;
 
     public static ImmediateDispatcher Instance { get; } = new();
 
     public void Post(Action action)
     {
         lock (_gate) action();
+    }
+
+    public void PostBackground(Action action)
+    {
+        lock (_gate)
+        {
+            _background.Enqueue(action);
+            if (_draining) return;
+            _draining = true;
+            try { while (_background.TryDequeue(out var next)) next(); }
+            finally { _draining = false; }
+        }
     }
 }
 

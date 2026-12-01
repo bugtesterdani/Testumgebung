@@ -76,6 +76,7 @@ public sealed class DebugViewModel : ObservableObject
 {
     private readonly StationViewModel _station;
     private readonly IUiDispatcher _ui;
+    private EngineEventPump? _targetedEvents;
     private readonly Func<string> _user;
     private readonly Dictionary<string, StepCompleted> _lastStep = new(StringComparer.Ordinal);
     private PauseInfo? _pause;
@@ -341,7 +342,9 @@ public sealed class DebugViewModel : ObservableObject
         }
 
         var run = createRun();
-        run.EventRaised += engineEvent => _ui.Post(() => Handle(engineEvent));
+        _targetedEvents?.Dispose();
+        var events = _targetedEvents = new EngineEventPump(_ui, Handle);
+        run.EventRaised += events.Enqueue;
         try
         {
             var isGroup = run.Definition.Find(nodeId) is Domain.Definitions.GroupDefinition;
@@ -351,11 +354,11 @@ public sealed class DebugViewModel : ObservableObject
             var text = result.Executed
                 ? $"Ausgeführt: {result.Rating.ToDisplay()}" + (_lastStepText(run, nodeId) is { } value ? $" ({value})" : "")
                 : $"Verweigert – {result.RefusalReason}";
-            _ui.Post(() => TargetResult = text);
+            events.Post(() => TargetResult = text);
         }
         catch (Exception ex) when (ex is TypeMismatchException or VariableNotFoundException or KeyNotFoundException)
         {
-            _ui.Post(() => TargetResult = $"Kontext ungültig: {ex.Message}");
+            events.Post(() => TargetResult = $"Kontext ungültig: {ex.Message}");
         }
     }
 
