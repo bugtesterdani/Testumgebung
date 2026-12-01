@@ -11,6 +11,22 @@ namespace Testumgebung.Engine.Tests;
 /// <summary>Grafische Bausteine aus Gruppen: Schnittstelle, Bausteingrenze, Abbruch, Umwandeln, Speicherung.</summary>
 public class GroupBlockTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(12)]
+    public void Umwandeln_erhaelt_Schleifenwaechter(int? rounds)
+    {
+        var group = Group("source");
+        group.LoopWatchdogRounds = rounds;
+        var definition = Test(Group("loop").Add(group));
+        var (block, _, _) = GroupBlockConverter.Convert(definition, group, "converted", BlockCatalog.Default);
+        Assert.Equal(rounds, block.Body.LoopWatchdogRounds);
+        var serializer = new ProjectSerializer();
+        var loaded = serializer.Deserialize(serializer.Serialize(new TestProject(definition)));
+        Assert.Equal(rounds, Assert.Single(loaded.Definition.GroupLibrary).Body.LoopWatchdogRounds);
+    }
+
     private static StepDefinition C(string type, string id, params (string K, string V)[] p)
         => BlockCatalog.Default.Create(type, id, id, p.ToDictionary(x => x.K, x => x.V));
 

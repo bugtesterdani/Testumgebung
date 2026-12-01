@@ -209,6 +209,7 @@ public static class TraceBlocks
             {
                 double? xValue = time is null ? null : BlockCatalog.ToDouble(time.Evaluate(new ContextResolver(ctx)), "Zeit");
                 var preview = await reader.AppendAsync(ctx, name, xValue).ConfigureAwait(false);
+                ctx.ReportProgress();
                 WriteEarlyStop(ctx, earlyStopTarget, preview);
                 if (stableTarget is not null) ctx.Set(stableTarget, ctx.Recordings.TargetReached(ctx.ProcessOwner, name));
                 if (preview is not null)

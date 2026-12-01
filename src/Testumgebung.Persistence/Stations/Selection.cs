@@ -205,6 +205,7 @@ public static class TestSelector
             Operator = baseOptions.Operator,
             StationName = baseOptions.StationName,
             CodeRuntime = baseOptions.CodeRuntime,
+            LoopWatchdog = baseOptions.LoopWatchdog,
             Presets = presets,
             SessionPresets = presets,
             DutLimit = 1,

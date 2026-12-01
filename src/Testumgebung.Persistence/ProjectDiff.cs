@@ -159,6 +159,7 @@ public static class ProjectDiff
     {
         if (ga.EntryCondition != gb.EntryCondition) list.Add(new(DiffKind.Changed, area, item, $"Bedingung: {ga.EntryCondition ?? "immer"} → {gb.EntryCondition ?? "immer"}"));
         if (ga.Repetition != gb.Repetition) list.Add(new(DiffKind.Changed, area, item, $"Wiederholung: {Rep(ga.Repetition)} → {Rep(gb.Repetition)}"));
+        CompareWatchdog(list, ga, gb, area, item);
         if (ga.Parallel != gb.Parallel) list.Add(new(DiffKind.Changed, area, item, $"Parallele Ausführung: {ga.Parallel} → {gb.Parallel}"));
         if (ga.ResultBeforeRepeat != gb.ResultBeforeRepeat) list.Add(new(DiffKind.Changed, area, item, $"Ergebnis bei Wiederholung: {ga.ResultBeforeRepeat} → {gb.ResultBeforeRepeat}"));
         if (!ga.Resources.SequenceEqual(gb.Resources)) list.Add(new(DiffKind.Changed, area, item, $"Reservierung: {string.Join(", ", ga.Resources)} → {string.Join(", ", gb.Resources)}"));
@@ -167,6 +168,13 @@ public static class ProjectDiff
         if ((ga.ExitGroup is null) != (gb.ExitGroup is null)) list.Add(new(DiffKind.Changed, area, item, gb.ExitGroup is null ? "Exit-Gruppe entfernt" : "Exit-Gruppe hinzugefügt"));
         CompareVariables(list, item, ga, gb);
     }
+
+    private static void CompareWatchdog(List<DiffEntry> list, GroupDefinition before, GroupDefinition after, string area, string item)
+    {
+        if (before.LoopWatchdogRounds != after.LoopWatchdogRounds)
+            list.Add(new(DiffKind.Changed, area, item, $"Schleifenwächter: {WatchdogText(before.LoopWatchdogRounds)} → {WatchdogText(after.LoopWatchdogRounds)}"));
+    }
+    private static string WatchdogText(int? rounds) => rounds switch { null => "Standard", 0 => "Aus", _ => rounds.Value.ToString(CultureInfo.InvariantCulture) };
 
     private static string Rep(Repetition repetition) => repetition.Mode switch
     {

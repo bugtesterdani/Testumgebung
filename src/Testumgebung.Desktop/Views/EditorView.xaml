@@ -457,6 +457,15 @@
                     </StackPanel>
                 </Grid>
 
+                <StackPanel Margin="0,8">
+                    <TextBlock Style="{StaticResource Label}" Text="Schleifenwächter" />
+                    <ComboBox ItemsSource="{x:Static vm:GroupPropertiesViewModel.WatchdogModes}" SelectedItem="{Binding WatchdogMode}" />
+                    <TextBox Text="{Binding WatchdogRounds, UpdateSourceTrigger=PropertyChanged}" Margin="0,4"
+                             Visibility="{Binding ShowWatchdogRounds, Converter={StaticResource BoolVis}}" />
+                    <TextBlock Style="{StaticResource ErrorText}" Text="{Binding WatchdogError}" />
+                    <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap"
+                               Text="Standard verwendet die PC-Vorgabe. Aus deaktiviert den Wächter dieser Gruppe; eine eigene Rundenzahl (10 bis 1.000.000) aktiviert ihn mit der PC-Reaktion. Gilt nur für solange, bis und endlos." />
+                </StackPanel>
                 <Button Style="{StaticResource OutlineButton}" Command="{Binding CreateBlockCommand}" HorizontalAlignment="Left" Margin="0,12,0,0"
                         Visibility="{Binding CanCreateBlock, Converter={StaticResource BoolVis}}"
                         ToolTip="Gruppe wird wiederverwendbarer grafischer Baustein; verwendete äußere Variablen werden Ports.">

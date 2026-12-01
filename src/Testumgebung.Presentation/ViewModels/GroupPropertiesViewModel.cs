@@ -19,6 +19,7 @@ public sealed class GroupPropertiesViewModel : PropertiesViewModel
     private string _repeatExpression;
     private string? _repeatError;
     private string _resourcesText;
+    private string _watchdogRounds = "1000";
 
     public GroupPropertiesViewModel(EditorViewModel editor, NodeViewModel node)
     {
@@ -27,6 +28,7 @@ public sealed class GroupPropertiesViewModel : PropertiesViewModel
         _conditionText = Group.EntryCondition ?? "";
         _repeatExpression = Group.Repetition.Expression ?? "";
         _resourcesText = string.Join(", ", Group.Resources);
+        _watchdogRounds = (Group.LoopWatchdogRounds is > 0 ? Group.LoopWatchdogRounds.Value : 1000).ToString(CultureInfo.InvariantCulture);
         Variables = new VariableListViewModel(Group, Changed);
         CreateBlockCommand = new RelayCommand(() => editor.CreateGroupBlock(_node), () => CanCreateBlock);
         Storage = new StorageSettingsViewModel(editor, node.Definition);
@@ -48,6 +50,29 @@ public sealed class GroupPropertiesViewModel : PropertiesViewModel
 
     public static IReadOnlyList<RepeatMode> RepeatModes { get; } = Enum.GetValues<RepeatMode>();
     public static IReadOnlyList<RepeatResultPolicy> ResultPolicies { get; } = Enum.GetValues<RepeatResultPolicy>();
+    public static IReadOnlyList<string> WatchdogModes { get; } = ["Standard", "Aus", "Eigene Rundenzahl"];
+    public string WatchdogMode
+    {
+        get => Group.LoopWatchdogRounds switch { null => "Standard", 0 => "Aus", _ => "Eigene Rundenzahl" };
+        set
+        {
+            Group.LoopWatchdogRounds = value switch { "Aus" => 0, "Eigene Rundenzahl" => 1000, _ => null };
+            _watchdogRounds = "1000";
+            Changed(); OnPropertiesChanged(nameof(WatchdogMode), nameof(WatchdogRounds), nameof(WatchdogError), nameof(ShowWatchdogRounds));
+        }
+    }
+    public bool ShowWatchdogRounds => WatchdogMode == "Eigene Rundenzahl";
+    public string WatchdogRounds
+    {
+        get => _watchdogRounds;
+        set
+        {
+            _watchdogRounds = value;
+            Group.LoopWatchdogRounds = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && LoopWatchdogOptions.ValidRounds(number) ? number : -1;
+            Changed(); OnPropertiesChanged(nameof(WatchdogRounds), nameof(WatchdogError));
+        }
+    }
+    public string? WatchdogError => LoopWatchdogOptions.ValidOverride(Group.LoopWatchdogRounds) ? null : "10 bis 1.000.000 Runden eingeben.";
 
     public bool IsSection => _node.IsSection;
 

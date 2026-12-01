@@ -25,6 +25,8 @@ internal sealed class StepContext(
     ExecutionPhase phase,
     int iteration) : IStepContext, IAsyncDisposable
 {
+    // Worker-Rückrufe laufen auf fremden Leser-Tasks: die aktuelle Frame-Kette festhalten.
+    private readonly Action _reportProgress = run.CaptureProgressReporter();
     private readonly ParallelStepAccess? _parallelAccess = run.ExecutionBranch.Value is { Length: > 0 } branch
         ? new ParallelStepAccess(run, branch, scope.Id, step.Name, phase.Token) : null;
     private CancellationToken token => _parallelAccess?.Token ?? phase.Token;
@@ -54,6 +56,7 @@ internal sealed class StepContext(
     public IClock Clock => run.Clock;
 
     public object Get(string name) => scope.Get(name);
+    public void ReportProgress() => _reportProgress();
 
     public async Task<bool> PrintLabelAsync(LabelPrintRequest request)
     {
@@ -91,6 +94,7 @@ internal sealed class StepContext(
     /// <summary>Zugriff im gemeinsamen Protokoll erfassen (falls vorhanden).</summary>
     private IDisposable? Track(ResourceBinding binding, string operation)
     {
+        ReportProgress();
         run.Options.OnDeviceAccess?.Invoke(binding);
         return run.Options.AccessJournal?.Begin(run.RunId, run.Options.StationName, binding, operation);
     }
@@ -172,6 +176,7 @@ internal sealed class StepContext(
 
         // „Ablauf fortsetzen“: Inhalt anzeigen, nicht auf Antwort warten.
         if (!shown.WaitForAnswer) return shown.ExpectsValue ? shown.DefaultValue : null;
+        ReportProgress();
 
         var ui = run.Options.Operator ?? throw new InvalidOperationException("Keine Werkeroberfläche angebunden.");
         object? answer;

@@ -16,6 +16,7 @@ namespace Testumgebung.Engine;
 
 public sealed class TestRunOptions
 {
+    public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
     public IClock Clock { get; init; } = SystemClock.Instance;
 
     /// <summary>Gemeinsame Ressourcenvermittlung aller Prüfplätze. Ohne Angabe: eigene Instanz.</summary>
@@ -118,6 +119,7 @@ public sealed class TestRun
     {
         Definition = definition;
         Options = options ?? new TestRunOptions();
+        Options.LoopWatchdog.Validate();
         IsDevelopmentRun = Options.DevelopmentRun;
         Clock = Options.Clock;
         Resources = Options.Resources ?? new ResourceManager(Clock);
@@ -327,6 +329,9 @@ public sealed class TestRun
     }
 
     private readonly AsyncLocal<DutFlow?> _dutFlow = new();
+    private readonly IterationProgressTracker _iterationProgress = new();
+    internal void ReportProgress() => _iterationProgress.Mark();
+    internal Action CaptureProgressReporter() => _iterationProgress.Capture();
     private readonly AsyncLocal<string?> _resultScope = new();
 
     private bool DutExitPending(ExecutionPhase phase) => !phase.IsExit && _dutFlow.Value?.ExitRequested == true;
@@ -448,6 +453,7 @@ public sealed class TestRun
             PopFrame(step.Id);
         }
 
+        if (outcome.Rating != ResultRating.NResult && !outcome.IsPropagatedGroupResult) ReportProgress();
         Emit(new StepCompleted(outcome.Rating, outcome.Value, outcome.Unit, outcome.LowLimit, outcome.HighLimit, outcome.Message, cancelled)
         {
             Time = Clock.Now,
@@ -759,6 +765,8 @@ public sealed class TestRun
         var isMainLoop = ReferenceEquals(group, Definition.Loop);
         var repetition = isMainLoop ? MainLoopRepetition(group.Repetition) : group.Repetition;
         var repeatExpression = repetition.Expression is { } errorText ? Expression.Parse(errorText) : null;
+        var watchdog = LoopWatchdog.Create(group, repetition, Options.LoopWatchdog, repeatExpression);
+        var progressSnapshot = new IterationProgressSnapshot(scope, repeatExpression, Clock);
         var start = Clock.Now;
         var iteration = 0;
 
@@ -827,11 +835,40 @@ public sealed class TestRun
             Emit(new GroupIterationStarted(iteration) { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = iteration,
                 ScopeId = scope.Id, ResultReset = iteration > 1 && group.ResultBeforeRepeat == RepeatResultPolicy.ResetToNResult });
 
-            await ExecuteIterationChildrenAsync();
+            var decision = await ExecuteTrackedIterationAsync(watchdog, progressSnapshot, ExecuteIterationChildrenAsync).ConfigureAwait(false);
 
-            if (ShouldFinishIteration(repetition, phase, repeatExpression, scope, group, accumulator)) break;
+            if (!CanContinue(phase) || ShouldFinishIteration(repetition, phase, repeatExpression, scope, group, accumulator)) break;
+            if (await ApplyWatchdogAsync(watchdog, decision, group, phase, accumulator).ConfigureAwait(false)) break;
         }
         return iteration;
+    }
+
+    private async Task<bool> ApplyWatchdogAsync(LoopWatchdog? watchdog, WatchdogDecision decision, GroupDefinition group, ExecutionPhase phase, ResultAccumulator accumulator)
+    {
+        if (decision is WatchdogDecision.Error or WatchdogDecision.Warn)
+            Emit(new Diagnostic(group.Id, watchdog!.Message) { Time = Clock.Now, RunId = RunId });
+        if (decision == WatchdogDecision.Error)
+        {
+            accumulator.Merge(ResultRating.Error);
+            if (!phase.IsExit && _dutFlow.Value is { } flow) flow.ExitRequested = true;
+            return true;
+        }
+        if (decision == WatchdogDecision.Delay)
+        {
+            try { await Clock.Delay(TimeSpan.FromMilliseconds(10), phase.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (phase.IsCancelled) { return true; }
+        }
+        return false;
+    }
+
+    private async Task<WatchdogDecision> ExecuteTrackedIterationAsync(LoopWatchdog? watchdog, IterationProgressSnapshot snapshot, Func<Task> execute)
+    {
+        using var progress = _iterationProgress.Enter();
+        snapshot.BeginRound();
+        await execute().ConfigureAwait(false);
+        var hadProgress = snapshot.HasProgress(progress.HasProgress);
+        if (hadProgress) ReportProgress();
+        return watchdog?.EndRound(hadProgress) ?? WatchdogDecision.Continue;
     }
 
     private bool TryEvaluate(Expression expression, Scope scope, GroupDefinition group, ResultAccumulator accumulator, out bool value)

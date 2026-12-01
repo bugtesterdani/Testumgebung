@@ -301,6 +301,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             StopWithinIteration = group.Repetition.StopWithinIteration ? true : null,
         },
         ResultBeforeRepeat = group.ResultBeforeRepeat,
+        LoopWatchdogRounds = group.LoopWatchdogRounds,
         Parallel = group.Parallel ? true : null,
         Exit = group.ExitGroup is null ? null : ToDto(group.ExitGroup),
         Resources = group.Resources.Count == 0 ? null : group.Resources.ToList(),
@@ -417,6 +418,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             Description = dto.Description,
             Disabled = dto.Disabled == true,
             ResultBeforeRepeat = dto.ResultBeforeRepeat,
+            LoopWatchdogRounds = dto.LoopWatchdogRounds,
             Parallel = dto.Parallel ?? false,
             ResourceTimeout = dto.ResourceTimeoutMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null,
             IsInterfaceBoundary = dto.InterfaceBoundary ?? false,
@@ -705,6 +707,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         public string? Condition { get; set; }
         public RepeatDto? Repeat { get; set; }
         public RepeatResultPolicy ResultBeforeRepeat { get; set; }
+        public int? LoopWatchdogRounds { get; set; }
         public bool? Parallel { get; set; }
         public List<string>? Resources { get; set; }
         public double? ResourceTimeoutMs { get; set; }

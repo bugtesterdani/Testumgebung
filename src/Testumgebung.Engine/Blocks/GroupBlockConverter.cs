@@ -147,6 +147,7 @@ public static class GroupBlockConverter
             EntryCondition = group.EntryCondition,
             Repetition = group.Repetition,
             ResultBeforeRepeat = group.ResultBeforeRepeat,
+            LoopWatchdogRounds = group.LoopWatchdogRounds,
             Parallel = group.Parallel,
             ExitGroup = group.ExitGroup,
             ResourceTimeout = group.ResourceTimeout,

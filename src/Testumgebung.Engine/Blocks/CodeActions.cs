@@ -232,6 +232,6 @@ public sealed class GroupBlockAction(
         var (rating, outputValues) = await context.ExecuteGroupBlockAsync(block, values).ConfigureAwait(false);
         context.CancellationToken.ThrowIfCancellationRequested();
         PortBinding.Outputs(context, block.Ports, inputs, outputs, outputValues);
-        return new StepOutcome(rating, Message: $"{block.Name} v{block.Version}");
+        return new StepOutcome(rating, Message: $"{block.Name} v{block.Version}") { IsPropagatedGroupResult = true };
     }
 }

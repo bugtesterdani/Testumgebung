@@ -20,6 +20,9 @@ public sealed record StepOutcome(
     /// <summary>Beendet nach diesem Ergebnis die regulären Schritte des aktuellen Prüflings.</summary>
     public bool ExitDut { get; init; }
 
+    /// <summary>Weitergereichtes Gruppenergebnis; tatsächlicher Fortschritt wird bereits im Gruppenkörper erfasst.</summary>
+    public bool IsPropagatedGroupResult { get; init; }
+
     public static StepOutcome Unrated(object? value = null, string? message = null) => new(ResultRating.NResult, value, Message: message);
     public static StepOutcome Pass(object? value = null) => new(ResultRating.Pass, value);
     public static StepOutcome Fail(string? message = null, object? value = null) => new(ResultRating.Fail, value, Message: message);
@@ -137,6 +140,8 @@ public interface IStepContext
     Curves.EnvelopeRecordings Recordings => throw new NotSupportedException("Messwertaufzeichnung wird hier nicht unterstützt.");
     bool IsOperatorAborted => false;
     void ReportTrace(WaveformSet data) { }
+    /// <summary>Neue Daten oder andere wirksame Arbeit ohne Gerätezugriff an umgebende Schleifen melden.</summary>
+    void ReportProgress() { }
     string ProcessOwner => RunId;
     string RunId { get; }
     string StepId { get; }

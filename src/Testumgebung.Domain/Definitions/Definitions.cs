@@ -115,6 +115,8 @@ public sealed class GroupDefinition(string id, string name) : NodeDefinition(id,
 
     public Repetition Repetition { get; set; } = Repetition.Once;
     public RepeatResultPolicy ResultBeforeRepeat { get; set; } = RepeatResultPolicy.Keep;
+    /// <summary>null = PC-Standard; 0 = aus; sonst eigene Grenze 10..1.000.000.</summary>
+    public int? LoopWatchdogRounds { get; set; }
 
     /// <summary>Direkte Kinder gemeinsam starten und vor Wiederholung/Exit auf alle warten. Standard: nacheinander.</summary>
     public bool Parallel { get; set; }
@@ -296,6 +298,8 @@ public sealed class TestDefinition
             diagnostics.Add($"Knoten-Id '{dup.Key}' ist mehrfach vergeben.");
         foreach (var group in all.OfType<GroupDefinition>())
         {
+            if (!LoopWatchdogOptions.ValidOverride(group.LoopWatchdogRounds))
+                diagnostics.Add($"Gruppe '{group.Name}': Schleifenwächter benötigt Standard, Aus oder 10 bis 1.000.000 Runden.");
             ValidateParallel(group, diagnostics);
             var repetition = group.Repetition;
             if (repetition.Mode == RepeatMode.Count && repetition.Count < 1) diagnostics.Add($"Gruppe '{group.Name}': Anzahl muss ≥ 1 sein.");
