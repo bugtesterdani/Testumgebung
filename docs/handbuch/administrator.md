@@ -73,6 +73,14 @@ Für beide Zahlenfelder deaktiviert `0` den Auslöser. Die Anwendung meldet eine
 
 Die Versandversuche stehen unter **Gesendete Meldungen**. Ein fehlgeschlagener Versand beeinflusst den Prüfablauf nicht. SMTP-Passwort und Teams-URL sind wie die übrigen Zugangsdaten an den Windows-Benutzer gebunden und müssen nach einem Benutzer- oder Rechnerwechsel neu eingegeben werden.
 
+## Bedienbarkeit bei hoher Ereignislast
+
+Engine-Anzeigen werden mit niedriger Priorität und begrenzten Arbeitspaketen
+aktualisiert. Werkerabbruch wird direkt angefordert und sofort bestätigt.
+Bei Rückstau können identische Protokollzeilen einen Wiederholungszähler tragen;
+Ergebnisdateien und Datenbankaufzeichnung bleiben vollständig. Details und
+Anzeigegrenzen beschreibt die [Ereignispumpe](../ereignispumpe.md).
+
 ## Umgebungsvariablen
 
 | Variable | Wirkung |

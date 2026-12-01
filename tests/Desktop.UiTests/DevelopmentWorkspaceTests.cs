@@ -26,6 +26,7 @@ public sealed partial class DevelopmentWorkspaceTests
             VerifyLabelDesigner(dispatcher);
             VerifyReleaseSelectionAndWorkflow(dispatcher);
             VerifyLiveOutputPanel(dispatcher);
+            VerifyAbortDuringEngineFlood(dispatcher);
             VerifyProductionMonitor(dispatcher);
             InteractionBoundaryTests.VerifyPlotGestures();
             VerifyCurvePointTable(dispatcher);

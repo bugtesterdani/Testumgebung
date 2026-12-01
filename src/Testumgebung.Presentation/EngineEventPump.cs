@@ -14,6 +14,8 @@ public sealed class EngineEventPump(IUiDispatcher dispatcher, Action<EngineEvent
     private readonly Queue<object> _pending = new();
     private int _scheduled;
     private int _disposed;
+    /// <summary>Rückstau des aktuell angezeigten Stapels; nur im UI-Handler auswerten.</summary>
+    public bool IsBacklogged { get; private set; }
 
     public void Enqueue(EngineEvent item) => Add(item);
     /// <summary>Abschlussanzeige nach allen davor eingereihten Ereignissen.</summary>
@@ -52,7 +54,8 @@ public sealed class EngineEventPump(IUiDispatcher dispatcher, Action<EngineEvent
     }
     private void ReadBatch(long started)
     {
-        var batch = new EngineEventBatch(_queue.Count > 1000);
+        IsBacklogged = _queue.Count > 1000;
+        var batch = new EngineEventBatch(IsBacklogged);
         var count = 0;
         while (count++ < MaxEvents && _clock.GetElapsedTime(started) < Budget / 2 && _queue.TryDequeue(out var item))
             batch.Add(item);

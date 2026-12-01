@@ -124,6 +124,9 @@ public sealed record ProtocolEntry(
 {
     public string TimeText => Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string RatingText => Rating?.ToDisplay() ?? "—";
+    public string? NodeId { get; init; }
+    public int Occurrences { get; init; } = 1;
+    public string StatusText => Occurrences == 1 ? Status : $"{Status} ({Occurrences.ToString("N0", CultureInfo.GetCultureInfo("de-DE"))}×)";
 }
 
 /// <summary>Große Werkerwarnung zur DB-Speicherung eines Runs.</summary>

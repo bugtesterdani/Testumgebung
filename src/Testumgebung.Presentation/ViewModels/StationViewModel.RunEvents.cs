@@ -357,7 +357,8 @@ public sealed partial class StationViewModel
 
         var status = sc.Cancelled ? "Abgebrochen" : sc.Rating == ResultRating.Error ? "Fehler" : "OK";
         AddProtocol(new ProtocolEntry(sc.Time, isMeasurement ? ProtocolKind.Measure : ProtocolKind.Step, Last(sc.Path), value, sc.Unit ?? "—", limits,
-            sc.Rating, sc.Message is null ? status : $"{status}: {sc.Message}", Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : ""));
+            sc.Rating, sc.Message is null ? status : $"{status}: {sc.Message}", Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : "") { NodeId = sc.NodeId },
+            summarize: _eventPump?.IsBacklogged == true);
         OnPropertiesChanged(nameof(ProgressText), nameof(DutProgress));
     }
 
@@ -397,11 +398,21 @@ public sealed partial class StationViewModel
         OnPropertyChanged(nameof(IsAborting));
     }
 
-    private void AddProtocol(ProtocolEntry entry)
+    private void AddProtocol(ProtocolEntry entry, bool summarize = false)
     {
+        if (summarize && Protocol.LastOrDefault() is { } previous && SameProtocolLine(previous, entry))
+        {
+            Protocol[^1] = entry with { Occurrences = previous.Occurrences + entry.Occurrences };
+            return;
+        }
         Protocol.Add(entry);
         while (Protocol.Count > MaxProtocol) Protocol.RemoveAt(0);
     }
+
+    private static bool SameProtocolLine(ProtocolEntry previous, ProtocolEntry next)
+        => previous.NodeId == next.NodeId && previous.Kind == next.Kind && previous.Text == next.Text
+        && previous.Value == next.Value && previous.Unit == next.Unit && previous.Limits == next.Limits
+        && previous.Rating == next.Rating && previous.Status == next.Status;
 
     private static string Last(string path)
     {

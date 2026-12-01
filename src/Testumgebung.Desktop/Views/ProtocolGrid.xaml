@@ -61,7 +61,7 @@
                     </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="2*" />
+            <DataGridTextColumn Header="Status" Binding="{Binding StatusText}" Width="2*" />
         </DataGrid.Columns>
     </DataGrid>
 </UserControl>

@@ -1,0 +1,223 @@
+using System.Collections.Concurrent;
+using Testumgebung.Contracts;
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+using Testumgebung.Hardware;
+using Testumgebung.Persistence;
+using Testumgebung.Persistence.Results;
+using Testumgebung.Presentation;
+using Testumgebung.Presentation.Mvvm;
+using Testumgebung.Presentation.ViewModels;
+
+namespace Testumgebung.Engine.Tests;
+
+public sealed class EngineEventPumpTests
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
+    private static LiveOutputReported Live(string text, string node = "n", string channel = "out", bool reset = false, double? percent = null, string? status = null)
+        => new(new(text, percent, status, channel, reset)) { Time = Now, RunId = "run", NodeId = node, Path = node };
+    private static Diagnostic Log(string text = "gleich", string node = "n") => new(node, text) { Time = Now, RunId = "run" };
+    private static StateChanged State(EngineState state) => new(state) { Time = Now, RunId = "run" };
+    private sealed class Clock : TimeProvider
+    {
+        public long Ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Ticks;
+    }
+    private sealed class Dispatcher : IUiDispatcher
+    {
+        public ConcurrentQueue<Action> Work { get; } = new();
+        public List<TimeSpan> Delays { get; } = [];
+        public void Post(Action action) => throw new InvalidOperationException("Engine events must use Background");
+        public void PostBackground(Action action) { Delays.Add(TimeSpan.Zero); Work.Enqueue(action); }
+        public void PostBackground(Action action, TimeSpan delay) { Delays.Add(delay); Work.Enqueue(action); }
+        public void One() { Assert.True(Work.TryDequeue(out var action)); action(); }
+        public void All() { while (Work.TryDequeue(out var action)) action(); }
+    }
+
+    [Fact]
+    public void Live_output_merges_by_card_and_retains_last_nonnull_status_and_percent()
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        pump.Enqueue(Live(new string('a', 25000), percent: 5, status: "first"));
+        pump.Enqueue(Live("other", "other"));
+        pump.Enqueue(Live("channel", channel: "second"));
+        pump.Enqueue(Live("end", status: "last"));
+        Assert.Single(ui.Work); Assert.Empty(output); ui.All();
+        Assert.Equal(3, output.Count);
+        var merged = Assert.IsType<LiveOutputReported>(output.Last());
+        Assert.Equal(new string('a', 19997) + "end", merged.Update.Text);
+        Assert.Equal(5, merged.Update.Percent); Assert.Equal("last", merged.Update.Status);
+    }
+
+    [Fact]
+    public void Reset_discards_pending_text_status_and_percent_but_survives_later_appends()
+    {
+        var ui = new Dispatcher(); var cards = new LiveOutputCollection();
+        cards.Apply("n", "n", new("old card", 90, "old", "out"));
+        var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, item => { output.Add(item); var live = (LiveOutputReported)item; cards.Apply(live.NodeId, live.Path, live.Update); }, new Clock());
+        pump.Enqueue(Live("discard", percent: 50, status: "discard"));
+        pump.Enqueue(Live("new", reset: true)); pump.Enqueue(Live(" tail", percent: 20)); ui.All();
+        Assert.Single(output);
+        var card = Assert.Single(cards.Items);
+        Assert.Equal("new tail", card.Text); Assert.Equal("", card.Status); Assert.Equal(20, card.Percent);
+        Assert.True(((LiveOutputReported)output[0]).Update.Reset);
+    }
+
+    [Fact]
+    public void Latest_state_and_trace_are_coalesced_but_never_across_semantic_boundaries()
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        var first = State(EngineState.Initializing); var last = State(EngineState.Executing);
+        var trace1 = new TraceUpdated(new([])) { Time = Now, RunId = "run" };
+        var trace2 = trace1 with { Data = new([]) };
+        pump.Enqueue(first); pump.Enqueue(trace1); pump.Enqueue(last); pump.Enqueue(trace2);
+        var boundary = Log(); pump.Enqueue(boundary); pump.Enqueue(first); ui.All();
+        Assert.Equal(new EngineEvent[] { last, trace2, boundary, first }, output);
+    }
+
+    [Fact]
+    public void Critical_events_and_step_results_are_delivered_exactly_once_in_order()
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        EngineEvent[] events =
+        [
+            new OperatorContentShown(new(OperatorPromptKind.Instruction, "prompt")) { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+            new OperatorAnswered("display", true) { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+            new OperatorContentCleared("scope") { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+            new DutRunStarted("dut") { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+            new DutRunCompleted("dut", "id", new(ResultRating.Pass, false), Now, "1") { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+            new OperatorAbortRequested(1, "abort") { Time = Now, RunId = "run" },
+            new Paused(new("n", "n", "n", 1, false, ResultRating.Pass, ResultRating.NResult, 1, null)) { Time = Now, RunId = "run" },
+            new Resumed(DebugCommand.Continue) { Time = Now, RunId = "run" },
+            new GroupEntered("scope", false) { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+            new GroupCompleted(ResultRating.Fail, 1, false) { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+            new VersionActivated("1", "2") { Time = Now, RunId = "run" },
+            new StepCompleted(ResultRating.Fail, 12, "V", 1, 10, "fail", false) { Time = Now, RunId = "run", NodeId = "n", Path = "n" },
+        ];
+        foreach (var item in events.Concat(events)) { pump.Enqueue(Live("before")); pump.Enqueue(item); pump.Enqueue(Live("after")); }
+        ui.All(); Assert.Equal(events.Concat(events), output.Where(item => item is not LiveOutputReported));
+        Assert.Equal(events.Length * 2 + 1, output.OfType<LiveOutputReported>().Count());
+    }
+
+    [Theory]
+    [InlineData(1000, false)]
+    [InlineData(1234, true)]
+    public void Consecutive_identical_diagnostics_get_a_counter_only_with_backlog(int count, bool summarized)
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        for (var i = 0; i < count; i++) pump.Enqueue(Log());
+        ui.All(); Assert.Equal(summarized ? 1 : count, output.Count);
+        Assert.Equal(summarized ? "gleich (1.234×)" : "gleich", ((Diagnostic)output[0]).Message);
+    }
+
+    [Fact]
+    public void Diagnostic_counter_stops_at_changed_nodes_messages_and_intervening_events()
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        for (var i = 0; i < 1100; i++) pump.Enqueue(Log());
+        pump.Enqueue(Log(node: "other")); pump.Enqueue(Log("changed")); pump.Enqueue(Live("boundary")); pump.Enqueue(Log());
+        ui.All();
+        Assert.Equal(new[] { "gleich (1.100×)", "gleich", "changed", "gleich" }, output.OfType<Diagnostic>().Select(x => x.Message));
+        Assert.IsType<LiveOutputReported>(output[3]);
+    }
+
+    [Fact]
+    public void Batches_are_bounded_completion_is_ordered_and_empty_to_nonempty_posts_immediately()
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        for (var i = 0; i < 4001; i++) pump.Enqueue(Log(i.ToString()));
+        var completed = false; pump.Post(() => completed = true);
+        Assert.Single(ui.Work); ui.One(); Assert.Equal(2000, output.Count); Assert.False(completed); Assert.Single(ui.Work);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), ui.Delays.Last()); ui.All();
+        Assert.True(completed); Assert.Equal(4001, output.Count);
+        pump.Enqueue(Log()); Assert.Equal(TimeSpan.Zero, ui.Delays.Last()); ui.All();
+    }
+
+    [Fact]
+    public void Time_budget_yields_without_losing_the_rest_of_a_batch()
+    {
+        var ui = new Dispatcher(); var clock = new Clock(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, item => { output.Add(item); clock.Ticks += TimeSpan.FromMilliseconds(16).Ticks; }, clock);
+        pump.Enqueue(Log("first")); pump.Enqueue(Log("second")); ui.One(); Assert.Single(output); Assert.Single(ui.Work);
+        ui.All(); Assert.Equal(2, output.Count);
+    }
+
+    [Fact]
+    public void Disposal_blocks_stale_events_and_completion_callbacks()
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        var pump = new EngineEventPump(ui, output.Add, new Clock());
+        pump.Enqueue(Log()); pump.Post(() => throw new InvalidOperationException()); pump.Dispose(); pump.Enqueue(Log()); ui.All(); Assert.Empty(output);
+    }
+
+    [Fact]
+    public void Concurrent_producers_schedule_one_background_job_and_preserve_every_distinct_log()
+    {
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        Parallel.For(0, 10000, i => pump.Enqueue(Log(i.ToString())));
+        Assert.Single(ui.Work); ui.All(); Assert.Equal(10000, output.Count); Assert.Equal(10000, output.OfType<Diagnostic>().Select(x => x.Message).Distinct().Count());
+    }
+
+    [Fact]
+    public void Immediate_dispatcher_handles_reentrant_events_without_recursive_stack_growth()
+    {
+        var count = 0; EngineEventPump? pump = null;
+        pump = new EngineEventPump(ImmediateDispatcher.Instance, _ => { if (++count < 10000) pump!.Enqueue(Log()); });
+        using (pump) pump.Enqueue(Log());
+        Assert.Equal(10000, count);
+    }
+
+    [Fact]
+    public async Task Recorder_receives_all_original_events_before_UI_drain_and_is_not_mutated_by_summary()
+    {
+        var dut = Kit.Group("dut").Var("Kennung", VarType.String, "SN-1").Add(Steps.Code("work", "work", ctx =>
+        {
+            for (var i = 0; i < 1200; i++) ctx.Log("diagnostic");
+            return StepOutcome.Fail("failed", 12);
+        }));
+        dut.IsDutRun = true;
+        var run = new TestRun(Kit.Test(Kit.Group("loop").Add(dut)));
+        var recorder = new ResultRecorder(run);
+        ResultRun? recorded = null; recorder.RunRecorded += result => recorded = result;
+        var ui = new Dispatcher(); var output = new List<EngineEvent>();
+        using var pump = new EngineEventPump(ui, output.Add, new Clock());
+        run.EventRaised += pump.Enqueue;
+        await run.RunAsync();
+        Assert.NotNull(recorded); Assert.Empty(output);
+        Assert.Equal(1200, recorded.Events.Count(item => item.Kind == ResultEventKind.Diagnostic));
+        var original = System.Text.Json.JsonSerializer.Serialize(recorded);
+        ui.All();
+        Assert.Equal("diagnostic (1.200×)", Assert.Single(output.OfType<Diagnostic>()).Message);
+        Assert.Equal(original, System.Text.Json.JsonSerializer.Serialize(recorded));
+        Assert.Contains(recorded.Events, item => item.Rating == ResultRating.Fail && item.Message == "failed");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Station_summarizes_identical_protocol_rows_without_merging_different_nodes(bool differentNodes)
+    {
+        StepDefinition Wait(string id) => BlockCatalog.Default.Create(BlockCatalog.Wait, id, "Warten", new Dictionary<string, string> { ["Dauer"] = "0" });
+        var loop = Kit.Group("loop").Add(Wait("first"));
+        if (differentNodes) loop.Add(Wait("second"));
+        loop.Repetition = new(RepeatMode.Count, Count: differentNodes ? 600 : 1200);
+        var project = new TestProject(Kit.Test(loop)); var ui = new QueueDispatcher();
+        var station = new StationViewModel("Station", () => project, new ResourceManager(), ui, clock: new VirtualClock());
+        await station.StartSimulationAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        ui.Pump();
+        var rows = station.Protocol.Where(row => row.Kind == ProtocolKind.Step).ToArray();
+        Assert.Equal(1200, rows.Sum(row => row.Occurrences));
+        if (differentNodes) Assert.All(rows, row => Assert.Equal(1, row.Occurrences));
+        else Assert.Contains(rows, row => row.Occurrences > 1 && row.StatusText.Contains('×'));
+        Assert.Equal(EngineState.Completed, station.State);
+    }
+}
