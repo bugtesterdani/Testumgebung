@@ -5,6 +5,7 @@ using Testumgebung.Engine.Blocks;
 using Testumgebung.Hardware;
 using Testumgebung.Persistence;
 using Testumgebung.Persistence.Results;
+using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation;
 using Testumgebung.Presentation.Mvvm;
 using Testumgebung.Presentation.ViewModels;
@@ -223,5 +224,21 @@ public sealed class EngineEventPumpTests
         if (differentNodes) Assert.All(rows, row => Assert.Equal(1, row.Occurrences));
         else Assert.Contains(rows, row => row.Occurrences > 1 && row.StatusText.Contains('×'));
         Assert.Equal(EngineState.Completed, station.State);
+    }
+
+    [Fact]
+    public async Task Paired_start_command_is_notified_when_pending_station_display_finishes()
+    {
+        var project = new TestProject(Kit.Test(Kit.Group("loop")));
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: project, stations: new StationCoordinator(StationSetup.Default(project, 2), new ResourceManager()));
+        var pair = shell.PairedStations; pair.Enabled = true; pair.Order = "order";
+        var readyNotified = false;
+        pair.StartCommand.CanExecuteChanged += (_, _) =>
+        { if (pair.CanStart && pair.First!.LastStatus is not null) readyNotified = true; };
+        await pair.First!.StartSimulationAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(pair.CanStart); Assert.False(readyNotified);
+        ui.Pump();
+        Assert.True(pair.CanStart); Assert.True(readyNotified);
     }
 }

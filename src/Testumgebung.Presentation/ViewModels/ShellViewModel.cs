@@ -112,7 +112,7 @@ public sealed class ShellViewModel : ObservableObject
         LogoutCommand = new RelayCommand(() => _ = LogoutAsync(), () => IsSignedIn || Session.IsSigningIn);
         ExecuteSelectedCommand = new RelayCommand(
             () => _ = SelectedStation.Debug.ExecuteTargetedAsync(Editor.SelectedNode!.Id, SelectedStation.CreateTargetedRun),
-            () => IsDeveloper && Editor.SelectedNode is { IsSection: false } && !SelectedStation.IsRunning);
+            () => IsDeveloper && Editor.SelectedNode is { IsSection: false } && SelectedStation.Debug.CanExecuteTargeted);
         StartSimulationCommand = CreateStartSimulationCommand();
         RefreshSimulationVariants();
         Editor.Changed += RefreshSimulationVariants;
@@ -322,6 +322,7 @@ public sealed class ShellViewModel : ObservableObject
     {
         station.PropertyChanged += (_, eventArgs) =>
         {
+            if (eventArgs.PropertyName == nameof(StationViewModel.CanStart)) PairedStations?.RaiseRunState();
             if (ReferenceEquals(station, SelectedStation) && eventArgs.PropertyName == nameof(StationViewModel.IsRunning))
             {
                 ExecuteSelectedCommand?.RaiseCanExecuteChanged();

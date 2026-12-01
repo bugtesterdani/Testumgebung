@@ -145,6 +145,8 @@ public sealed class PairedStationsViewModel : ObservableObject
         Status = "Beide Seiten werden abgebrochen; End-Abschnitte werden ausgeführt.";
     }
 
+    internal void RaiseRunState() => Refresh();
+
     private void Refresh()
     {
         OnPropertiesChanged(nameof(CanConfigure), nameof(CanStart), nameof(IsBusy));
