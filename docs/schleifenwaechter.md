@@ -24,8 +24,9 @@ Mindestens eines dieser Merkmale muss in der Runde vorliegen:
    anderen Variablen allein zählen nicht.
 
 Fortschritt aus verschachtelten oder parallelen Schritten zählt für alle
-umgebenden Wiederholungen. Jede Runde mit Fortschritt setzt den Leerzähler auf
-null. Für eigene Engine-Bausteine ohne Gerätezugriff gibt es
+umgebenden Wiederholungen. Das gilt auch für Änderungen der Bedingungsvariablen
+einer inneren Schleife, deren eigener Wächter ausgeschaltet ist. Jede Runde mit
+Fortschritt setzt den Leerzähler auf null. Für eigene Engine-Bausteine ohne Gerätezugriff gibt es
 `IStepContext.ReportProgress()`; es soll nach tatsächlich erfassten neuen Daten
 aufgerufen werden. Der Standard dieser Schnittstellenmethode ist wirkungslos,
 damit bestehende Kontextimplementierungen kompatibel bleiben.

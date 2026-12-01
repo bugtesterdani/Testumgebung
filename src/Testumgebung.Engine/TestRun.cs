@@ -765,7 +765,8 @@ public sealed class TestRun
         var isMainLoop = ReferenceEquals(group, Definition.Loop);
         var repetition = isMainLoop ? MainLoopRepetition(group.Repetition) : group.Repetition;
         var repeatExpression = repetition.Expression is { } errorText ? Expression.Parse(errorText) : null;
-        var watchdog = LoopWatchdog.Create(group, repetition, Options.LoopWatchdog, scope, repeatExpression, Clock);
+        var watchdog = LoopWatchdog.Create(group, repetition, Options.LoopWatchdog, repeatExpression);
+        var progressSnapshot = new IterationProgressSnapshot(scope, repeatExpression, Clock);
         var start = Clock.Now;
         var iteration = 0;
 
@@ -834,7 +835,7 @@ public sealed class TestRun
             Emit(new GroupIterationStarted(iteration) { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = iteration,
                 ScopeId = scope.Id, ResultReset = iteration > 1 && group.ResultBeforeRepeat == RepeatResultPolicy.ResetToNResult });
 
-            var decision = await ExecuteTrackedIterationAsync(watchdog, ExecuteIterationChildrenAsync).ConfigureAwait(false);
+            var decision = await ExecuteTrackedIterationAsync(watchdog, progressSnapshot, ExecuteIterationChildrenAsync).ConfigureAwait(false);
 
             if (!CanContinue(phase) || ShouldFinishIteration(repetition, phase, repeatExpression, scope, group, accumulator)) break;
             if (await ApplyWatchdogAsync(watchdog, decision, group, phase, accumulator).ConfigureAwait(false)) break;
@@ -860,14 +861,14 @@ public sealed class TestRun
         return false;
     }
 
-    private async Task<WatchdogDecision> ExecuteTrackedIterationAsync(LoopWatchdog? watchdog, Func<Task> execute)
+    private async Task<WatchdogDecision> ExecuteTrackedIterationAsync(LoopWatchdog? watchdog, IterationProgressSnapshot snapshot, Func<Task> execute)
     {
         using var progress = _iterationProgress.Enter();
-        watchdog?.BeginRound();
+        snapshot.BeginRound();
         await execute().ConfigureAwait(false);
-        var decision = watchdog?.EndRound(progress.HasProgress) ?? WatchdogDecision.Continue;
-        if (watchdog?.HadProgress == true) ReportProgress();
-        return decision;
+        var hadProgress = snapshot.HasProgress(progress.HasProgress);
+        if (hadProgress) ReportProgress();
+        return watchdog?.EndRound(hadProgress) ?? WatchdogDecision.Continue;
     }
 
     private bool TryEvaluate(Expression expression, Scope scope, GroupDefinition group, ResultAccumulator accumulator, out bool value)

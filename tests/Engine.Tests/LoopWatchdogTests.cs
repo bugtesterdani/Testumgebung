@@ -134,6 +134,53 @@ public sealed class LoopWatchdogTests
     }
 
     [Theory]
+    [InlineData(true, null, false)]
+    [InlineData(true, 0, false)]
+    [InlineData(false, null, false)]
+    [InlineData(true, 0, true)]
+    [InlineData(false, null, true)]
+    public async Task Nested_condition_progress_is_independent_of_inner_watchdog(bool enabled, int? own, bool parallel)
+    {
+        var inner = Group("inner").Var("i", VarType.Int, 0).Add(Work("increment", async ctx =>
+        {
+            if (parallel) await Task.Yield();
+            ctx.Set("i", (long)ctx.Get("i") + 1);
+            return StepOutcome.Unrated();
+        }));
+        inner.Repetition = new(RepeatMode.Until, Expression: "i >= 2");
+        inner.LoopWatchdogRounds = own;
+        inner.Parallel = parallel;
+        if (parallel) inner.Add(Steps.Code("no-op", "no-op", _ => StepOutcome.Unrated()));
+        var outer = Group("outer").Add(inner);
+        outer.Repetition = Repetition.Endless;
+        outer.LoopWatchdogRounds = 10;
+        var run = new TestRun(Test(Group("loop").Add(outer)), new TestRunOptions
+            { Clock = new VirtualClock(), LoopWatchdog = new(enabled, 10) });
+        AbortAfter(run, "outer", 25);
+        var result = await Execute(run);
+        Assert.True(result.OperatorAbort);
+        Assert.Equal(48, run.Steps("increment").Count());
+        Assert.DoesNotContain(run.Events.OfType<Diagnostic>(), IsWatchdog);
+    }
+
+    [Fact]
+    public async Task Disabled_inner_watchdog_does_not_promote_unrelated_variable_changes()
+    {
+        var inner = Group("inner").Var("i", VarType.Int, 0).Add(Steps.Code("increment", "increment", ctx =>
+        { ctx.Set("i", (long)ctx.Get("i") + 1); return StepOutcome.Unrated(); }));
+        inner.Repetition = new(RepeatMode.Until, Expression: "true");
+        inner.LoopWatchdogRounds = 0;
+        var outer = Group("outer").Add(inner); outer.Repetition = Repetition.Endless;
+        var run = new TestRun(Test(Group("loop").Add(outer)), new TestRunOptions { Clock = new VirtualClock(), LoopWatchdog = Limit() });
+        AbortAfter(run, "outer", 25);
+        var result = await Execute(run);
+        Assert.False(result.OperatorAbort);
+        Assert.Equal(10, run.GroupResult("outer").Iterations);
+        Assert.Single(run.Events.OfType<Diagnostic>(), IsWatchdog);
+        Assert.Equal(10, run.Steps("increment").Count());
+    }
+
+    [Theory]
     [InlineData(RepeatMode.Once)]
     [InlineData(RepeatMode.Count)]
     [InlineData(RepeatMode.Duration)]
