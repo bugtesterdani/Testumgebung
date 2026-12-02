@@ -55,6 +55,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             _faultLog(ex);
+            RequestAllAborts(Shell.Stations);
             EmergencyShutdown(ex);
             try { await Task.Run(CleanupAsync).WaitAsync(TimeSpan.FromSeconds(3)); }
             catch (Exception cleanupError) { _faultLog(cleanupError); }

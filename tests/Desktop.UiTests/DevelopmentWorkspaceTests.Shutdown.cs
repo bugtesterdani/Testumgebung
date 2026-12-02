@@ -81,6 +81,7 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(8));
                 Assert.True(exited);
                 Assert.True(safe.Attempts > 0);
+                Assert.True(runtime.Aborted.Task.IsCompleted);
                 Assert.NotEmpty(logged);
             }
             finally
@@ -98,12 +99,14 @@ public sealed partial class DevelopmentWorkspaceTests
     private sealed class NonCooperativeRuntime : ICodeRuntime, IDisposable
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Aborted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<string> GetRuntimeInfoAsync(CodeLanguage language, CancellationToken cancellationToken) => Task.FromResult("fixture");
         public Task<CompileResult> CompileAsync(CodeRequest request, CancellationToken cancellationToken) => Task.FromResult(new CompileResult(true, [], "fixture"));
         public async Task<CodeResult> InvokeAsync(CodeRequest request, IReadOnlyDictionary<string, object?> values, ICodeHost host, TimeSpan abortTimeout, CancellationToken cancellationToken)
         {
             Entered.TrySetResult();
+            using var registration = cancellationToken.Register(() => Aborted.TrySetResult());
             await Release.Task; // Absichtlich ohne Token; erst der Test gibt den Aufruf wieder frei.
             return new(ResultRating.NResult, values);
         }
