@@ -319,6 +319,55 @@ public sealed class SafeStateIsolationTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Rejected_profile_apply_preserves_project_and_editor_until_shutdown_ends(bool command)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var driver = new Driver(_ => release.Task);
+        var coordinator = Coordinator(driver);
+        var project = new TestProject(Kit.Test(Kit.Group("loop")));
+        var original = new CustomDeviceProfile
+        {
+            Id = "profile", Name = "Original", SafeCommands = "OFF",
+            Channels = [new() { Name = "OUT", Unit = "V", Min = 0, Max = 10, WriteCommand = "OUT {value}" }]
+        };
+        project.DeviceProfiles.Add(original);
+        var signature = original.Signature();
+        var editor = new EditorViewModel(project);
+        var page = new StationsViewModel(coordinator, editor, null, new QueueDispatcher(), () => false);
+        page.DeviceProfiles[0].Name = "Geändert";
+        page.DeviceProfiles[0].Channels[0].Max = 5;
+        var draftSignature = page.DeviceProfiles[0].Signature();
+        var initialDirty = editor.IsDirty;
+        try
+        {
+            Assert.Contains("Zeitlimit", Assert.Single(await coordinator.SafeStateAllAsync()));
+            if (command) page.ApplyProfilesCommand.Execute(null);
+            else Assert.False(page.ApplyProfiles());
+            Assert.Contains("Geräteprofile nicht übernommen", page.Error);
+            Assert.Contains("Abschaltaufträge", page.Error);
+            Assert.Same(original, Assert.Single(project.DeviceProfiles));
+            Assert.Equal(signature, original.Signature());
+            Assert.Equal(draftSignature, page.DeviceProfiles[0].Signature());
+            Assert.Equal(initialDirty, editor.IsDirty);
+            Assert.False(page.IsDirty);
+            Assert.Same(driver, coordinator.Pool.Adapters["d0"]);
+            release.SetResult();
+            await Until(() => coordinator.TryBeginRun("Platz", project.Definition) is null);
+            coordinator.EndRun("Platz");
+            Assert.True(page.ApplyProfiles());
+            Assert.Null(page.Error);
+            Assert.True(editor.IsDirty);
+            Assert.True(page.IsDirty);
+            Assert.Equal(draftSignature, Assert.Single(project.DeviceProfiles).Signature());
+            Assert.NotSame(page.DeviceProfiles[0], project.DeviceProfiles[0]);
+            Assert.Empty(coordinator.Pool.Adapters);
+        }
+        finally { release.TrySetResult(); }
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         var timer = Stopwatch.StartNew();
