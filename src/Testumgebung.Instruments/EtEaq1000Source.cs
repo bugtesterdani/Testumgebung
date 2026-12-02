@@ -39,8 +39,8 @@ public sealed class EtEaq1000Source : ScpiInstrument
     }
     public override async Task SafeStateAsync(CancellationToken cancellationToken)
     {
-        try { await Session.WriteAsync("SOUR:OUTP OFF", cancellationToken).ConfigureAwait(false); }
-        finally { await Session.WriteAsync("SOUR OFF", cancellationToken).ConfigureAwait(false); }
+        try { await Session.WriteAsync("SOUR:OUTP OFF", SafeToken(cancellationToken)).ConfigureAwait(false); }
+        finally { await Session.WriteAsync("SOUR OFF", SafeToken(cancellationToken)).ConfigureAwait(false); }
     }
     public override async Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken)
     {

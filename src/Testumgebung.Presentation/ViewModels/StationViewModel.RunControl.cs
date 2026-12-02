@@ -426,7 +426,7 @@ public sealed partial class StationViewModel
         {
             return await _coordinator.SafeStateAsync(Name).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or StationSetupException)
+        catch (Exception ex)
         {
             return [ex.Message];
         }

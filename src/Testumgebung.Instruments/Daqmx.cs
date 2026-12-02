@@ -672,28 +672,44 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
     /// <summary>Kurvenausgabe beenden, alle Analogausgänge 0 V, konfigurierte Digitalausgänge auf sicheren Wert.</summary>
     public Task SafeStateAsync(CancellationToken cancellationToken) => Task.Run(() =>
     {
-        ReleaseAoTask();
+        var errors = new List<Exception>();
+        TrySafeOutput(ReleaseAoTask, errors);
         lock (_gate)
         {
             if (_state == OutputState.Running) _state = OutputState.Stopped;
             if (_state == OutputState.Transferred) _state = OutputState.Loaded;
         }
-        var ao = Info().SelectMany(device => device.AoChannels).ToList();
+        var ao = new List<string>();
+        TrySafeOutput(() => ao.AddRange(Info().SelectMany(device => device.AoChannels)), errors);
         foreach (var code in ao)
-            WithTask($"Sicherer Zustand {code}=0 V", handle =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TrySafeOutput(() => WithTask($"Sicherer Zustand {code}=0 V", handle =>
             {
                 _api.CreateAOVoltageChan(handle, code, -AoRange, AoRange);
                 _api.WriteAnalogScalar(handle, 0, 2);
                 return 0;
-            });
+            }), errors);
+        }
         foreach (var (line, value) in _options.Map("Sichere Ausgänge"))
-            WithTask($"Sicherer Zustand {line}={value}", handle =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TrySafeOutput(() => WithTask($"Sicherer Zustand {line}={value}", handle =>
             {
                 _api.CreateDOChan(handle, line);
                 _api.WriteDigitalLines(handle, [value == "1" ? (byte)1 : (byte)0], 2);
                 return 0;
-            });
+            }), errors);
+        }
+        if (errors.Count > 0)
+            throw new InstrumentException("Nicht alle sicheren DAQmx-Ausgänge konnten gesetzt werden: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
     }, CancellationToken.None);
+
+    private static void TrySafeOutput(Action action, List<Exception> errors)
+    {
+        try { action(); }
+        catch (Exception ex) { errors.Add(ex); }
+    }
 
     public Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken) => Task.Run(() =>
     {

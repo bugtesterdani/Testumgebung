@@ -91,7 +91,7 @@ public sealed class ThreePhaseAcSource : IInstrumentDriver
             try { await iInstrumentDriver.SafeStateAsync(cancellationToken).ConfigureAwait(false); }
             catch (Exception ex) { (errors ??= []).Add(ex); }
         }
-        if (errors is not null) throw new AggregateException("Sicherer Zustand einer Phase fehlgeschlagen.", errors);
+        if (errors is not null) throw new InstrumentException("Sicherer Zustand einer Phase fehlgeschlagen: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
     }
 
     public async Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken)

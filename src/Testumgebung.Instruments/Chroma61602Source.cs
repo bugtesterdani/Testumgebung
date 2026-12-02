@@ -66,7 +66,7 @@ public sealed class Chroma61602Source : ScpiInstrument
     }
     public override async Task SafeStateAsync(CancellationToken cancellationToken)
     {
-        try { await Session.WriteAsync("OUTP OFF", cancellationToken).ConfigureAwait(false); }
-        finally { await Session.WriteAsync("OUTP:REL OFF", cancellationToken).ConfigureAwait(false); }
+        try { await Session.WriteAsync("OUTP OFF", SafeToken(cancellationToken)).ConfigureAwait(false); }
+        finally { await Session.WriteAsync("OUTP:REL OFF", SafeToken(cancellationToken)).ConfigureAwait(false); }
     }
 }

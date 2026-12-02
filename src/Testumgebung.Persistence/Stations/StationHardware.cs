@@ -485,22 +485,46 @@ public sealed class StationCoordinator
 
     private async Task<IReadOnlyList<string>> SafeStateDevicesAsync(IEnumerable<(DeviceConfig Device, string Key)> devices, CancellationToken ct)
     {
-        var problems = new List<string>();
         var adapters = Pool.Adapters;
-        foreach (var (device, key) in devices)
-        {
-            if (!adapters.TryGetValue(key, out var adapter) || adapter is not ISafeStateAdapter safe) continue;
-            try
-            {
-                await safe.SafeStateAsync(ct).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is InstrumentException or TimeoutException or OperationCanceledException or IOException or OutputSequenceException)
-            {
-                problems.Add($"{device.Name}: sicherer Zustand nicht bestätigt – {ex.Message}");
-            }
-        }
-        if (problems.Count > 0) SafeStateFailed?.Invoke(problems);
+        var attempts = devices.Where(entry => adapters.TryGetValue(entry.Key, out var adapter) && adapter is ISafeStateAdapter)
+            .Select(entry => SafeStateDeviceAsync(entry.Device.Name, (ISafeStateAdapter)adapters[entry.Key], ct)).ToArray();
+        var problems = (await Task.WhenAll(attempts).ConfigureAwait(false)).OfType<string>().ToArray();
+        if (problems.Length > 0) SafeStateFailed?.Invoke(problems);
         return problems;
+    }
+
+    private static readonly TimeSpan SafeStateBudget = TimeSpan.FromSeconds(5);
+
+    private static async Task<string?> SafeStateDeviceAsync(string name, ISafeStateAdapter adapter, CancellationToken outer)
+    {
+        var deadline = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        deadline.CancelAfter(SafeStateBudget);
+        // Do not invoke driver code on the caller: even its synchronous entry may block.
+        var work = Task.Run(async () =>
+        {
+            try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); }
+            finally { deadline.Dispose(); }
+        }, CancellationToken.None);
+        try
+        {
+            await work.WaitAsync(SafeStateBudget).ConfigureAwait(false);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            if (!work.IsCompleted) _ = ObserveLateSafeStateAsync(name, work);
+            var reason = ex is TimeoutException || ex is OperationCanceledException && !outer.IsCancellationRequested
+                ? "Zeitlimit (5 s)" : ex.Message;
+            return $"{name}: sicherer Zustand nicht bestätigt – {reason}";
+        }
+    }
+
+    private static async Task ObserveLateSafeStateAsync(string name, Task work)
+    {
+        string outcome;
+        try { await work.ConfigureAwait(false); outcome = "nachträglich beendet"; }
+        catch (Exception ex) { outcome = "nachträglicher Fehler: " + ex.Message; }
+        System.Diagnostics.Trace.TraceWarning($"{name}: sicherer Zustand nach Zeitlimit – {outcome}");
     }
 
     /// <summary>Sicherer Zustand konnte nicht für alle Geräte hergestellt werden (Anzeige, Meldung).</summary>
