@@ -64,8 +64,8 @@ public partial class MainWindow
         try { Close(); }
         finally
         {
-            if (result.Incomplete) _exitProcess(_faultShutdown ? -1 : 0);
-            else if (_productionInstance) Application.Current?.Shutdown(_faultShutdown ? -1 : 0);
+            if (_productionInstance) Application.Current?.Shutdown(_faultShutdown ? -1 : 0);
+            if (_productionInstance || result.Incomplete) _exitProcess(_faultShutdown ? -1 : 0);
         }
     }
 
