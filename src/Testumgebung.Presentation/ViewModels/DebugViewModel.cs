@@ -99,7 +99,7 @@ public sealed class DebugViewModel : ObservableObject
         CodeContinueCommand = new RelayCommand(() => { Controller.CodeContinue(); ClearCodePause(); }, () => IsCodePaused);
         CodeStepCommand = new RelayCommand(() => Controller.CodeStepLine(), () => IsCodePaused);
         CodeStopCommand = new RelayCommand(() => { Controller.CodeStop(); ClearCodePause(); }, () => IsCodePaused);
-        Controller.CodeLinePaused += codeLinePause => _ui.Post(() => OnCodePaused(codeLinePause));
+        Controller.CodeLinePaused += PostCodePause;
     }
 
     public DebugController Controller { get; } = new();
@@ -166,6 +166,13 @@ public sealed class DebugViewModel : ObservableObject
     }
 
     public bool HasCodeBreakpoint(string nodeId, int line) => Controller.HasCodeBreakpoint(nodeId, line);
+
+    private void PostCodePause(CodeLinePause pause)
+    {
+        if (Volatile.Read(ref _targetedRuns) > 0 && _targetedEvents is { } events)
+            events.Post(() => OnCodePaused(pause));
+        else _station.PostAfterRunDisplay(() => OnCodePaused(pause));
+    }
 
     private void OnCodePaused(CodeLinePause pause)
     {

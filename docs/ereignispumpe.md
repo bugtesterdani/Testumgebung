@@ -48,6 +48,10 @@ Bei wartenden Werkerdialogen wird auch die Antwortregistrierung in dieselbe
 Warteschlange eingereiht. Sie kann die Anzeige nicht mit höherer Priorität
 überholen; Anzeige und Antwort verwenden dieselbe Karte.
 
+Code-Haltepunkte werden ebenfalls über die Pumpe ihres normalen oder gezielten
+Laufs angezeigt. Ein zuvor eingereihtes Schrittereignis kann den Pausenmarker
+dadurch nicht nachträglich als laufend markieren.
+
 Eine Abschlussanzeige wird erst nach den vorher eingereihten Ereignissen
 angewendet. Erst danach wird der nächste Start freigegeben. Damit werden auch
 bei einem schnellen Neustart alle Dialog-, Gruppen- und Abschlusssignale des

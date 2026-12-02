@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Testumgebung.Contracts;
+using Testumgebung.Domain.Code;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Hardware;
@@ -55,6 +56,56 @@ public sealed class EngineEventPumpTests
                 if (DateTime.UtcNow > deadline) throw new TimeoutException("Priority dispatcher did not reach expected state");
                 await Task.Delay(1);
             } while (true);
+        }
+    }
+
+    private sealed class BreakpointRuntime : ICodeRuntime
+    {
+        public Task<string> GetRuntimeInfoAsync(CodeLanguage language, CancellationToken cancellationToken) => Task.FromResult("fixture");
+        public Task<CompileResult> CompileAsync(CodeRequest request, CancellationToken cancellationToken) => Task.FromResult(new CompileResult(true, [], "fixture"));
+        public async Task<CodeResult> InvokeAsync(CodeRequest request, IReadOnlyDictionary<string, object?> values, ICodeHost host, TimeSpan abortTimeout, CancellationToken cancellationToken)
+        {
+            await host.DebugAsync(new(1, "line", new Dictionary<string, object?>()));
+            return new(ResultRating.Pass, values);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Code_pause_display_follows_pending_step_events_in_normal_and_targeted_runs(bool targeted)
+    {
+        var code = BlockCatalog.Default.Create(BlockCatalog.Code, "code", "Code", new Dictionary<string, string>
+            { ["Sprache"] = "C#", ["Quelltext"] = "return Pass();" });
+        var definition = Kit.Test(Kit.Group("loop").Add(code));
+        var ui = new PriorityDispatcher(); var runtime = new BreakpointRuntime();
+        var station = new StationViewModel("Station", () => new TestProject(definition), new ResourceManager(), ui, codeRuntime: runtime);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var markers = new List<RunMarker>();
+        station.Debug.MarkNode = (id, marker) => { if (id == "code") markers.Add(marker); };
+        station.Debug.Controller.SetCodeBreakpoint("code", 1);
+        station.Debug.Controller.CodeLinePaused += _ => reached.TrySetResult();
+        var run = targeted
+            ? station.Debug.ExecuteTargetedAsync("code", () => new TestRun(definition, new TestRunOptions { Debugger = station.Debug.Controller, CodeRuntime = runtime }))
+            : station.StartSimulationAsync();
+        try
+        {
+            // Both the earlier StepStarted and the code pause must be queued before display.
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            ui.Pump();
+            Assert.True(station.Debug.IsCodePaused);
+            Assert.True(station.Debug.Controller.IsCodePaused);
+            Assert.Equal(new[] { RunMarker.Running, RunMarker.Paused }, markers);
+            station.Debug.CodeContinueCommand.Execute(null);
+            await ui.Until(() => run.IsCompleted);
+            ui.Pump();
+            Assert.False(station.Debug.IsCodePaused);
+            Assert.Equal(RunMarker.Done, markers.Last());
+        }
+        finally
+        {
+            if (station.Debug.Controller.IsCodePaused) station.Debug.Controller.CodeStop();
+            await run.WaitAsync(TimeSpan.FromSeconds(10)); ui.Pump();
         }
     }
 
