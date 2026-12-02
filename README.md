@@ -191,6 +191,10 @@ Abbruch während einer Messung und Zeitlimit mit wiederverwendbarer Sitzung, NI-
 Trigger/Abbruch/sicherer Zustand, Ablauf mit realen Treibern inklusive Werkerabbruch und sicherem Zustand,
 Konfigurationsseite mit Laborsimulatoren und Gerät testen).
 
+`SafeStateIsolationTests` prüfen parallele Abschaltung trotz Kommunikationsfehlern, synchronen und asynchronen
+Hängern, verspätete Ergebnisse, unabhängige Phasen, DAQmx-Kanalfehler sowie begrenzte SCPI- und DAQ-Sperren.
+Details: [Sicherer Gerätezustand und Zeitbudgets](docs/sicherer-geraetezustand.md).
+
 ## Bausteine (Palette)
 
 Messung, Ausgabe setzen, Digitaleingang lesen, Digitalausgang setzen, Wert setzen, Bewertung (Bedingung),

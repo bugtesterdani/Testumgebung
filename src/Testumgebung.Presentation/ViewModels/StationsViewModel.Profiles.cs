@@ -149,9 +149,15 @@ public sealed partial class StationsViewModel
         if (_anyRunning()) { Error = "Geräteprofile können erst nach Ende aller Prüfungen übernommen werden."; return false; }
         var errors = DeviceProfiles.SelectMany(customDeviceProfile => customDeviceProfile.Validate()).ToList();
         if (errors.Count > 0) { Error = string.Join(" ", errors); return false; }
+        var profiles = DeviceProfiles.Select(customDeviceProfile => customDeviceProfile.Clone()).ToArray();
+        try { _coordinator.Pool.Reset(); }
+        catch (InvalidOperationException ex)
+        {
+            Error = "Geräteprofile nicht übernommen: " + ex.Message;
+            return false;
+        }
         Project.DeviceProfiles.Clear();
-        Project.DeviceProfiles.AddRange(DeviceProfiles.Select(customDeviceProfile => customDeviceProfile.Clone()));
-        _coordinator.Pool.Reset();
+        Project.DeviceProfiles.AddRange(profiles);
         _channelCache.Clear();
         _editor.MarkChanged();
         OnPropertyChanged(nameof(AdapterChoices));

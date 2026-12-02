@@ -265,8 +265,8 @@ public sealed partial class StationsViewModel : ObservableObject
         }
         try
         {
-            _store?.Save(_draft);
-            _coordinator.Replace(_draft.Clone());
+            var setup = _draft.Clone();
+            _coordinator.Replace(setup, () => _store?.Save(setup));
             _coordinator.IsSuggestion = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

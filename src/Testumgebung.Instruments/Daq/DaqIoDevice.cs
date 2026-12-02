@@ -14,8 +14,8 @@ public interface IDaqIoSession : IDisposable
 /// <summary>Shared scalar driver contract, serialized per device identity, with lazy native loading and explicit safe outputs.</summary>
 public sealed class DaqIoDevice : IInstrumentDriver
 {
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> Gates = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _gate;
     private readonly Func<IDaqIoSession> _open;
     private readonly InstrumentOptions _options;
     private readonly List<string> _log = [];
@@ -28,15 +28,15 @@ public sealed class DaqIoDevice : IInstrumentDriver
         if (string.IsNullOrWhiteSpace(resource) || resource.Equals("ANY", StringComparison.OrdinalIgnoreCase))
             throw new InstrumentException("DAQ-Gerät eindeutig über Seriennummer, Geräte-ID oder Netzwerkadresse auswählen; ANY ist für Prüfplätze nicht erlaubt.");
         Adapter = adapter; Model = profile.Name; Resource = resource; _options = options;
-        _gate = Gates.GetOrAdd(adapter + "|" + resource.Trim(), _ => new());
+        _gate = Gates.GetOrAdd(adapter + "|" + resource.Trim(), _ => new(1, 1));
         _open = open ?? (() => adapter == DaqModels.Simulation ? new SimulatedDaqIoSession(profile, options) : DaqSessionFactory.Open(profile, connection, resource, options));
     }
     public string Adapter { get; }
     public string Model { get; }
     public string Resource { get; }
     public string Name => $"{Model} ({Resource})";
-    public IReadOnlyList<string> Log { get { lock (_gate) return _log.ToArray(); } }
-    public IReadOnlyList<InstrumentChannel> Channels { get { lock (_gate) return Session().Channels; } }
+    public IReadOnlyList<string> Log => Locked(() => _log.ToArray(), default);
+    public IReadOnlyList<InstrumentChannel> Channels => Locked(() => Session().Channels, default);
     private IDaqIoSession Session()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -51,7 +51,7 @@ public sealed class DaqIoDevice : IInstrumentDriver
     }
     public ChannelCapabilities GetCapabilities(string channel)
     {
-        lock (_gate) { var info = Channel(channel); return new(info.Unit, info.Min, info.Max); }
+        return Locked(() => { var info = Channel(channel); return new ChannelCapabilities(info.Unit, info.Min, info.Max); }, default);
     }
     public Task<double> ReadAsync(string channel, CancellationToken cancellationToken) => Run(() =>
     {
@@ -91,11 +91,18 @@ public sealed class DaqIoDevice : IInstrumentDriver
     }
     private Task<T> Run<T>(Func<T> operation, CancellationToken token) => Task.Run(() =>
     {
-        lock (_gate) { token.ThrowIfCancellationRequested(); var value = operation(); token.ThrowIfCancellationRequested(); return value; }
+        return Locked(operation, token);
     }, token);
+    private T Locked<T>(Func<T> operation, CancellationToken token)
+    {
+        if (!_gate.Wait(TimeSpan.FromSeconds(5), token))
+            throw new TimeoutException($"{Name}: Zeitlimit beim Warten auf den Gerätezugriff (5 s).");
+        try { token.ThrowIfCancellationRequested(); var value = operation(); token.ThrowIfCancellationRequested(); return value; }
+        finally { _gate.Release(); }
+    }
     public void Dispose()
     {
-        lock (_gate) { if (_disposed) return; _disposed = true; _session?.Dispose(); _session = null; }
+        Locked(() => { if (!_disposed) { _disposed = true; _session?.Dispose(); _session = null; } return true; }, default);
     }
 }
 

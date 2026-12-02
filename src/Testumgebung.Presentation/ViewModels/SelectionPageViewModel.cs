@@ -395,8 +395,7 @@ public sealed class SelectionPageViewModel : ObservableObject
         station.Selection = _useSelection ? _draft : null;
         try
         {
-            _store?.Save(setup);
-            _coordinator.Replace(setup);
+            _coordinator.Replace(setup, () => _store?.Save(setup));
             _coordinator.IsSuggestion = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

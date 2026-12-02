@@ -71,7 +71,7 @@ public sealed class CustomTextInstrument : ScpiInstrument
         if (commands.Length == 0 && Channels.Any(channel => channel.Access.HasFlag(ChannelAccess.Write)))
             throw new InstrumentException($"{Model}: keine Befehle für den sicheren Zustand definiert.");
         var failures = new List<Exception>();
-        await Session.ExecuteCustomAsync(commands, readReply: false, cancellationToken, failures, _profile.InputDiscard).ConfigureAwait(false);
+        await Session.ExecuteCustomAsync(commands, readReply: false, SafeToken(cancellationToken), failures, _profile.InputDiscard).ConfigureAwait(false);
         if (failures.Count > 0) throw new InstrumentException(string.Join("; ", failures.Select(error => error.Message)));
     }
 
