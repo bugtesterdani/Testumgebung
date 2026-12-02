@@ -22,7 +22,7 @@ public sealed partial class DevelopmentWorkspaceTests
     {
         // OnStartup selects OnLastWindowClose for production. This fixture opens/closes several independent windows.
         Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        foreach (var mode in new[] { "normal", "dirty-save", "fault", "example", "bad-stations", "running" })
+        foreach (var mode in new[] { "normal", "dirty-save", "fault", "example", "bad-stations", "startup-error", "running" })
         {
             var directory = Path.Combine(Path.GetTempPath(), "tu-ui-window-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
@@ -30,6 +30,11 @@ public sealed partial class DevelopmentWorkspaceTests
             var settingsStore = new SettingsStore(Path.Combine(directory, "settings.json"), new DpapiSecretProtector()); settingsStore.Save(settings);
             var stationPath = Path.Combine(directory, "stations.json");
             if (mode == "bad-stations") File.WriteAllText(stationPath, "{ invalid }");
+            if (mode == "startup-error") new StationSetupStore(stationPath).Save(new StationSetup
+            {
+                Devices = [new DeviceConfig { Id = "bad", Name = "Startgerät nicht erreichbar", Adapter = Testumgebung.Instruments.KeysightAc6800Source.AdapterName, Model = "AC6802B", Resource = "INVALID" }],
+                Stations = [new StationConfig { Name = "Prüfplatz 01", Resources = [new ResourceAssignment { Name = "OUT", Device = "bad", Channel = "OUT" }] }]
+            });
             var answer = MessageBoxResult.Cancel; var prompts = new List<string>();
             ResultServices? services = null;
             var startup = new MainWindowStartup
@@ -48,6 +53,7 @@ public sealed partial class DevelopmentWorkspaceTests
             try
             {
                 window.Show(); Sta.Flush(dispatcher);
+                Wait(() => window.StartupSafetyTask.IsCompleted, dispatcher);
                 Assert.Same(window.Shell, window.DataContext); Assert.NotNull(services);
                 Assert.DoesNotContain(Descendants(window).OfType<System.Windows.Controls.CheckBox>(), b => b.GetBindingExpression(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.ParentBinding.Path.Path == "PairedStations.Enabled");
                 Assert.Empty(Descendants(window).OfType<Views.PairedStationsView>().SelectMany(v => Descendants(v).OfType<System.Windows.Controls.ComboBox>()));
@@ -62,6 +68,17 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.Contains("Programme A, B, C und D", window.Title); Assert.Equal("A123", window.Shell.SelectedStation.Selection.ScanText); Assert.True(window.Shell.SelectedStation.UseDraft);
                 }
                 if (mode == "bad-stations") Assert.NotNull(window.Shell.SelectedStation.Coordinator?.LoadError);
+                if (mode == "startup-error")
+                {
+                    var station = window.Shell.SelectedStation;
+                    Assert.False(station.CanStart);
+                    Assert.Contains("Startgerät nicht erreichbar", station.StartupSafetyText);
+                    Assert.Contains(Descendants(window).OfType<TextBlock>(), block => block.Text.Contains("Startgerät nicht erreichbar"));
+                    station.StartupReason = "Ausgang manuell getrennt und geprüft";
+                    station.AcknowledgeStartupCommand.Execute(null);
+                    Assert.True(station.CanStart);
+                    Assert.Contains("keine Abschaltbestätigung", station.StartupSafetyStatus);
+                }
                 Task? running = null;
                 if (mode == "running")
                 {

@@ -10,6 +10,13 @@ namespace Testumgebung.Desktop;
 
 internal static class FaultLog
 {
+    /// <summary>Diagnoseversuch unabhängig von UI und Threadpool; kein Logziel darf das Beenden aufhalten.</summary>
+    public static void Queue(Exception error)
+    {
+        try { new Thread(() => { try { Write(error); } catch { } }) { IsBackground = true, Name = "Fehlerprotokoll" }.Start(); }
+        catch { /* Auch ein nicht startbarer Diagnosethread darf die Abschaltung nicht verhindern. */ }
+    }
+
     public static string? Write(Exception error)
     {
         try

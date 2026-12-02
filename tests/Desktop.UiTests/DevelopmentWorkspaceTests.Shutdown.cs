@@ -20,7 +20,7 @@ public sealed partial class DevelopmentWorkspaceTests
 {
     private static void VerifyBoundedWindowShutdown(Dispatcher dispatcher)
     {
-        foreach (var mode in new[] { "timeout", "force", "fault", "session" })
+        foreach (var mode in new[] { "timeout", "force", "fault", "session", "display-error" })
         {
             var folder = Path.Combine(Path.GetTempPath(), "tu-bounded-close-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -28,13 +28,14 @@ public sealed partial class DevelopmentWorkspaceTests
             var settingsStore = new SettingsStore(Path.Combine(folder, "settings.json"), new DpapiSecretProtector());
             settingsStore.Save(new AppSettings { ResultFolder = Path.Combine(folder, "results"), Database = new() { Provider = DatabaseChoice.None } });
             var exited = false;
+            var logged = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
             var window = new MainWindow(new MainWindowStartup
             {
                 SettingsStore = settingsStore, StationStore = new(Path.Combine(folder, "stations.json")),
                 AccessStore = new AccessConfigStore(Path.Combine(folder, "access.json")), Arguments = ["--development"],
                 ShowMessage = (text, _, _) => text.StartsWith("Ungespeicherte", StringComparison.Ordinal) ? MessageBoxResult.No : MessageBoxResult.Yes,
                 AbortBudget = TimeSpan.FromMilliseconds(mode == "force" ? 30000 : 60), CodeRuntime = runtime,
-                ExitProcess = _ => exited = true,
+                ExitProcess = _ => exited = true, LogFault = logged.Enqueue,
                 CreateResultServices = settings => new ResultServices(settings, new NoDatabase(), Path.Combine(folder, "outbox"), Path.Combine(folder, "db"),
                     recoveryFolder: Path.Combine(folder, "recovery"), releaseFolder: Path.Combine(folder, "releases"), journalFolder: Path.Combine(folder, "journal"))
             }) { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
@@ -56,6 +57,15 @@ public sealed partial class DevelopmentWorkspaceTests
                 running = window.Shell.SelectedStation.StartSimulationAsync();
                 Wait(() => runtime.Entered.Task.IsCompleted, dispatcher);
                 Assert.False(running.IsCompleted);
+                if (mode == "display-error")
+                {
+                    var thrown = 0;
+                    window.Shell.SelectedStation.PropertyChanged += (_, args) =>
+                    {
+                        if (args.PropertyName == "CanStart" && Interlocked.Exchange(ref thrown, 1) == 0)
+                            throw new IOException("Fehler in der Abschlussanzeige");
+                    };
+                }
                 var elapsed = Stopwatch.StartNew();
                 if (mode == "session") window.EndSession();
                 // Fault-close bypasses prompts; all paths use the same bounded close orchestration.
@@ -71,6 +81,7 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(8));
                 Assert.True(exited);
                 Assert.True(safe.Attempts > 0);
+                Assert.NotEmpty(logged);
             }
             finally
             {
@@ -78,6 +89,8 @@ public sealed partial class DevelopmentWorkspaceTests
                 if (running is not null) Wait(() => running.IsCompleted, dispatcher);
                 if (!closed) { window.CloseAfterFault(); Wait(() => closed, dispatcher); }
                 Wait(() => TryDeleteWindowDirectory(folder), dispatcher);
+                Sta.Flush(dispatcher);
+                Assert.False(dispatcher.HasShutdownStarted);
             }
         }
     }

@@ -42,6 +42,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         _ = new AdaptiveWindowLayout(this, LayoutViewport, LayoutContent);
         _showMessage = startup?.ShowMessage ?? ((text, buttons, icon) => MessageBox.Show(text, "Testumgebung", buttons, icon));
+        _faultLog = startup?.LogFault ?? FaultLog.Queue;
+        _emergencyLog = startup?.LogFault ?? (error => FaultLog.Write(error));
+        _productionInstance = startup is null;
         var (store, services) = LoadResultServices(startup);
         _services = services;
         _codeRuntime = new CodeRuntime(ApplicationOverrides.Runtime(services.Current, new PythonEnvironments().LoadSelection(preserveReference: true)));
@@ -99,7 +102,8 @@ public partial class MainWindow : Window
         UpdateClock();
         _abortBudget = startup?.AbortBudget ?? TimeSpan.FromSeconds(30);
         _exitProcess = startup?.ExitProcess ?? (code => Environment.Exit(code));
-        coordinator.StartupAcknowledged += text => _ = Task.Run(() => FaultLog.Write(new InvalidOperationException(text)));
+        coordinator.StartupAcknowledged += text => _faultLog(new InvalidOperationException(text));
+        SetWorkspaceEnabled(false);
         _startupTask = InitializeStartupSafetyAsync();
     }
 
@@ -191,6 +195,7 @@ public partial class MainWindow : Window
     public void CloseAfterFault()
     {
         _faultShutdown = true;
+        if (_closing) _forceShutdown.TrySetResult();
         Close();
     }
 
@@ -238,6 +243,7 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs args)
     {
+        if (_closing) { args.Handled = true; return; }
         Shell.NoteActivity();
         if (args.Key != System.Windows.Input.Key.F1) return;
         args.Handled = true;
@@ -272,6 +278,7 @@ internal sealed class MainWindowStartup
     public AccessConfigStore? AccessStore { get; init; }
     public StationSetupStore? StationStore { get; init; }
     public TimeSpan? AbortBudget { get; init; }
+    public Action<Exception> LogFault { get; init; } = _ => { };
     public Action<int> ExitProcess { get; init; } = _ => { };
     public Testumgebung.Domain.Code.ICodeRuntime? CodeRuntime { get; init; }
     public Func<AppSettings, ResultServices>? CreateResultServices { get; init; }

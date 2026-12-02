@@ -35,7 +35,7 @@ public partial class App : Application
 
     private static void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs eventArgs)
     {
-        FaultLog.Write(eventArgs.Exception);
+        FaultLog.Queue(eventArgs.Exception);
         eventArgs.Handled = true;
         // Nach einem unbekannten UI-Fehler keinen weiteren Prüfablauf mehr zulassen.
         if (Current.MainWindow is MainWindow window) window.CloseAfterFault();
@@ -44,13 +44,21 @@ public partial class App : Application
     }
 
     private static void OnDomainUnhandled(object sender, UnhandledExceptionEventArgs args)
-        => Testumgebung.Presentation.RuntimeShutdown.Emergency(
-            Volatile.Read(ref EmergencySafeState) ?? (() => Task.FromResult<IReadOnlyList<string>>([])),
-            error => FaultLog.Write(error), args.ExceptionObject as Exception ?? new Exception(args.ExceptionObject?.ToString()));
+        => Testumgebung.Presentation.RuntimeShutdown.Emergency(SafeStateForEmergency,
+            error => FaultLog.Write(error), NormalizeException(args.ExceptionObject));
+
+    private static Exception NormalizeException(object cause)
+        => cause as Exception ?? new Exception(Convert.ToString(cause, System.Globalization.CultureInfo.InvariantCulture));
+
+    private static Task<IReadOnlyList<string>> SafeStateForEmergency()
+    {
+        var callback = Volatile.Read(ref EmergencySafeState);
+        return callback is null ? Task.FromResult<IReadOnlyList<string>>([]) : callback();
+    }
 
     private static void OnUnobservedTask(object? sender, UnobservedTaskExceptionEventArgs args)
     {
-        try { FaultLog.Write(args.Exception); }
+        try { FaultLog.Queue(args.Exception); }
         catch { /* Protokollfehler darf die Anwendung nicht beenden. */ }
         finally { args.SetObserved(); }
     }
@@ -59,7 +67,7 @@ public partial class App : Application
     {
         if (Current.MainWindow is MainWindow window) window.EndSession();
         else Testumgebung.Presentation.RuntimeShutdown.Emergency(
-            Volatile.Read(ref EmergencySafeState) ?? (() => Task.FromResult<IReadOnlyList<string>>([])), error => FaultLog.Write(error));
+            SafeStateForEmergency, error => FaultLog.Write(error));
         args.Cancel = false;
     }
 

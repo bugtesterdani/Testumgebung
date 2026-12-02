@@ -7,6 +7,9 @@ namespace Testumgebung.Desktop;
 
 public partial class MainWindow
 {
+    private readonly Action<Exception> _faultLog;
+    private readonly Action<Exception> _emergencyLog;
+    private readonly bool _productionInstance;
     private readonly TimeSpan _abortBudget;
     private readonly Action<int> _exitProcess;
     private readonly Task _startupTask;
@@ -20,11 +23,11 @@ public partial class MainWindow
             await _coordinator.InitializeSafeStateAsync(Shell.Editor.Project);
             var incomplete = _services.Pipeline.Journal?.FindIncomplete().Count ?? 0;
             foreach (var station in Shell.Stations) station.RefreshStartupSafety(incomplete);
-            if (!_closing) LifecycleOverlay.Visibility = Visibility.Collapsed;
+            if (!_closing) { SetWorkspaceEnabled(true); LifecycleOverlay.Visibility = Visibility.Collapsed; }
         }
         catch (Exception ex)
         {
-            _ = Task.Run(() => FaultLog.Write(ex));
+            _faultLog(ex);
             // Fail closed; unexpected startup failures cannot enable any station.
             LifecycleStatus.Text = "Startabschaltung nicht abgeschlossen: " + ex.Message;
         }
@@ -33,7 +36,7 @@ public partial class MainWindow
     private void ForceShutdown(object sender, RoutedEventArgs args) => _forceShutdown.TrySetResult();
 
     internal bool EmergencyShutdown(Exception? cause = null)
-        => RuntimeShutdown.Emergency(() => _coordinator.SafeStateAllAsync(), error => FaultLog.Write(error), cause);
+        => RuntimeShutdown.Emergency(() => _coordinator.SafeStateAllAsync(), _emergencyLog, cause);
 
     internal void EndSession()
     {
@@ -47,12 +50,34 @@ public partial class MainWindow
         e.Cancel = true;
         if (_closing || !CanClose()) return;
         _closing = true;
+        ShutdownResult result;
+        try { result = await CompleteShutdownAsync(); }
+        catch (Exception ex)
+        {
+            _faultLog(ex);
+            EmergencyShutdown(ex);
+            try { await Task.Run(CleanupAsync).WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception cleanupError) { _faultLog(cleanupError); }
+            result = new(true, new[] { ex.Message });
+        }
+        _closeReady = true;
+        try { Close(); }
+        finally
+        {
+            if (result.Incomplete) _exitProcess(_faultShutdown ? -1 : 0);
+            else if (_productionInstance) Application.Current?.Shutdown(_faultShutdown ? -1 : 0);
+        }
+    }
+
+    private async Task<ShutdownResult> CompleteShutdownAsync()
+    {
+        _clock.Stop();
+        _inactivity.Stop();
+        SetWorkspaceEnabled(false);
         foreach (var station in Shell.Stations) station.BlockForApplicationShutdown();
         LifecycleOverlay.Visibility = Visibility.Visible;
         LifecycleForceButton.Visibility = Visibility.Visible;
         LifecycleForceButton.Focus();
-        _clock.Stop();
-        _inactivity.Stop();
         var stations = Shell.Stations.ToArray();
         var shutdown = new RuntimeShutdown(
             () => RequestAllAborts(stations),
@@ -63,21 +88,25 @@ public partial class MainWindow
         if (result.Problems.Count > 0)
         {
             LifecycleStatus.Text = "Abschluss nicht vollständig bestätigt. Details im Fehlerprotokoll: " + string.Join(" ", result.Problems);
-            _ = Task.Run(() => FaultLog.Write(new InvalidOperationException(LifecycleStatusText(result.Problems))));
+            _faultLog(new InvalidOperationException(LifecycleStatusText(result.Problems)));
             await Task.Delay(TimeSpan.FromSeconds(2));
         }
-        _closeReady = true;
-        Close();
-        if (result.Incomplete) _exitProcess(_faultShutdown ? -1 : 0);
+        return result;
     }
 
     private static string LifecycleStatusText(IReadOnlyList<string> problems) => string.Join(Environment.NewLine, problems);
 
-    private static void RequestAllAborts(IEnumerable<StationViewModel> stations)
+    private void SetWorkspaceEnabled(bool enabled)
+    {
+        foreach (var child in LayoutContent.Children.OfType<FrameworkElement>())
+            if (!ReferenceEquals(child, LifecycleOverlay)) child.SetCurrentValue(IsEnabledProperty, enabled);
+    }
+
+    private void RequestAllAborts(IEnumerable<StationViewModel> stations)
     {
         foreach (var station in stations)
             try { station.RequestAbort(); }
-            catch (Exception ex) { _ = Task.Run(() => FaultLog.Write(ex)); }
+            catch (Exception ex) { _faultLog(ex); }
     }
 
     private async Task CleanupAsync()
