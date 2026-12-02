@@ -368,6 +368,113 @@ public sealed class SafeStateIsolationTests
         finally { release.TrySetResult(); }
     }
 
+    [Fact]
+    public void Disposal_failures_cannot_interrupt_the_saved_and_active_configuration_commit()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tu-disposal-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var calls = new List<string>();
+        var committedDuringCleanup = false;
+        StationCoordinator? coordinator = null;
+        StationSetup? replacement = null;
+        var store = new StationSetupStore(Path.Combine(directory, "stations.json"));
+        var first = new Driver(_ => Task.CompletedTask, () =>
+        {
+            calls.Add("first");
+            committedDuringCleanup = ReferenceEquals(replacement, coordinator!.Setup) && store.Load()!.Stations.Count == 2;
+            throw new InstrumentException("Native Close defekt");
+        });
+        var second = new Driver(_ => Task.CompletedTask, () => { calls.Add("second"); throw new IOException("Weiterer Close-Fehler"); });
+        var third = new Driver(_ => Task.CompletedTask, () => calls.Add("third"));
+        coordinator = Coordinator(first, second, third);
+        var original = coordinator.Setup;
+        replacement = original.Clone();
+        replacement.Stations.Add(new StationConfig { Name = "Neu" });
+        var notifications = 0;
+        coordinator.SetupChanged += () => notifications++;
+        using var output = new StringWriter();
+        using var listener = new TextWriterTraceListener(output);
+        Trace.Listeners.Add(listener);
+        try
+        {
+            store.Save(original);
+            coordinator.Replace(replacement, () => store.Save(replacement));
+            Assert.Same(replacement, coordinator.Setup);
+            Assert.Equal(2, store.Load()!.Stations.Count);
+            Assert.True(committedDuringCleanup);
+            Assert.Equal(new[] { "first", "second", "third" }, calls);
+            Assert.Equal(1, notifications);
+            Assert.Empty(coordinator.Pool.Adapters);
+            Assert.Contains("Native Close defekt", output.ToString());
+            Assert.Contains("Weiterer Close-Fehler", output.ToString());
+        }
+        finally { Trace.Listeners.Remove(listener); Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public void Failed_persistence_keeps_the_active_configuration_and_devices_untouched()
+    {
+        var disposed = 0;
+        var driver = new Driver(_ => Task.CompletedTask, () => disposed++);
+        var coordinator = Coordinator(driver);
+        var original = coordinator.Setup;
+        coordinator.LoadError = "Bisheriger Zustand";
+        var notifications = 0;
+        coordinator.SetupChanged += () => notifications++;
+        Assert.Throws<IOException>(() => coordinator.Replace(original.Clone(), () => throw new IOException("Speichern fehlgeschlagen")));
+        Assert.Same(original, coordinator.Setup);
+        Assert.Same(driver, coordinator.Pool.Adapters["d0"]);
+        Assert.Equal("Bisheriger Zustand", coordinator.LoadError);
+        Assert.Equal(0, disposed);
+        Assert.Equal(0, notifications);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Editors_report_success_after_save_even_if_old_device_disposal_fails(bool selectionEditor)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tu-disposal-editor-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var project = SampleProjects.AcPruefung();
+            var setup = StationSetup.Default(project, 1);
+            var coordinator = new StationCoordinator(setup, new ResourceManager());
+            var store = new StationSetupStore(Path.Combine(directory, "stations.json"));
+            store.Save(setup);
+            var key = DevicePool.InstanceKey(setup.Devices[0], setup.Stations[0].Name);
+            var disposed = 0;
+            var driver = new Driver(_ => Task.CompletedTask, () => { disposed++; throw new InstrumentException("LJM Close fehlgeschlagen"); });
+            Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add(key, driver);
+            if (selectionEditor)
+            {
+                var page = new SelectionPageViewModel(coordinator, store, null, () => [], () => false, new QueueDispatcher());
+                page.UseSelection = true;
+                page.UseManual = true;
+                page.Save();
+                Assert.Null(page.Error);
+                Assert.False(page.IsDirty);
+                Assert.NotNull(coordinator.Setup.Stations[0].Selection);
+                Assert.NotNull(store.Load()!.Stations[0].Selection);
+            }
+            else
+            {
+                var page = new StationsViewModel(coordinator, new EditorViewModel(project), store, new QueueDispatcher(), () => false);
+                page.AddStationCommand.Execute(null);
+                page.Save();
+                Assert.Null(page.Error);
+                Assert.False(page.IsDirty);
+                Assert.Equal(2, coordinator.Setup.Stations.Count);
+                Assert.Equal(2, store.Load()!.Stations.Count);
+            }
+            Assert.Equal(1, disposed);
+            Assert.NotSame(setup, coordinator.Setup);
+            Assert.Empty(coordinator.Pool.Adapters);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         var timer = Stopwatch.StartNew();
@@ -393,7 +500,7 @@ public sealed class SafeStateIsolationTests
 
     internal static T Field<T>(object instance, string name) => (T)instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(instance)!;
 
-    private sealed class Driver(Func<CancellationToken, Task> safe) : IInstrumentDriver
+    private sealed class Driver(Func<CancellationToken, Task> safe, Action? dispose = null) : IInstrumentDriver
     {
         public int Attempts;
         public TaskCompletionSource Completed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -413,7 +520,7 @@ public sealed class SafeStateIsolationTests
             finally { Completed.TrySetResult(); }
         }
         public Task<InstrumentProbe> ProbeAsync(CancellationToken token) => Task.FromResult(new InstrumentProbe(true, "fixture", [], []));
-        public void Dispose() { }
+        public void Dispose() => dispose?.Invoke();
     }
 
     public class FaultingDaqApi : DispatchProxy

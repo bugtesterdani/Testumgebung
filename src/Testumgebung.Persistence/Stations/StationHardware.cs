@@ -120,10 +120,10 @@ public sealed class DevicePool
     }
 
     /// <summary>Alle Instanzen verwerfen (nach Speichern der Konfiguration, nur ohne laufende Prüfung); Verbindungen schließen.</summary>
-    public void Reset() => Reset(null);
+    public void Reset() => DisposeDetached(Detach(null));
 
     // Prüfung und Speichern teilen sich die Sperre mit der Anmeldung neuer Abschaltaufträge.
-    internal void Reset(Action? persist)
+    internal IReadOnlyList<IHardwareAdapter> Detach(Action? persist)
     {
         List<IHardwareAdapter> old;
         lock (_gate)
@@ -135,7 +135,21 @@ public sealed class DevicePool
             _devices.Clear();
             _configured.Clear();
         }
-        foreach (var iDisposable in old.OfType<IDisposable>()) iDisposable.Dispose();
+        return old;
+    }
+
+    /// <summary>Alle abgelösten Geräte freigeben; Bereinigungsfehler dürfen die Konfigurationsübernahme nicht abbrechen.</summary>
+    internal static void DisposeDetached(IReadOnlyList<IHardwareAdapter> devices)
+    {
+        foreach (var device in devices)
+        {
+            if (device is not IDisposable disposable) continue;
+            try { disposable.Dispose(); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning($"Gerät konnte nach Konfigurationswechsel nicht freigegeben werden: {ex.Message}");
+            }
+        }
     }
 
     /// <summary>Simulierte Geräte (Tests, Anzeige).</summary>
@@ -452,9 +466,10 @@ public sealed class StationCoordinator
         {
             if (_running.Count > 0)
                 throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
-            Pool.Reset(persist);
+            var old = Pool.Detach(persist);
             _setup = setup;
             LoadError = null;
+            DevicePool.DisposeDetached(old);
         }
         SetupChanged?.Invoke();
     }
