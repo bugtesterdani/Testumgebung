@@ -126,10 +126,12 @@ public sealed class SafeStateIsolationTests
         var proxy = (FaultingDaqApi)api;
         using var device = new DaqmxDevice("Dev1", api, DaqIoTests.Options(("Sichere Ausgänge", "Dev1/port1/line0=0;Dev1/port1/line1=0")));
         await device.WriteAsync("Dev1/ao1", 3, default);
+        await device.WriteAsync("Dev1/port1/line1", 1, default);
         var error = await Assert.ThrowsAsync<InstrumentException>(() => device.SafeStateAsync(default));
         Assert.Contains("ao0", error.Message);
         Assert.Equal(2, Assert.IsType<AggregateException>(error.InnerException).InnerExceptions.Count);
         Assert.Equal(0, proxy.Simulator.AoValue(1));
+        Assert.Equal(0, proxy.Simulator.DoValue(1));
         Assert.Contains(proxy.Simulator.Calls, item => item.Contains("Dev1/port1/line1"));
         Assert.Equal(0, proxy.Simulator.OpenTasks);
     }
@@ -174,7 +176,7 @@ public sealed class SafeStateIsolationTests
     [Fact]
     public async Task Daq_io_gate_wait_is_bounded_named_and_cancellable()
     {
-        using var device = new DaqIoDevice(DaqModels.Simulation, "T7", "blocked-gate", DaqIoTests.Options());
+        using var device = new DaqIoDevice(DaqModels.Simulation, "T7", "blocked-gate", DaqIoTests.Options(("Sichere Ausgänge", "DAC0=0")));
         var gate = Field<SemaphoreSlim>(device, "_gate");
         await gate.WaitAsync();
         try
@@ -183,6 +185,8 @@ public sealed class SafeStateIsolationTests
             Assert.Contains(device.Name, error.Message);
             using var cancel = new CancellationTokenSource(50);
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => device.ReadAsync("AIN0", cancel.Token));
+            using var safeCancel = new CancellationTokenSource(50);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => device.SafeStateAsync(safeCancel.Token));
             Assert.Throws<TimeoutException>(() => device.GetCapabilities("AIN0"));
         }
         finally { gate.Release(); }
