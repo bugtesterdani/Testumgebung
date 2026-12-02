@@ -87,6 +87,7 @@ public sealed class ShellViewModel : ObservableObject
         _results = results;
         _serializer = serializer;
         Coordinator = stations ?? new StationCoordinator(StationSetup.Default(Editor.Project), resources, clock) { IsSuggestion = true };
+        Coordinator.StartupAcknowledged += text => Audit(Session.User?.Upn ?? Environment.UserName, "Startabschaltung quittiert", text);
         InitializeStations();
         _selectedStation = Stations[0];
         PairedStations = new PairedStationsViewModel(Stations);

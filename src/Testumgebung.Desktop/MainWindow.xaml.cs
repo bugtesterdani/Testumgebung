@@ -66,7 +66,10 @@ public partial class MainWindow : Window
             LoadError = stationError,
         };
 
-        Shell = new ShellViewModel(new WpfUiDispatcher(Dispatcher), CreateFileDialogService(startup), project: exampleProject, codeRuntime: _codeRuntime,
+        coordinator.BeginStartupSafety();
+        App.EmergencySafeState = () => coordinator.SafeStateAllAsync();
+
+        Shell = new ShellViewModel(new WpfUiDispatcher(Dispatcher), CreateFileDialogService(startup), project: exampleProject, codeRuntime: startup?.CodeRuntime ?? _codeRuntime,
             services: _services, settingsStore: store, identity: identity, releases: _releases,
             stations: coordinator, stationStore: exampleMode ? null : stationStore,
             operatorAudio: new Audio.OperatorAudioPlayer());
@@ -94,6 +97,10 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => UpdateClock();
         _clock.Start();
         UpdateClock();
+        _abortBudget = startup?.AbortBudget ?? TimeSpan.FromSeconds(30);
+        _exitProcess = startup?.ExitProcess ?? (code => Environment.Exit(code));
+        coordinator.StartupAcknowledged += text => _ = Task.Run(() => FaultLog.Write(new InvalidOperationException(text)));
+        _startupTask = InitializeStartupSafetyAsync();
     }
 
     /// <summary>Keeps account configuration and provider selection together during startup.</summary>
@@ -184,8 +191,6 @@ public partial class MainWindow : Window
     public void CloseAfterFault()
     {
         _faultShutdown = true;
-        IsEnabled = false;
-        foreach (var station in Shell.Stations) station.RequestAbort();
         Close();
     }
 
@@ -210,43 +215,6 @@ public partial class MainWindow : Window
             }
         }
         return true;
-    }
-
-    protected override async void OnClosing(CancelEventArgs e)
-    {
-        if (_closeReady) { base.OnClosing(e); return; }
-        e.Cancel = true;
-        if (_closing) return;
-        if (!CanClose()) return;
-        _closing = true;
-        IsEnabled = false;
-        Title = "Testumgebung – Abschluss und Speicherung …";
-        try
-        {
-            foreach (var station in Shell.Stations) station.RequestAbort();
-            await Task.WhenAll(Shell.Stations.Select(station2 => station2.WaitForCompletionAsync()));
-            var safeStateErrors = await _coordinator.SafeStateAllAsync();
-            if (safeStateErrors.Count > 0)
-                throw new InvalidOperationException(string.Join(Environment.NewLine, safeStateErrors));
-            _codeRuntime.Dispose();
-            _coordinator.Pool.Reset();
-            await SimulatedLabHost.StopAsync();
-            await _services.DisposeAsync();
-            await _releases.DisposeAsync();
-            _clock.Stop();
-            _inactivity.Stop();
-            _closeReady = true;
-            Close();
-        }
-        catch (Exception ex)
-        {
-            FaultLog.Write(ex);
-            IsEnabled = !_faultShutdown;
-            Title = "Testumgebung";
-            _closing = false;
-            _showMessage("Der Abschluss konnte nicht vollständig bestätigt werden: " + ex.Message,
-                MessageBoxButton.OK, MessageBoxImage.Error);
-        }
     }
 
     private static FileDialogService CreateFileDialogService(MainWindowStartup? startup) => new(startup?.ExamplesDirectory);
@@ -303,6 +271,9 @@ internal sealed class MainWindowStartup
     public SettingsStore? SettingsStore { get; init; }
     public AccessConfigStore? AccessStore { get; init; }
     public StationSetupStore? StationStore { get; init; }
+    public TimeSpan? AbortBudget { get; init; }
+    public Action<int> ExitProcess { get; init; } = _ => { };
+    public Testumgebung.Domain.Code.ICodeRuntime? CodeRuntime { get; init; }
     public Func<AppSettings, ResultServices>? CreateResultServices { get; init; }
     public IReadOnlyList<string>? Arguments { get; init; }
     public string? ExamplesDirectory { get; init; }

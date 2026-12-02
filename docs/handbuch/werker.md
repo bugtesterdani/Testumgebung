@@ -31,6 +31,11 @@ Bei Endlosschleifen zeigt der Fortschritt den aktuellen Prüfling und die Durchl
 
 ## Werkerabbruch
 
+Beim Programmstart werden zuerst alle realen Geräte in ihren sicheren Zustand gebracht. Erst danach wird Start freigegeben. Meldet ein Prüfplatz eine nicht bestätigte Startabschaltung, Anlage und Geräte prüfen und die Abweichung mit einer Begründung quittieren. Die Quittierung wird mit Benutzer und Grund protokolliert; sie ist keine Bestätigung, dass der Ausgang tatsächlich sicher ist. Bei noch laufendem Treiberaufruf bleibt das betroffene Gerät trotz Quittierung gesperrt. Hinweise auf unvollständige Läufe aus einer früheren Sitzung beachten.
+
+Beim Beenden wartet das Programm höchstens 30 Sekunden auf Abbruch und Speicherung. Die Schaltfläche **Jetzt abschalten und beenden** verkürzt diese Wartezeit. Anschließend wird immer die Geräteabschaltung versucht. Abschaltfehler werden angezeigt und protokolliert; das Programm bleibt deswegen nicht dauerhaft offen. Nach einem Absturz oder bei Windows-Abmeldung wird ebenfalls ein kurzer Abschaltversuch ausgeführt. Bei einem erzwungenen Prozess-Kill oder Stromausfall kann das Programm selbst nicht mehr abschalten; beim nächsten Start erfolgt die Startabschaltung erneut.
+
+
 **Werkerabbruch** ist immer sichtbar. Er stoppt die regulären Schritte; danach laufen die Abschlussschritte
 (Exit-Gruppen, z. B. Quelle abschalten) von innen nach außen – ihre Liste erscheint in der Mitte. Warten Sie, bis
 „Bereit“ angezeigt wird. Bei aktivem Auswahl-/Auftragsablauf beendet der Werkerabbruch auch die Erfassung.

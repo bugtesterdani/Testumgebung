@@ -21,6 +21,7 @@ public sealed partial class DevelopmentWorkspaceTests
             var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown, LicenseTermsConsent = () => true };
             app.InitializeComponent();
             VerifyDutResultSymbols(dispatcher);
+            VerifyBoundedWindowShutdown(dispatcher);
             VerifyCabProperties();
             VerifyCabGraphics();
             VerifyCabFileIntegration(dispatcher);

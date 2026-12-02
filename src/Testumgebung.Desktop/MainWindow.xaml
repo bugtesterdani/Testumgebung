@@ -427,6 +427,12 @@
                 </Grid>
             </DockPanel>
         </Border>
+        <Border x:Name="LifecycleOverlay" Grid.RowSpan="4" Panel.ZIndex="100" Background="#F2FFFFFF" Padding="36">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="760">
+                <TextBlock x:Name="LifecycleStatus" Text="Sicherer Zustand beim Programmstart wird geprüft …" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <Button x:Name="LifecycleForceButton" Content="Jetzt abschalten und beenden" Click="ForceShutdown" Visibility="Collapsed" Margin="0,18,0,0" Padding="20,12"/>
+            </StackPanel>
+        </Border>
     </Grid>
     </ScrollViewer>
 </Window>

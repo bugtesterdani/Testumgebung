@@ -1,0 +1,109 @@
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Testumgebung.Contracts;
+using Testumgebung.Domain.Code;
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+using Testumgebung.Hardware;
+using Testumgebung.Identity;
+using Testumgebung.Persistence;
+using Testumgebung.Persistence.Stations;
+using Testumgebung.Presentation.Settings;
+
+namespace Testumgebung.Desktop.UiTests;
+
+public sealed partial class DevelopmentWorkspaceTests
+{
+    private static void VerifyBoundedWindowShutdown(Dispatcher dispatcher)
+    {
+        foreach (var mode in new[] { "timeout", "force", "fault", "session" })
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "tu-bounded-close-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            using var runtime = new NonCooperativeRuntime();
+            var settingsStore = new SettingsStore(Path.Combine(folder, "settings.json"), new DpapiSecretProtector());
+            settingsStore.Save(new AppSettings { ResultFolder = Path.Combine(folder, "results"), Database = new() { Provider = DatabaseChoice.None } });
+            var exited = false;
+            var window = new MainWindow(new MainWindowStartup
+            {
+                SettingsStore = settingsStore, StationStore = new(Path.Combine(folder, "stations.json")),
+                AccessStore = new AccessConfigStore(Path.Combine(folder, "access.json")), Arguments = ["--development"],
+                ShowMessage = (text, _, _) => text.StartsWith("Ungespeicherte", StringComparison.Ordinal) ? MessageBoxResult.No : MessageBoxResult.Yes,
+                AbortBudget = TimeSpan.FromMilliseconds(mode == "force" ? 30000 : 60), CodeRuntime = runtime,
+                ExitProcess = _ => exited = true,
+                CreateResultServices = settings => new ResultServices(settings, new NoDatabase(), Path.Combine(folder, "outbox"), Path.Combine(folder, "db"),
+                    recoveryFolder: Path.Combine(folder, "recovery"), releaseFolder: Path.Combine(folder, "releases"), journalFolder: Path.Combine(folder, "journal"))
+            }) { ShowActivated = false, ShowInTaskbar = false, Left = -10000, Top = -10000 };
+            var closed = false;
+            window.Closed += (_, _) => closed = true;
+            Task? running = null;
+            try
+            {
+                window.Show();
+                Wait(() => window.StartupSafetyTask.IsCompleted, dispatcher);
+                var loop = new GroupDefinition("loop", "Loop");
+                loop.Add(BlockCatalog.Default.Create(BlockCatalog.Code, "hang", parameters: new Dictionary<string, string> { ["Sprache"] = "C#", ["Quelltext"] = "hang" }));
+                window.Shell.Editor.Load(new TestProject(new TestDefinition("Hang", "1", new("init", "Init"), loop, new("fin", "Finalization"))));
+                var pool = window.Shell.Coordinator.Pool;
+                var device = window.Shell.Coordinator.Setup.Devices[0];
+                var key = DevicePool.InstanceKey(device, window.Shell.SelectedStation.Name);
+                var safe = new ShutdownProbe();
+                ((Dictionary<string, IHardwareAdapter>)typeof(DevicePool).GetField("_devices", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(pool)!).Add(key, safe);
+                running = window.Shell.SelectedStation.StartSimulationAsync();
+                Wait(() => runtime.Entered.Task.IsCompleted, dispatcher);
+                Assert.False(running.IsCompleted);
+                var elapsed = Stopwatch.StartNew();
+                if (mode == "session") window.EndSession();
+                // Fault-close bypasses prompts; all paths use the same bounded close orchestration.
+                if (mode == "fault" || mode == "session") window.CloseAfterFault();
+                else window.Close();
+                if (mode == "force")
+                {
+                    var button = (Button)window.FindName("LifecycleForceButton");
+                    Assert.True(button.IsEnabled);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                Wait(() => closed, dispatcher);
+                Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(8));
+                Assert.True(exited);
+                Assert.True(safe.Attempts > 0);
+            }
+            finally
+            {
+                runtime.Release.TrySetResult();
+                if (running is not null) Wait(() => running.IsCompleted, dispatcher);
+                if (!closed) { window.CloseAfterFault(); Wait(() => closed, dispatcher); }
+                Wait(() => TryDeleteWindowDirectory(folder), dispatcher);
+            }
+        }
+    }
+
+    private sealed class NonCooperativeRuntime : ICodeRuntime, IDisposable
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<string> GetRuntimeInfoAsync(CodeLanguage language, CancellationToken cancellationToken) => Task.FromResult("fixture");
+        public Task<CompileResult> CompileAsync(CodeRequest request, CancellationToken cancellationToken) => Task.FromResult(new CompileResult(true, [], "fixture"));
+        public async Task<CodeResult> InvokeAsync(CodeRequest request, IReadOnlyDictionary<string, object?> values, ICodeHost host, TimeSpan abortTimeout, CancellationToken cancellationToken)
+        {
+            Entered.TrySetResult();
+            await Release.Task; // Absichtlich ohne Token; erst der Test gibt den Aufruf wieder frei.
+            return new(ResultRating.NResult, values);
+        }
+        public void Dispose() => Release.TrySetResult();
+    }
+
+    private sealed class ShutdownProbe : IHardwareAdapter, ISafeStateAdapter
+    {
+        public int Attempts;
+        public string Name => "Abschaltprobe";
+        public ChannelCapabilities GetCapabilities(string channel) => new("V", 0, 10);
+        public Task<double> ReadAsync(string channel, CancellationToken cancellationToken) => Task.FromResult(0d);
+        public Task WriteAsync(string channel, double value, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SafeStateAsync(CancellationToken cancellationToken) { Interlocked.Increment(ref Attempts); return Task.CompletedTask; }
+    }
+}
