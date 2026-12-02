@@ -120,13 +120,17 @@ public sealed class DevicePool
     }
 
     /// <summary>Alle Instanzen verwerfen (nach Speichern der Konfiguration, nur ohne laufende Prüfung); Verbindungen schließen.</summary>
-    public void Reset()
+    public void Reset() => Reset(null);
+
+    // Prüfung und Speichern teilen sich die Sperre mit der Anmeldung neuer Abschaltaufträge.
+    internal void Reset(Action? persist)
     {
         List<IHardwareAdapter> old;
         lock (_gate)
         {
             if (_shutdowns.Count > 0)
                 throw new InvalidOperationException("Gerätekonfiguration kann nicht ersetzt werden: Abschaltaufträge laufen noch (" + string.Join(", ", _shutdowns.Keys) + ").");
+            persist?.Invoke();
             old = _devices.Values.ToList();
             _devices.Clear();
             _configured.Clear();
@@ -439,13 +443,16 @@ public sealed class StationCoordinator
 
     /// <summary>Neue Konfiguration übernehmen – nur ohne laufende Prüfung (Geräteinstanzen werden neu angelegt).</summary>
     /// <exception cref="InvalidOperationException">Ein Prüfplatz prüft gerade.</exception>
-    public void Replace(StationSetup setup)
+    public void Replace(StationSetup setup) => Replace(setup, null);
+
+    /// <summary>Vor dem Speichern Start-/Abschaltsperren prüfen; bei laufender Prüfung oder Abschaltung nichts persistieren.</summary>
+    public void Replace(StationSetup setup, Action? persist)
     {
         lock (_gate)
         {
             if (_running.Count > 0)
                 throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
-            Pool.Reset();
+            Pool.Reset(persist);
             _setup = setup;
             LoadError = null;
         }

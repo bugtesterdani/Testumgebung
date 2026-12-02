@@ -251,6 +251,74 @@ public sealed class SafeStateIsolationTests
         finally { foreach (var release in releases) release.TrySetResult(); }
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Rejected_editor_save_preserves_the_file_and_active_configuration(bool selectionEditor, bool existingFile)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tu-pending-save-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var driver = new Driver(_ => release.Task);
+        var project = SampleProjects.AcPruefung();
+        var setup = StationSetup.Default(project, 1);
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        var store = new StationSetupStore(Path.Combine(directory, "stations.json"));
+        var key = DevicePool.InstanceKey(setup.Devices[0], setup.Stations[0].Name);
+        Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add(key, driver);
+        try
+        {
+            if (existingFile) store.Save(setup);
+            var originalFile = existingFile ? await File.ReadAllTextAsync(store.Path) : null;
+            Assert.Contains("Zeitlimit", Assert.Single(await coordinator.SafeStateAsync(setup.Stations[0].Name)));
+            Action save;
+            Func<string?> error;
+            Func<bool> dirty;
+            if (selectionEditor)
+            {
+                var page = new SelectionPageViewModel(coordinator, store, null, () => [], () => false, new QueueDispatcher());
+                page.UseSelection = true;
+                page.UseManual = true;
+                save = page.Save;
+                error = () => page.Error;
+                dirty = () => page.IsDirty;
+            }
+            else
+            {
+                var page = new StationsViewModel(coordinator, new EditorViewModel(project), store, new QueueDispatcher(), () => false);
+                page.AddStationCommand.Execute(null);
+                save = page.Save;
+                error = () => page.Error;
+                dirty = () => page.IsDirty;
+            }
+            save();
+            Assert.Contains("Abschaltaufträge", error());
+            Assert.True(dirty());
+            Assert.Same(setup, coordinator.Setup);
+            Assert.Same(driver, coordinator.Pool.Adapters[key]);
+            Assert.Equal(originalFile, File.Exists(store.Path) ? await File.ReadAllTextAsync(store.Path) : null);
+            Assert.False(File.Exists(store.Path + ".tmp"));
+            release.SetResult();
+            await Until(() => coordinator.TryBeginRun(setup.Stations[0].Name, project.Definition) is null);
+            coordinator.EndRun(setup.Stations[0].Name);
+            save();
+            Assert.Null(error());
+            Assert.False(dirty());
+            Assert.NotSame(setup, coordinator.Setup);
+            var saved = Assert.IsType<StationSetup>(store.Load());
+            if (selectionEditor) Assert.NotNull(saved.Stations[0].Selection);
+            else Assert.Equal(2, saved.Stations.Count);
+        }
+        finally
+        {
+            release.TrySetResult();
+            // This directory is exclusively created by this test.
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         var timer = Stopwatch.StartNew();
