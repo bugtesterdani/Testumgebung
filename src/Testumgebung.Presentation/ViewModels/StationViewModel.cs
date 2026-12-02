@@ -124,6 +124,9 @@ public sealed record ProtocolEntry(
 {
     public string TimeText => Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string RatingText => Rating?.ToDisplay() ?? "—";
+    public string? NodeId { get; init; }
+    public int Occurrences { get; init; } = 1;
+    public string StatusText => Occurrences == 1 ? Status : $"{Status} ({Occurrences.ToString("N0", CultureInfo.GetCultureInfo("de-DE"))}×)";
 }
 
 /// <summary>Große Werkerwarnung zur DB-Speicherung eines Runs.</summary>
@@ -141,6 +144,8 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     private const int MaxProtocol = 2000;
 
     private readonly IUiDispatcher _ui;
+    private EngineEventPump? _eventPump;
+    private bool _abortRequestedLocally;
     private readonly Func<TestProject> _projectSource;
     private readonly ProjectSerializer _serializer;
     private readonly IResourceManager _resources;
@@ -391,7 +396,15 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         _ = task.ContinueWith(task2 => { lock (_storageGate) _storageTasks.Remove(task2); },
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
-    public bool CanStart => !IsRunning && (!Selection.IsActive || Selection.CanStart || Selection.CanSubmitOrder);
+    internal bool CanBeginTargeted => !IsRunning && (_eventPump?.IsIdle ?? true);
+    internal bool CanBeginRun => CanBeginTargeted && Debug.IsDisplayIdle;
+    public bool CanStart => CanBeginRun && (!Selection.IsActive || Selection.CanStart || Selection.CanSubmitOrder);
+
+    internal void PostAfterRunDisplay(Action action)
+    {
+        if (_eventPump is { } events) events.Post(action);
+        else _ui.Post(action);
+    }
     public bool CanAbort => IsRunning || Selection.IsActive;
 
     public EngineState State
@@ -451,7 +464,7 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         }
     }
 
-    public bool IsAborting => _abortCount > 0 && IsRunning;
+    public bool IsAborting => (_abortRequestedLocally || _abortCount > 0) && IsRunning;
 
     public string CurrentStepName
     {

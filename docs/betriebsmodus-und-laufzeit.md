@@ -4,6 +4,11 @@ Wiederholungen ohne Fortschritt werden durch den [Schleifenwächter](schleifenwa
 abgesichert. Seine PC-weiten Vorgaben stehen unter Einstellungen → Sicherheit;
 Gruppen können eine Ausnahme festlegen. Er gilt auch für freigegebene Programme.
 
+Die [Ereignispumpe](ereignispumpe.md) hält bei hoher Ereignislast Eingaben bedienbar.
+Werkerabbruch wird direkt an die Engine gesendet und sofort sichtbar bestätigt.
+Bei Rückstau werden Live-Anzeigen und identische Protokollzeilen zusammengefasst;
+die Ergebnisaufzeichnung bleibt vollständig.
+
 Die Anwendung startet standardmäßig im Produktivmodus. Eine fehlende oder beschädigte `%ProgramData%/Testumgebung/zugang.json` gewährt keine automatischen Entwicklungs- oder Freigaberechte. Produktive erweiterte Rechte erfordern bestätigte Entra-Anmeldung. Ohne Zugangsdatei kann die lokale Entwicklung ausdrücklich im Anmeldepanel über **Lokal anmelden (Entwicklungsmodus)** aktiviert werden; alternativ mit `Testumgebung.Desktop.exe --development` starten. Bei vorhandener oder beschädigter Zugangskonfiguration steht dieser Einstieg nicht zur Verfügung. Fehlgeschlagene Anmeldungen lassen das Panel geöffnet, damit die Ursache sichtbar bleibt.
 
 Für den lokalen Auftragsablauf `Start-Programme.cmd` im Projektordner öffnen (`Start-A123.cmd` funktioniert weiterhin). Der gesonderte Start `--development --example-order` lädt die Beispielprogramme A, B, C und D sowie den C#-Auswahlablauf ohne zusätzliche Einrichtung, verwendet ausschließlich simulierte Geräte und zeigt A123 im Auftragsfeld. A123, B123, C123 und D123 wählen das entsprechende Programm (entscheidend ist der erste Buchstabe). **Start** oder **Enter** führt die Auswahl aus; pro Loop wird eine neue Seriennummer erfasst. Nach Abbruch erneut einen FA scannen; damit kann auch das Programm gewechselt werden. C und D verwenden zunächst dieselbe simulierte Stromprüfung wie B. Die gespeicherte Produktionskonfiguration und bestehende Freigabepakete werden dabei nicht ersetzt. Ältere eigene Freigaben müssen nach Anpassung an den Auftragsvertrag erneut geprüft und freigegeben werden.

@@ -355,10 +355,16 @@ public sealed partial class StationViewModel
             SetMeasurement(new MeasurementRow(name, value, sc.Unit ?? "", limits, sc.Rating));
         }
 
-        var status = sc.Cancelled ? "Abgebrochen" : sc.Rating == ResultRating.Error ? "Fehler" : "OK";
         AddProtocol(new ProtocolEntry(sc.Time, isMeasurement ? ProtocolKind.Measure : ProtocolKind.Step, Last(sc.Path), value, sc.Unit ?? "—", limits,
-            sc.Rating, sc.Message is null ? status : $"{status}: {sc.Message}", Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : ""));
+            sc.Rating, StepStatus(sc), Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : "") { NodeId = sc.NodeId },
+            summarize: _eventPump?.IsBacklogged == true);
         OnPropertiesChanged(nameof(ProgressText), nameof(DutProgress));
+    }
+
+    private static string StepStatus(StepCompleted step)
+    {
+        var status = step.Cancelled ? "Abgebrochen" : step.Rating == ResultRating.Error ? "Fehler" : "OK";
+        return step.Message is null ? status : $"{status}: {step.Message}";
     }
 
     private void MarkOverview(string nodeId, ItemState state, ResultRating? rating)
@@ -386,10 +392,10 @@ public sealed partial class StationViewModel
         }
         (StatusText, StatusKind) = State switch
         {
+            _ when IsAborting => ("Abschließen", StationStatusKind.Aborting),
             EngineState.WaitingResource => ($"Warten auf {_waitingResource ?? "Ressource"}", StationStatusKind.Waiting),
             EngineState.AwaitingOperator => ("Wartet auf Werker", StationStatusKind.Waiting),
             EngineState.PausedBeforeResultReturn => ("Pausiert", StationStatusKind.Paused),
-            _ when AbortCount > 0 => ("Abschließen", StationStatusKind.Aborting),
             EngineState.Initializing => ("Initialisierung", StationStatusKind.Running),
             EngineState.Finalizing => ("Abschließen", StationStatusKind.Aborting),
             _ => ("Prüfung läuft", StationStatusKind.Running),
@@ -397,11 +403,21 @@ public sealed partial class StationViewModel
         OnPropertyChanged(nameof(IsAborting));
     }
 
-    private void AddProtocol(ProtocolEntry entry)
+    private void AddProtocol(ProtocolEntry entry, bool summarize = false)
     {
+        if (summarize && Protocol.LastOrDefault() is { } previous && SameProtocolLine(previous, entry))
+        {
+            Protocol[^1] = entry with { Occurrences = previous.Occurrences + entry.Occurrences };
+            return;
+        }
         Protocol.Add(entry);
         while (Protocol.Count > MaxProtocol) Protocol.RemoveAt(0);
     }
+
+    private static bool SameProtocolLine(ProtocolEntry previous, ProtocolEntry next)
+        => previous.NodeId == next.NodeId && previous.Kind == next.Kind && previous.Text == next.Text
+        && previous.Value == next.Value && previous.Unit == next.Unit && previous.Limits == next.Limits
+        && previous.Rating == next.Rating && previous.Status == next.Status;
 
     private static string Last(string path)
     {

@@ -5,7 +5,7 @@ Der Schleifenwächter überwacht **solange (While)**, **bis (Until)** und **endl
 er aktiv und beendet eine Wiederholung nach **1000 aufeinanderfolgenden Runden
 ohne Fortschritt** mit **ERROR**. Once, Count und Duration werden nicht überwacht.
 Eine einzelne blockierte Aktion wird dadurch nicht zeitlich begrenzt; die
-Absicherung des Werkerabbruchs (P0-3) ist eine separate Maßnahme.
+Absicherung des Werkerabbruchs erfolgt zusätzlich durch die [Ereignispumpe](ereignispumpe.md) (P0-3).
 
 ## Was als Fortschritt zählt
 

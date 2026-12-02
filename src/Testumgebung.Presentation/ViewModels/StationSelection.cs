@@ -142,9 +142,9 @@ public sealed class StationSelectionViewModel : ObservableObject
 
     /// <summary>Panel sichtbar: aktiv und gerade kein Prüfling in Prüfung.</summary>
     public bool OrderSession => _station.PairContext is not null || _station.SelectionConfig is { Enabled: true, OrderSession: true };
-    public bool ShowPanel => (_isActive || OrderSession) && !_station.IsRunning;
+    public bool ShowPanel => (_isActive || OrderSession) && _station.CanBeginRun;
     public bool ShowOrderField => !OrderSession;
-    public bool CanEditScan => !_busy && !_starting && !_orderRunActive && !_station.IsRunning;
+    public bool CanEditScan => !_busy && !_starting && !_orderRunActive && _station.CanBeginRun;
     public string ScanTitle => OrderSession ? "Fertigungsauftrag erfassen" : "Prüfling erfassen";
     public string ScanLabel => OrderSession ? "Fertigungsauftrag *" : "Kennung (Seriennummer) *";
     public string ScanHint => OrderSession ? "Fertigungsauftrag scannen und Enter drücken. Nach der Auswahl startet die Prüfsitzung; die Seriennummer wird in jeder Loop-Runde erfasst." : "Kennung scannen und mit Enter zuordnen.";
@@ -234,7 +234,7 @@ public sealed class StationSelectionViewModel : ObservableObject
         }
     }
 
-    public bool CanStart => _isActive && !_busy && !_starting && IsUnique && !_station.IsRunning;
+    public bool CanStart => _isActive && !_busy && !_starting && IsUnique && _station.CanBeginRun;
     public bool CanSubmitOrder => OrderSession && CanEditScan && ScanText.Trim().Length > 0;
 
     internal void RaiseRunning()
@@ -453,7 +453,7 @@ public sealed class StationSelectionViewModel : ObservableObject
         {
             if (session)
             {
-                _station.Ui.Post(() =>
+                _station.PostAfterRunDisplay(() =>
                 {
                     _orderRunActive = false;
                     IsActive = false;
@@ -466,7 +466,7 @@ public sealed class StationSelectionViewModel : ObservableObject
             }
         }
         if (session) return;
-        _station.Ui.Post(() =>
+        _station.PostAfterRunDisplay(() =>
         {
             CompletedDuts++;
             LastResult = $"{id}: {test.Title} – {_station.LastStatus?.ToString() ?? "beendet"}";

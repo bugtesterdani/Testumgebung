@@ -100,7 +100,7 @@ public sealed partial class StationViewModel
     private async Task RunProjectWithReferenceAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets,
         int? dutLimit, string? selectionNote, bool simulationOnly, bool orderSession, string? pythonVenv, ReferenceRunRequest? reference)
     {
-        if (IsRunning || (!simulationOnly && reference is null && BlockProductionForReference())) return;
+        if (!CanBeginRun || (!simulationOnly && reference is null && BlockProductionForReference())) return;
         if (!simulationOnly && BlockWearStart()) return;
         _referenceRun = reference;
         var completion = _completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -252,6 +252,7 @@ public sealed partial class StationViewModel
         if (registry is null) return;
 
         var runTask = StartPreparedRun(project, registry, presets, rootPresets, dutLimit, selectionNote, orderSession, pythonVenv, devices, today);
+        var eventPump = _eventPump!;
 
         RunStatus status;
         try
@@ -262,7 +263,7 @@ public sealed partial class StationViewModel
         {
             _coordinator?.EndRun(Name);
             var problems = await SafeStateAsync().ConfigureAwait(false);
-            _ui.Post(() =>
+            eventPump.Post(() =>
             {
                 Error = ex.Message + (problems.Count > 0 ? " " + string.Join(" ", problems) : "");
                 RaiseRunState();
@@ -274,7 +275,7 @@ public sealed partial class StationViewModel
         // Ein abgeschlossenes Prüfergebnis bestätigt allein noch keinen sicheren Ausgangszustand.
         var safeProblems = await SafeStateAsync().ConfigureAwait(false);
         FinishReferenceRun(status, safeProblems.Count == 0);
-        _ui.Post(() => CompleteRunDisplay(status, safeProblems));
+        eventPump.Post(() => CompleteRunDisplay(status, safeProblems));
     }
 
     private bool TryPreparePresets(TestProject project, ref IReadOnlyDictionary<string, object?>? presets, bool orderSession,
@@ -308,6 +309,9 @@ public sealed partial class StationViewModel
         int? dutLimit, string? selectionNote, bool orderSession,
         string? pythonVenv, IReadOnlyList<DeviceConfig> devices, DateOnly today)
     {
+        _eventPump?.Dispose();
+        _eventPump = new EngineEventPump(_ui, Handle);
+        _eventPump.Drained += RaiseRunState;
         PrepareRunDisplay(project, presets, orderSession, selectionNote);
         var resourceIds = CalibrationResourceIds();
         var accessed = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
@@ -332,7 +336,7 @@ public sealed partial class StationViewModel
         // Engine-Ereignisse kommen aus dem Ausführungskontext. Observable Collections und
         // gebundene Eigenschaften werden erst über den UI-Dispatcher geändert.
         _run.EventRaised += RecordReferenceProgress;
-        _run.EventRaised += engineEvent => _ui.Post(() => Handle(engineEvent));
+        _run.EventRaised += _eventPump.Enqueue;
         RunningVersion = project.Definition.Version;
         OnPropertyChanged(nameof(RunningVersionText));
         Hint = "Prüfung läuft.";
@@ -398,11 +402,14 @@ public sealed partial class StationViewModel
         if (Selection.IsActive) Selection.End(IsRunning ? "Werkerabbruch – Auswahl-/Auftragsablauf beendet." : "Auswahl-/Auftragsablauf beendet.");
         if (!IsRunning) return;
         if (_run is null) { _abortBeforeEngineStart = true; return; }
-        if (AbortCount == 0) BuildExitSequence(_run);
+        if (AbortCount == 0 && !_abortRequestedLocally) BuildExitSequence(_run);
+        _abortRequestedLocally = true;
+        Hint = "Abbruch angefordert – Abschlussgruppen laufen.";
+        UpdateStatus();
         _run.RequestAbort();
     }
 
-    private void RaiseRunState()
+    internal void RaiseRunState()
     {
         OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint));
         Selection.RaiseRunning();
@@ -449,6 +456,7 @@ public sealed partial class StationViewModel
         Contents.Clear();
         _contentById.Clear();
         Protocol.Clear();
+        _abortRequestedLocally = false;
         AbortCount = 0;
         DutCount = 0;
         DutRating = ResultRating.NResult;

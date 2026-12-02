@@ -39,7 +39,7 @@ public sealed class PairedStationsViewModel : ObservableObject
     public bool CanConfigure => !_busy;
     public bool CanStart => Enabled && !_busy && Order.Trim().Length > 0 && First is not null && Second is not null
         && !ReferenceEquals(First, Second) && Stations.Contains(First) && Stations.Contains(Second)
-        && !First.IsRunning && !Second.IsRunning && !First.Selection.IsActive && !Second.Selection.IsActive;
+        && First.CanBeginRun && Second.CanBeginRun && !First.Selection.IsActive && !Second.Selection.IsActive;
 
     public async Task StartAsync()
     {
@@ -144,6 +144,8 @@ public sealed class PairedStationsViewModel : ObservableObject
         First?.RequestAbort(); Second?.RequestAbort();
         Status = "Beide Seiten werden abgebrochen; End-Abschnitte werden ausgeführt.";
     }
+
+    internal void RaiseRunState() => Refresh();
 
     private void Refresh()
     {

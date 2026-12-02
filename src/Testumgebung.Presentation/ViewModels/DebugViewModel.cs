@@ -76,6 +76,8 @@ public sealed class DebugViewModel : ObservableObject
 {
     private readonly StationViewModel _station;
     private readonly IUiDispatcher _ui;
+    private EngineEventPump? _targetedEvents;
+    private int _targetedRuns;
     private readonly Func<string> _user;
     private readonly Dictionary<string, StepCompleted> _lastStep = new(StringComparer.Ordinal);
     private PauseInfo? _pause;
@@ -97,7 +99,7 @@ public sealed class DebugViewModel : ObservableObject
         CodeContinueCommand = new RelayCommand(() => { Controller.CodeContinue(); ClearCodePause(); }, () => IsCodePaused);
         CodeStepCommand = new RelayCommand(() => Controller.CodeStepLine(), () => IsCodePaused);
         CodeStopCommand = new RelayCommand(() => { Controller.CodeStop(); ClearCodePause(); }, () => IsCodePaused);
-        Controller.CodeLinePaused += codeLinePause => _ui.Post(() => OnCodePaused(codeLinePause));
+        Controller.CodeLinePaused += PostCodePause;
     }
 
     public DebugController Controller { get; } = new();
@@ -164,6 +166,13 @@ public sealed class DebugViewModel : ObservableObject
     }
 
     public bool HasCodeBreakpoint(string nodeId, int line) => Controller.HasCodeBreakpoint(nodeId, line);
+
+    private void PostCodePause(CodeLinePause pause)
+    {
+        if (Volatile.Read(ref _targetedRuns) > 0 && _targetedEvents is { } events)
+            events.Post(() => OnCodePaused(pause));
+        else _station.PostAfterRunDisplay(() => OnCodePaused(pause));
+    }
 
     private void OnCodePaused(CodeLinePause pause)
     {
@@ -238,7 +247,8 @@ public sealed class DebugViewModel : ObservableObject
         private set => SetProperty(ref _targetResult, value);
     }
 
-    public bool CanExecuteTargeted => !_station.IsRunning;
+    internal bool IsDisplayIdle => Volatile.Read(ref _targetedRuns) == 0 && (_targetedEvents?.IsIdle ?? true);
+    public bool CanExecuteTargeted => _station.CanBeginTargeted;
 
     internal void RaiseRunState() => OnPropertyChanged(nameof(CanExecuteTargeted));
 
@@ -324,7 +334,7 @@ public sealed class DebugViewModel : ObservableObject
     /// </summary>
     public async Task ExecuteTargetedAsync(string nodeId, Func<TestRun> createRun)
     {
-        if (_station.IsRunning)
+        if (!_station.CanBeginTargeted)
         {
             TargetResult = "Nur möglich, solange kein Test läuft.";
             return;
@@ -341,7 +351,15 @@ public sealed class DebugViewModel : ObservableObject
         }
 
         var run = createRun();
-        run.EventRaised += engineEvent => _ui.Post(() => Handle(engineEvent));
+        if (_targetedEvents is null)
+        {
+            _targetedEvents = new EngineEventPump(_ui, Handle);
+            _targetedEvents.Drained += _station.RaiseRunState;
+        }
+        var events = _targetedEvents;
+        run.EventRaised += events.Enqueue;
+        Interlocked.Increment(ref _targetedRuns);
+        _station.RaiseRunState();
         try
         {
             var isGroup = run.Definition.Find(nodeId) is Domain.Definitions.GroupDefinition;
@@ -351,11 +369,16 @@ public sealed class DebugViewModel : ObservableObject
             var text = result.Executed
                 ? $"Ausgeführt: {result.Rating.ToDisplay()}" + (_lastStepText(run, nodeId) is { } value ? $" ({value})" : "")
                 : $"Verweigert – {result.RefusalReason}";
-            _ui.Post(() => TargetResult = text);
+            events.Post(() => TargetResult = text);
         }
         catch (Exception ex) when (ex is TypeMismatchException or VariableNotFoundException or KeyNotFoundException)
         {
-            _ui.Post(() => TargetResult = $"Kontext ungültig: {ex.Message}");
+            events.Post(() => TargetResult = $"Kontext ungültig: {ex.Message}");
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _targetedRuns);
+            events.Post(_station.RaiseRunState);
         }
     }
 

@@ -41,7 +41,7 @@ public sealed partial class StationViewModel
         var tcs = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var registration = cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken));
         tcs.Task.ContinueWith(_ => registration.Dispose(), TaskScheduler.Default);
-        _ui.Post(() =>
+        PostAfterRunDisplay(() =>
         {
             if (tcs.Task.IsCompleted) return;
             if (!_contentById.TryGetValue(prompt.DisplayId, out var vm))
