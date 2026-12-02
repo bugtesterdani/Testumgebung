@@ -502,28 +502,31 @@ public sealed class StationCoordinator
         // Do not invoke driver code on the caller: even its synchronous entry may block.
         var work = Task.Run(async () =>
         {
-            try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); }
+            try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); return (Exception?)null; }
+            catch (Exception ex) { return ex; }
             finally { deadline.Dispose(); }
         }, CancellationToken.None);
+        Exception? failure;
         try
         {
-            await work.WaitAsync(SafeStateBudget).ConfigureAwait(false);
-            return null;
+            failure = await work.WaitAsync(SafeStateBudget).ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (TimeoutException)
         {
-            if (!work.IsCompleted) _ = ObserveLateSafeStateAsync(name, work);
-            var reason = ex is TimeoutException || ex is OperationCanceledException && !outer.IsCancellationRequested
-                ? "Zeitlimit (5 s)" : ex.Message;
-            return $"{name}: sicherer Zustand nicht bestätigt – {reason}";
+            // Observe even if completion raced with WaitAsync's deadline.
+            _ = ObserveLateSafeStateAsync(name, work);
+            return $"{name}: sicherer Zustand nicht bestätigt – Zeitlimit (5 s)";
         }
+        if (failure is null) return null;
+        var reason = failure is TimeoutException || failure is OperationCanceledException && deadline.IsCancellationRequested && !outer.IsCancellationRequested
+            ? "Zeitlimit (5 s)" : failure.Message;
+        return $"{name}: sicherer Zustand nicht bestätigt – {reason}";
     }
 
-    private static async Task ObserveLateSafeStateAsync(string name, Task work)
+    private static async Task ObserveLateSafeStateAsync(string name, Task<Exception?> work)
     {
-        string outcome;
-        try { await work.ConfigureAwait(false); outcome = "nachträglich beendet"; }
-        catch (Exception ex) { outcome = "nachträglicher Fehler: " + ex.Message; }
+        var failure = await work.ConfigureAwait(false);
+        var outcome = failure is null ? "nachträglich beendet" : "nachträglicher Fehler: " + failure.Message;
         System.Diagnostics.Trace.TraceWarning($"{name}: sicherer Zustand nach Zeitlimit – {outcome}");
     }
 
