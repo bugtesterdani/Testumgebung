@@ -36,6 +36,7 @@ public sealed class DevicePool
     private readonly object _gate = new();
     private readonly Dictionary<string, IHardwareAdapter> _devices = new(StringComparer.Ordinal);
     private readonly HashSet<string> _configured = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _shutdowns = new(StringComparer.Ordinal);
 
     public IClock? Clock { get; init; }
 
@@ -50,6 +51,7 @@ public sealed class DevicePool
         var key = InstanceKey(device, station);
         lock (_gate)
         {
+            if (_shutdowns.ContainsKey(key)) throw new StationSetupException(ShutdownPending(device.Name));
             if (_devices.TryGetValue(key, out var adapter))
             {
                 if (adapter is CustomTextInstrument custom && custom.ProfileSignature != ProjectInstruments.Profile(project, device.Adapter)?.Signature())
@@ -84,12 +86,47 @@ public sealed class DevicePool
         lock (_gate) return _configured.Add($"{adapter.GetHashCode()}|{adapter.Name}|{channel}");
     }
 
+    private static string ShutdownPending(string name)
+        => $"Gerät „{name}“ ist gesperrt: Ein Abschaltauftrag läuft noch. Start erst nach dessen tatsächlichem Ende möglich.";
+
+    internal string? PendingShutdown(StationSetup setup, string station)
+    {
+        lock (_gate)
+        {
+            foreach (var assignment in setup.Station(station)?.Resources ?? [])
+                if (setup.Device(assignment.Device) is { } device && _shutdowns.ContainsKey(InstanceKey(device, station)))
+                    return ShutdownPending(device.Name);
+            return null;
+        }
+    }
+
+    internal bool TryBeginShutdown(string key, ISafeStateAdapter adapter)
+    {
+        lock (_gate)
+        {
+            if (!_devices.TryGetValue(key, out var current) || !ReferenceEquals(current, adapter)) return false;
+            _shutdowns[key] = _shutdowns.GetValueOrDefault(key) + 1;
+            return true;
+        }
+    }
+
+    internal void EndShutdown(string key)
+    {
+        lock (_gate)
+        {
+            if (_shutdowns[key] == 1) _shutdowns.Remove(key);
+            else _shutdowns[key]--;
+        }
+    }
+
     /// <summary>Alle Instanzen verwerfen (nach Speichern der Konfiguration, nur ohne laufende Prüfung); Verbindungen schließen.</summary>
     public void Reset()
     {
         List<IHardwareAdapter> old;
         lock (_gate)
         {
+            if (_shutdowns.Count > 0)
+                throw new InvalidOperationException("Gerätekonfiguration kann nicht ersetzt werden: Abschaltaufträge laufen noch (" + string.Join(", ", _shutdowns.Keys) + ").");
             old = _devices.Values.ToList();
             _devices.Clear();
             _configured.Clear();
@@ -408,9 +445,9 @@ public sealed class StationCoordinator
         {
             if (_running.Count > 0)
                 throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
+            Pool.Reset();
             _setup = setup;
             LoadError = null;
-            Pool.Reset();
         }
         SetupChanged?.Invoke();
     }
@@ -428,6 +465,7 @@ public sealed class StationCoordinator
         {
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
+            if (Pool.PendingShutdown(_setup, station) is { } shutdown) return shutdown;
             if (CycleRiskWithRunning(station, definition) is { } cycle)
                 return cycle.Text + ". Start verweigert. " + cycle.Suggestion;
             _running[station] = definition;
@@ -487,7 +525,7 @@ public sealed class StationCoordinator
     {
         var adapters = Pool.Adapters;
         var attempts = devices.Where(entry => adapters.TryGetValue(entry.Key, out var adapter) && adapter is ISafeStateAdapter)
-            .Select(entry => SafeStateDeviceAsync(entry.Device.Name, (ISafeStateAdapter)adapters[entry.Key], ct)).ToArray();
+            .Select(entry => SafeStateDeviceAsync(entry.Device.Name, entry.Key, (ISafeStateAdapter)adapters[entry.Key], ct)).ToArray();
         var problems = (await Task.WhenAll(attempts).ConfigureAwait(false)).OfType<string>().ToArray();
         if (problems.Length > 0) SafeStateFailed?.Invoke(problems);
         return problems;
@@ -495,8 +533,10 @@ public sealed class StationCoordinator
 
     private static readonly TimeSpan SafeStateBudget = TimeSpan.FromSeconds(5);
 
-    private static async Task<string?> SafeStateDeviceAsync(string name, ISafeStateAdapter adapter, CancellationToken outer)
+    private async Task<string?> SafeStateDeviceAsync(string name, string key, ISafeStateAdapter adapter, CancellationToken outer)
     {
+        if (!Pool.TryBeginShutdown(key, adapter))
+            return $"{name}: sicherer Zustand nicht bestätigt – Geräteinstanz wurde zwischenzeitlich ersetzt.";
         var deadline = CancellationTokenSource.CreateLinkedTokenSource(outer);
         deadline.CancelAfter(SafeStateBudget);
         // Do not invoke driver code on the caller: even its synchronous entry may block.
@@ -504,7 +544,7 @@ public sealed class StationCoordinator
         {
             try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); return (Exception?)null; }
             catch (Exception ex) { return ex; }
-            finally { deadline.Dispose(); }
+            finally { deadline.Dispose(); Pool.EndShutdown(key); }
         }, CancellationToken.None);
         Exception? failure;
         try

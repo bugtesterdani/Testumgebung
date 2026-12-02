@@ -193,6 +193,74 @@ public sealed class SafeStateIsolationTests
         await device.WriteAsync("DAC0", 1, default);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Timed_out_device_blocks_reuse_and_replacement_until_actual_completion(bool lateFailure)
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var coordinator = Coordinator(new Driver(_ => release.Task), new Driver(_ => Task.CompletedTask));
+        var setup = coordinator.Setup;
+        setup.Stations.Add(new StationConfig { Name = "Gemeinsam", Resources = [new ResourceAssignment { Name = "shared", Device = "d0", Channel = "OUT" }] });
+        setup.Stations.Add(new StationConfig { Name = "Unabhängig", Resources = [new ResourceAssignment { Name = "other", Device = "d1", Channel = "OUT" }] });
+        var definition = Kit.Test(Kit.Group("loop"));
+        try
+        {
+            Assert.Contains("Zeitlimit", Assert.Single(await coordinator.SafeStateAsync("Platz")));
+            Assert.Contains("Gerät 0", coordinator.TryBeginRun("Platz", definition));
+            Assert.Contains("Abschaltauftrag", coordinator.TryBeginRun("Gemeinsam", definition));
+            Assert.Throws<StationSetupException>(() => coordinator.Pool.Get(setup, "Gemeinsam", "d0"));
+            Assert.Null(coordinator.TryBeginRun("Unabhängig", definition));
+            coordinator.EndRun("Unabhängig");
+            Assert.NotNull(coordinator.Pool.Get(setup, "Unabhängig", "d1"));
+            Assert.Throws<InvalidOperationException>(() => coordinator.Pool.Reset());
+            coordinator.LoadError = "Konfiguration prüfen";
+            Assert.Throws<InvalidOperationException>(() => coordinator.Replace(new StationSetup()));
+            Assert.Same(setup, coordinator.Setup);
+            Assert.Equal("Konfiguration prüfen", coordinator.LoadError);
+            coordinator.LoadError = null;
+            if (lateFailure) release.SetException(new IOException("später Fehler"));
+            else release.SetResult();
+            await Until(() => coordinator.TryBeginRun("Gemeinsam", definition) is null);
+            coordinator.EndRun("Gemeinsam");
+            Assert.Same(coordinator.Pool.Adapters["d0"], coordinator.Pool.Get(setup, "Gemeinsam", "d0"));
+            coordinator.Replace(new StationSetup());
+            Assert.Empty(coordinator.Pool.Adapters);
+        }
+        finally { release.TrySetResult(); }
+    }
+
+    [Fact]
+    public async Task Completing_one_of_two_shutdowns_does_not_unlock_the_still_busy_device()
+    {
+        var releases = new[] { new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously), new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        var calls = 0;
+        var coordinator = Coordinator(new Driver(_ => releases[Interlocked.Increment(ref calls) - 1].Task));
+        var first = coordinator.SafeStateAllAsync();
+        var second = coordinator.SafeStateAllAsync();
+        try
+        {
+            await Until(() => Volatile.Read(ref calls) == 2);
+            releases[0].SetResult();
+            await Task.WhenAny(first, second).WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Throws<StationSetupException>(() => coordinator.Pool.Get(coordinator.Setup, "Platz", "d0"));
+            releases[1].SetResult();
+            await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.NotNull(coordinator.Pool.Get(coordinator.Setup, "Platz", "d0"));
+        }
+        finally { foreach (var release in releases) release.TrySetResult(); }
+    }
+
+    private static async Task Until(Func<bool> condition)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!condition())
+        {
+            Assert.True(timer.Elapsed < TimeSpan.FromSeconds(2), "Abschaltauftrag wurde nicht rechtzeitig freigegeben.");
+            await Task.Delay(10);
+        }
+    }
+
     private static StationCoordinator Coordinator(params IHardwareAdapter[] drivers)
     {
         var setup = new StationSetup
