@@ -59,6 +59,9 @@ public sealed class StartupProductionProfileTests
             var result = await coordinator.InitializeSafeStateAsync(prepared);
             Assert.Empty(errors);
             Assert.Empty(result["A"]);
+            // A successful socket write can precede the simulator processing that command.
+            using var observed = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            while (lab.Bench.AcOn) await Task.Delay(10, observed.Token);
             Assert.False(lab.Bench.AcOn);
             Assert.Empty(fallback.DeviceProfiles);
             Assert.Equal(profile.Signature(), Assert.Single(prepared.DeviceProfiles).Signature());
