@@ -13,6 +13,45 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class SafeStateIsolationTests
 {
+    [Fact]
+    public async Task Emergency_three_phase_failure_keeps_every_phase_error()
+    {
+        var first = new Driver(_ => throw new IOException("L1"));
+        var second = new Driver(_ => throw new IOException("L2"));
+        var third = new Driver(_ => Task.CompletedTask);
+        using var source = new ThreePhaseAcSource("fixture", [first, second, third]);
+        using var scope = HardwareExecution.EnterEmergency();
+        var error = await Assert.ThrowsAsync<InstrumentException>(() => source.SafeStateAsync(default));
+        Assert.Equal(2, Assert.IsType<AggregateException>(error.InnerException).InnerExceptions.Count);
+        Assert.All(new[] { first, second, third }, driver => Assert.Equal(1, driver.Attempts));
+    }
+
+    [Fact]
+    public async Task Emergency_workers_share_one_deadline_and_quarantine_unfinished_devices()
+    {
+        using var release = new ManualResetEventSlim();
+        var hanging = new Driver(_ => { release.Wait(); return Task.CompletedTask; });
+        var failed = new Driver(_ => throw new CommunicationException("Notabschaltung defekt"));
+        var healthy = new Driver(_ => Task.CompletedTask);
+        var coordinator = Coordinator(hanging, failed, healthy);
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            var problems = coordinator.SafeStateAllEmergency(TimeSpan.FromMilliseconds(300));
+            Assert.InRange(timer.Elapsed.TotalSeconds, .2, 2);
+            Assert.Equal(2, problems.Count);
+            Assert.Contains(problems, item => item.Contains("Gerät 0") && item.Contains("Zeitlimit", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(problems, item => item.Contains("Gerät 1") && item.Contains("Notabschaltung defekt"));
+            Assert.All(new[] { hanging, failed, healthy }, driver => Assert.Equal(1, driver.Attempts));
+            Assert.Throws<InvalidOperationException>(() => coordinator.Pool.Reset());
+        }
+        finally { release.Set(); }
+        await hanging.Completed.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        await Until(() => coordinator.TryBeginRun("Platz", Kit.Test(Kit.Group("check"))) is null);
+        coordinator.EndRun("Platz");
+        coordinator.Pool.Reset();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

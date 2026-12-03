@@ -64,6 +64,7 @@
 
         <!-- ============================== Aktueller Inhalt -->
         <DockPanel Grid.Column="{Binding ContentColumn}" Grid.ColumnSpan="{Binding ContentSpan}" Grid.RowSpan="{Binding MainRowSpan}">
+            <views:StartupSafetyPanel DockPanel.Dock="Top"/>
             <Border DockPanel.Dock="Top" Style="{StaticResource ErrorBox}" Margin="0,0,0,10"
                     Visibility="{Binding DataContext.IncompleteRunsHint, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource NullVis}}">
                 <TextBlock Text="{Binding DataContext.IncompleteRunsHint, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource ErrorText}" />

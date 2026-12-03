@@ -1,0 +1,108 @@
+using Testumgebung.Contracts;
+
+namespace Testumgebung.Persistence.Stations;
+
+public sealed partial class DevicePool
+{
+    internal Task<Exception?> InitializeSafeDevice(DeviceConfig device, TestProject? project, CancellationTokenSource deadline)
+    {
+        // Cover construction as well as shutdown, without holding the pool gate during driver code.
+        lock (_gate) _shutdowns[device.Id] = _shutdowns.GetValueOrDefault(device.Id) + 1;
+        return Task.Run(async () =>
+        {
+            try
+            {
+                IHardwareAdapter? adapter;
+                lock (_gate) _devices.TryGetValue(device.Id, out adapter);
+                if (adapter is null)
+                {
+                    adapter = ProjectInstruments.Create(project, device);
+                    lock (_gate) _devices.Add(device.Id, adapter);
+                }
+                if (adapter is ISafeStateAdapter safe) await safe.SafeStateAsync(deadline.Token).ConfigureAwait(false);
+                return (Exception?)null;
+            }
+            catch (Exception ex) { return ex; }
+            finally { deadline.Dispose(); EndShutdown(device.Id); }
+        });
+    }
+}
+
+public sealed partial class StationCoordinator
+{
+    private bool _startupPending;
+    private bool _startupChecked;
+    private Task<IReadOnlyDictionary<string, IReadOnlyList<string>>>? _startupSafetyTask;
+    private readonly HashSet<string> _startupAcknowledgements = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, IReadOnlyList<string>> _startupProblems = new(StringComparer.Ordinal);
+    public bool StartupPending { get { lock (_gate) return _startupPending; } }
+    public bool StartupChecked { get { lock (_gate) return _startupChecked; } }
+    public bool StartupWasAcknowledged(string station) { lock (_gate) return _startupAcknowledgements.Contains(station); }
+    public IReadOnlyList<string> StartupProblems(string station)
+    {
+        lock (_gate) return _startupProblems.GetValueOrDefault(station) ?? [];
+    }
+    public void BeginStartupSafety() { lock (_gate) _startupPending = true; }
+    public event Action<string>? StartupAcknowledged;
+
+    public bool AcknowledgeStartup(string station, string user, string reason)
+    {
+        string text;
+        lock (_gate)
+        {
+            if (_startupPending || string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(reason) ||
+                !_startupProblems.TryGetValue(station, out var problems) || problems.Count == 0) return false;
+            text = $"{station}: Startprüfung quittiert durch {user.Trim()}; Grund: {reason.Trim()}; {string.Join("; ", problems)}";
+            _startupProblems.Remove(station);
+            _startupAcknowledgements.Add(station);
+        }
+        StartupAcknowledged?.Invoke(text);
+        return true;
+    }
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> InitializeSafeStateAsync(TestProject? project = null)
+    {
+        lock (_gate)
+        {
+            if (_startupSafetyTask is { IsCompleted: false }) return _startupSafetyTask;
+            return _startupSafetyTask = InitializeSafeStateCoreAsync(project);
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> InitializeSafeStateCoreAsync(TestProject? project)
+    {
+        BeginStartupSafety();
+        var setup = Setup;
+        var tasks = setup.Devices.Where(device => !device.IsSimulation).Select(async device =>
+            (Device: device, Problem: await InitializeDeviceAsync(device, project).ConfigureAwait(false))).ToArray();
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var assigned = setup.Stations.SelectMany(station => station.Resources).Select(resource => resource.Device).ToHashSet(StringComparer.Ordinal);
+        lock (_gate)
+        {
+            _startupProblems.Clear();
+            _startupAcknowledgements.Clear();
+            foreach (var station in setup.Stations)
+                _startupProblems[station.Name] = results.Where(result => result.Problem is not null &&
+                    (!assigned.Contains(result.Device.Id) || station.Resources.Any(resource => resource.Device == result.Device.Id)))
+                    .Select(result => result.Problem!).ToArray();
+            _startupPending = false;
+            _startupChecked = true;
+            return new Dictionary<string, IReadOnlyList<string>>(_startupProblems);
+        }
+    }
+
+    private async Task<string?> InitializeDeviceAsync(DeviceConfig device, TestProject? project)
+    {
+        var deadline = new CancellationTokenSource(SafeStateBudget);
+        var work = Pool.InitializeSafeDevice(device, project, deadline);
+        Exception? failure;
+        try { failure = await work.WaitAsync(SafeStateBudget).ConfigureAwait(false); }
+        catch (TimeoutException)
+        {
+            _ = ObserveLateSafeStateAsync(device.Name, work);
+            return $"{device.Name}: Startabschaltung nicht bestätigt – Zeitlimit (5 s).";
+        }
+        if (failure is null) return null;
+        return $"{device.Name}: Startabschaltung nicht bestätigt – {failure.Message}";
+    }
+}

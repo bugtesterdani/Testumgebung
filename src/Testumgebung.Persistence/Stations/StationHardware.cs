@@ -31,7 +31,7 @@ public sealed record ConfigIssue(ConfigSeverity Severity, string? Station, strin
 /// Geräteinstanzen des Rechners. Ein gemeinsames Gerät gibt es genau einmal (alle Prüfplätze greifen auf dieselbe Instanz zu),
 /// lokale Geräte je Prüfplatz einmal. Instanzen leben über Läufe hinweg – wie reale Hardware.
 /// </summary>
-public sealed class DevicePool
+public sealed partial class DevicePool
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, IHardwareAdapter> _devices = new(StringComparer.Ordinal);
@@ -421,7 +421,7 @@ public static class StationHardware
 /// Gemeinsamer Zustand aller Prüfplätze eines Rechners: Konfiguration, Gerätepool, Ressourcenvermittlung, Zugriffsprotokoll
 /// und die laufenden Abläufe für die Startprüfung (Zyklusrisiko → Start verweigert).
 /// </summary>
-public sealed class StationCoordinator
+public sealed partial class StationCoordinator
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, TestDefinition> _running = new(StringComparer.Ordinal);
@@ -464,6 +464,7 @@ public sealed class StationCoordinator
     {
         lock (_gate)
         {
+            if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");
             if (_running.Count > 0)
                 throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
             var old = Pool.Detach(persist);
@@ -487,6 +488,8 @@ public sealed class StationCoordinator
         {
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
+            if (_startupPending) return "Sicherer Zustand beim Start wird noch geprüft.";
+            if (_startupProblems.TryGetValue(station, out var startup) && startup.Count > 0) return "Startprüfung nicht quittiert: " + string.Join(" ", startup);
             if (Pool.PendingShutdown(_setup, station) is { } shutdown) return shutdown;
             if (CycleRiskWithRunning(station, definition) is { } cycle)
                 return cycle.Text + ". Start verweigert. " + cycle.Suggestion;

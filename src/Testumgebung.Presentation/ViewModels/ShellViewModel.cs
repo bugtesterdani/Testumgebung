@@ -87,6 +87,7 @@ public sealed class ShellViewModel : ObservableObject
         _results = results;
         _serializer = serializer;
         Coordinator = stations ?? new StationCoordinator(StationSetup.Default(Editor.Project), resources, clock) { IsSuggestion = true };
+        Coordinator.StartupAcknowledged += OnStartupAcknowledged;
         InitializeStations();
         _selectedStation = Stations[0];
         PairedStations = new PairedStationsViewModel(Stations);
@@ -609,6 +610,9 @@ public sealed class ShellViewModel : ObservableObject
     {
         if (Session.CheckInactivity()) _ui.Post(() => { if (!Allowed(Page)) Page = ShellPage.Operator; });
     }
+
+    private void OnStartupAcknowledged(string text)
+        => Audit(Session.User?.Upn ?? Environment.UserName, "Startabschaltung quittiert", text);
 
     private void Audit(string user, string action, string details)
     {

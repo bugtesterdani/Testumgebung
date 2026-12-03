@@ -64,7 +64,8 @@ public sealed class TcpSocketIo : IInstrumentIo
         cts.CancelAfter(timeout);
         try
         {
-            await client.ConnectAsync(_host, _port, cts.Token).ConfigureAwait(false);
+            if (HardwareExecution.IsEmergency) client.Connect(_host, _port);
+            else await client.ConnectAsync(_host, _port, cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -88,7 +89,8 @@ public sealed class TcpSocketIo : IInstrumentIo
         cts.CancelAfter(timeout);
         try
         {
-            await stream.WriteAsync(data, cts.Token).ConfigureAwait(false);
+            if (HardwareExecution.IsEmergency) { stream.WriteTimeout = (int)Math.Clamp(timeout.TotalMilliseconds, 1, int.MaxValue); stream.Write(data); }
+            else await stream.WriteAsync(data, cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -110,7 +112,8 @@ public sealed class TcpSocketIo : IInstrumentIo
         int count;
         try
         {
-            count = await stream.ReadAsync(_buffer, cts.Token).ConfigureAwait(false);
+            if (HardwareExecution.IsEmergency) { stream.ReadTimeout = (int)Math.Clamp(timeout.TotalMilliseconds, 1, int.MaxValue); count = stream.Read(_buffer); }
+            else count = await stream.ReadAsync(_buffer, cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -152,10 +155,13 @@ public sealed class TcpSocketIo : IInstrumentIo
             try
             {
                 var buffer = new byte[4096];
-                var count = await stream.ReadAsync(buffer, stop.Token).ConfigureAwait(false);
+                int count;
+                if (HardwareExecution.IsEmergency) { stream.ReadTimeout = (int)Math.Clamp(slice.TotalMilliseconds, 1, int.MaxValue); count = stream.Read(buffer); }
+                else count = await stream.ReadAsync(buffer, stop.Token).ConfigureAwait(false);
                 if (count == 0) throw new InstrumentException("Verbindung beim Leeren des Eingangs geschlossen.");
                 return buffer[..count];
             }
+            catch (IOException ex) when (HardwareExecution.IsEmergency && ex.InnerException is SocketException { SocketErrorCode: SocketError.TimedOut }) { return []; }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { return []; }
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -228,7 +234,7 @@ public sealed class VisaIo : IInstrumentIo
         }
     }
 
-    public Task WriteAsync(byte[] data, TimeSpan timeout, CancellationToken cancellationToken) => Task.Run(() =>
+    public Task WriteAsync(byte[] data, TimeSpan timeout, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         cancellationToken.ThrowIfCancellationRequested();
         var vi = Session();
@@ -240,7 +246,7 @@ public sealed class VisaIo : IInstrumentIo
     }, CancellationToken.None);
 
     /// <summary>Liest in Zeitscheiben, damit ein Abbruch spätestens nach <see cref="Slice"/> greift.</summary>
-    public Task<IoChunk> ReadAsync(TimeSpan timeout, CancellationToken cancellationToken) => Task.Run(() =>
+    public Task<IoChunk> ReadAsync(TimeSpan timeout, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         cancellationToken.ThrowIfCancellationRequested();
         var vi = Session();
@@ -261,14 +267,14 @@ public sealed class VisaIo : IInstrumentIo
         }
     }, CancellationToken.None);
 
-    public Task ClearAsync(CancellationToken cancellationToken) => Task.Run(() =>
+    public Task ClearAsync(CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         if (!_open) return;
         _api.Check(_vi, _api.Clear(_vi), "viClear");
     }, CancellationToken.None);
 
     public Task<DiscardedInput> DiscardInputAsync(TimeSpan settleTime, CancellationToken cancellationToken)
-        => InputDiscard.DrainAsync(settleTime, (slice, token) => Task.Run(() =>
+        => InputDiscard.DrainAsync(settleTime, (slice, token) => HardwareExecution.Run(() =>
         {
             token.ThrowIfCancellationRequested();
             var vi = Session();

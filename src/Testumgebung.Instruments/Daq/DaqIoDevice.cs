@@ -89,7 +89,7 @@ public sealed class DaqIoDevice : IInstrumentDriver
         }
         if (errors.Count > 0) throw new InstrumentException("Nicht alle sicheren DAQ-Ausgänge konnten gesetzt werden: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
     }
-    private Task<T> Run<T>(Func<T> operation, CancellationToken token) => Task.Run(() =>
+    private Task<T> Run<T>(Func<T> operation, CancellationToken token) => HardwareExecution.Run(() =>
     {
         return Locked(operation, token);
     }, token);

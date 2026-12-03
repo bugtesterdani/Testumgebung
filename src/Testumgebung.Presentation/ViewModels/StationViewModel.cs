@@ -221,6 +221,10 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         _serializer = serializer ?? new ProjectSerializer();
         _clock = clock ?? SystemClock.Instance;
         Debug = new DebugViewModel(this, _ui, currentUser ?? (() => ""));
+        _startupUser = currentUser ?? (() => Environment.UserName);
+        _startupChecking = coordinator?.StartupPending ?? false;
+        _startupProblems = coordinator?.StartupProblems(name) ?? [];
+        AcknowledgeStartupCommand = new RelayCommand(AcknowledgeStartup, () => CanAcknowledgeStartup);
         StartCommand = new RelayCommand(() => _ = StartAsync(), () => CanStart);
         AbortCommand = new RelayCommand(RequestAbort, () => CanAbort);
         Selection = new StationSelectionViewModel(this);
@@ -396,7 +400,7 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         _ = task.ContinueWith(task2 => { lock (_storageGate) _storageTasks.Remove(task2); },
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
-    internal bool CanBeginTargeted => !IsRunning && (_eventPump?.IsIdle ?? true);
+    internal bool CanBeginTargeted => !StartupBlocked && !IsRunning && (_eventPump?.IsIdle ?? true);
     internal bool CanBeginRun => CanBeginTargeted && Debug.IsDisplayIdle;
     public bool CanStart => CanBeginRun && (!Selection.IsActive || Selection.CanStart || Selection.CanSubmitOrder);
 

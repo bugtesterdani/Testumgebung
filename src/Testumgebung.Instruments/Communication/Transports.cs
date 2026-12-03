@@ -224,7 +224,7 @@ public sealed class SerialTransport(SerialSettings settings) : IStreamTransport
 
     private SafeFileHandle Handle => _handle is { IsInvalid: false, IsClosed: false } safeFileHandle ? safeFileHandle : throw new CommunicationException($"{settings.Port} ist nicht geöffnet.");
 
-    public Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => Task.Run(() =>
+    public Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var handle = Handle;
         lock (_gate)
@@ -241,7 +241,7 @@ public sealed class SerialTransport(SerialSettings settings) : IStreamTransport
         }
     }, cancellationToken);
 
-    public Task<int> ReadAsync(Memory<byte> buffer, TimeSpan timeout, CancellationToken cancellationToken) => Task.Run(() =>
+    public Task<int> ReadAsync(Memory<byte> buffer, TimeSpan timeout, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var handle = Handle;
         lock (_gate)
@@ -446,7 +446,8 @@ public sealed class TcpTransport : IStreamTransport
         cts.CancelAfter(_connectTimeout);
         try
         {
-            await client.ConnectAsync(_host, _port, cts.Token).ConfigureAwait(false);
+            if (HardwareExecution.IsEmergency) client.Connect(_host, _port);
+            else await client.ConnectAsync(_host, _port, cts.Token).ConfigureAwait(false);
             _stream = _tls.Enabled ? await AuthenticateAsync(client, cts.Token).ConfigureAwait(false) : client.GetStream();
         }
         catch (Exception ex) when (ex is SocketException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
@@ -482,11 +483,13 @@ public sealed class TcpTransport : IStreamTransport
             verify.ChainPolicy.CustomTrustStore.Add(ca);
             return verify.Build(new X509Certificate2(cert));
         });
-        await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        var authentication = new SslClientAuthenticationOptions
         {
             TargetHost = _tls.ServerName,
             EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
-        }, token).ConfigureAwait(false);
+        };
+        if (HardwareExecution.IsEmergency) ssl.AuthenticateAsClient(authentication);
+        else await ssl.AuthenticateAsClientAsync(authentication, token).ConfigureAwait(false);
         return ssl;
     }
 
@@ -496,7 +499,8 @@ public sealed class TcpTransport : IStreamTransport
     {
         try
         {
-            await Stream.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+            if (HardwareExecution.IsEmergency) { cancellationToken.ThrowIfCancellationRequested(); Stream.WriteTimeout = 5000; Stream.Write(data.Span); }
+            else await Stream.WriteAsync(data, cancellationToken).ConfigureAwait(false);
         }
         catch (IOException ex)
         {
@@ -530,6 +534,13 @@ public sealed class TcpTransport : IStreamTransport
     internal static async Task<int?> ReadWithTimeoutAsync(Stream stream, Memory<byte> buffer, TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        if (HardwareExecution.IsEmergency)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            stream.ReadTimeout = (int)Math.Clamp(timeout.TotalMilliseconds, 1, int.MaxValue);
+            try { return stream.Read(buffer.Span); }
+            catch (IOException ex) when (ex.InnerException is SocketException { SocketErrorCode: SocketError.TimedOut }) { return null; }
+        }
         using var readDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         readDeadline.CancelAfter(timeout);
         try

@@ -82,7 +82,17 @@ public sealed class ThreePhaseAcSource : IInstrumentDriver
         foreach (var iInstrumentDriver in _phases) await iInstrumentDriver.WriteAsync(inner, value, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task SafeStateAsync(CancellationToken cancellationToken)
+    public Task SafeStateAsync(CancellationToken cancellationToken)
+    {
+        if (!HardwareExecution.IsEmergency) return SafeStateNormalAsync(cancellationToken);
+        var attempts = _phases.Select(phase => HardwareExecution.StartEmergency(() => phase.SafeStateAsync(cancellationToken))).ToArray();
+        var completion = Task.WhenAll(attempts);
+        try { completion.GetAwaiter().GetResult(); }
+        catch (Exception) { throw new InstrumentException("Sicherer Zustand einer Phase fehlgeschlagen.", completion.Exception!); }
+        return Task.CompletedTask;
+    }
+
+    private async Task SafeStateNormalAsync(CancellationToken cancellationToken)
     {
         // jede Phase einzeln in den sicheren Zustand – ein Fehler darf die anderen nicht verhindern
         var attempts = _phases.Select(phase => Task.Run(async () =>

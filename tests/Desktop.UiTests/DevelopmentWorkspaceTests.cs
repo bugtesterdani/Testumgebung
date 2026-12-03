@@ -46,6 +46,8 @@ public sealed partial class DevelopmentWorkspaceTests
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (root.Parent is not null && !File.Exists(Path.Combine(root.FullName, "Testumgebung.sln"))) root = root.Parent;
             VerifyWindowLifecycle(dispatcher, root.FullName);
+            VerifyBoundedWindowShutdown(dispatcher);
+            VerifyPairedStartupAcknowledgement(dispatcher);
             var output = Path.Combine(root.FullName, "artifacts", "verification");
             Directory.CreateDirectory(output);
             VerifyAdaptiveLayout(dispatcher);
