@@ -70,12 +70,13 @@ public partial class MainWindow : Window
         };
 
         coordinator.BeginStartupSafety();
-        App.EmergencySafeState = () => Task.FromResult(coordinator.SafeStateAllEmergency());
+        App.EmergencySafeState = () => Task.FromResult(coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(2.5)));
 
         Shell = new ShellViewModel(new WpfUiDispatcher(Dispatcher), CreateFileDialogService(startup), project: exampleProject, codeRuntime: startup?.CodeRuntime ?? _codeRuntime,
             services: _services, settingsStore: store, identity: identity, releases: _releases,
             stations: coordinator, stationStore: exampleMode ? null : stationStore,
-            operatorAudio: new Audio.OperatorAudioPlayer());
+            operatorAudio: new Audio.OperatorAudioPlayer(), emergencyLog: _faultLog);
+        Shell.DevelopmentMode = developmentMode;
         _remoteStationId = startup is null && !developmentMode ? RemoteSettingsClient.StationIdFromEnvironment() : null;
         Shell.ReleasesPage?.Sources.ConfigureAuthentication(new SourceCredentialStore(SourceCredentialStore.DefaultFile, new RepositorySecretProtector()));
         ConfigureExampleMode(exampleMode);
@@ -100,7 +101,7 @@ public partial class MainWindow : Window
         _clock.Tick += (_, _) => UpdateClock();
         _clock.Start();
         UpdateClock();
-        _abortBudget = startup?.AbortBudget ?? TimeSpan.FromSeconds(30);
+        _abortBudget = startup?.AbortBudget;
         _exitProcess = startup?.ExitProcess ?? (code => Environment.Exit(code));
         coordinator.StartupAcknowledged += text => _faultLog(new InvalidOperationException(text));
         SetWorkspaceEnabled(false);

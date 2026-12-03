@@ -46,6 +46,8 @@
                     <ComboBoxItem Content="Deutsch" Tag="de" />
                     <ComboBoxItem Content="English" Tag="en" />
                 </ComboBox>
+                <Button Content="Notabschaltung auslösen" Command="{Binding TriggerEmergencyCommand}" Background="#B42318" Foreground="White" Padding="8,4" Margin="0,0,12,0"
+                        Visibility="{Binding CanTriggerEmergency, Converter={StaticResource BoolVis}}"/>
                 <Button Content="Lizenzen &amp; Quellen" Click="ShowLicenses" Background="Transparent" Foreground="White" Padding="8,4" Margin="0,0,12,0" />
                 <ToggleButton x:Name="UserToggle" Background="Transparent" BorderThickness="0" Cursor="Hand" Foreground="White">
                     <StackPanel Orientation="Horizontal">

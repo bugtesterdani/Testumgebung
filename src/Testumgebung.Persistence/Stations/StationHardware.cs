@@ -51,6 +51,7 @@ public sealed partial class DevicePool
         var key = InstanceKey(device, station);
         lock (_gate)
         {
+            if (EmergencyLocked) throw new StationSetupException("PC-weite Notabschaltung: Geräte bis zur begründeten Quittierung gesperrt.");
             if (_shutdowns.ContainsKey(key)) throw new StationSetupException(ShutdownPending(device.Name));
             if (_devices.TryGetValue(key, out var adapter))
             {
@@ -128,6 +129,7 @@ public sealed partial class DevicePool
         List<IHardwareAdapter> old;
         lock (_gate)
         {
+            if (EmergencyLocked) throw new InvalidOperationException("PC-weite Notabschaltung: Gerätepool bis zur Quittierung gesperrt.");
             if (_shutdowns.Count > 0)
                 throw new InvalidOperationException("Gerätekonfiguration kann nicht ersetzt werden: Abschaltaufträge laufen noch (" + string.Join(", ", _shutdowns.Keys) + ").");
             persist?.Invoke();
@@ -464,6 +466,7 @@ public sealed partial class StationCoordinator
     {
         lock (_gate)
         {
+            if (EmergencyBlocked) throw new InvalidOperationException("PC-weite Notabschaltung: Konfigurationswechsel bis zur Quittierung gesperrt.");
             if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");
             if (_running.Count > 0)
                 throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
@@ -486,6 +489,7 @@ public sealed partial class StationCoordinator
     {
         lock (_gate)
         {
+            if (EmergencyBlocked) return "PC-weite Notabschaltung muss zuerst mit Begründung quittiert werden.";
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
             if (_startupPending) return "Sicherer Zustand beim Start wird noch geprüft.";
@@ -556,14 +560,15 @@ public sealed partial class StationCoordinator
         return problems;
     }
 
-    private static readonly TimeSpan SafeStateBudget = TimeSpan.FromSeconds(5);
+    private TimeSpan SafeStateBudget => TimeSpan.FromSeconds(Setup.Sicherheit.Notabschaltung.JeGeraet);
 
     private async Task<string?> SafeStateDeviceAsync(string name, string key, ISafeStateAdapter adapter, CancellationToken outer)
     {
         if (!Pool.TryBeginShutdown(key, adapter))
             return $"{name}: sicherer Zustand nicht bestätigt – Geräteinstanz wurde zwischenzeitlich ersetzt.";
+        var budget = SafeStateBudget;
         var deadline = CancellationTokenSource.CreateLinkedTokenSource(outer);
-        deadline.CancelAfter(SafeStateBudget);
+        deadline.CancelAfter(budget);
         // Do not invoke driver code on the caller: even its synchronous entry may block.
         var work = Task.Run(async () =>
         {
@@ -574,17 +579,17 @@ public sealed partial class StationCoordinator
         Exception? failure;
         try
         {
-            failure = await work.WaitAsync(SafeStateBudget).ConfigureAwait(false);
+            failure = await work.WaitAsync(budget).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
             // Observe even if completion raced with WaitAsync's deadline.
             _ = ObserveLateSafeStateAsync(name, work);
-            return $"{name}: sicherer Zustand nicht bestätigt – Zeitlimit (5 s)";
+            return $"{name}: sicherer Zustand nicht bestätigt – Zeitlimit ({budget.TotalSeconds:0.#} s)";
         }
         if (failure is null) return null;
         var reason = failure is TimeoutException || failure is OperationCanceledException && deadline.IsCancellationRequested && !outer.IsCancellationRequested
-            ? "Zeitlimit (5 s)" : failure.Message;
+            ? $"Zeitlimit ({budget.TotalSeconds:0.#} s)" : failure.Message;
         return $"{name}: sicherer Zustand nicht bestätigt – {reason}";
     }
 

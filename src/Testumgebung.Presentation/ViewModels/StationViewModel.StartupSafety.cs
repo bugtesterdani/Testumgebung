@@ -11,7 +11,8 @@ public sealed partial class StationViewModel
     private int _incompleteBeforeStartup;
     private string _startupReason = "";
     private bool _applicationClosing;
-    public bool StartupBlocked => _applicationClosing || _startupChecking || _startupProblems.Count > 0;
+    public bool StartupSafetyVisible => _startupChecking || _startupProblems.Count > 0;
+    public bool StartupBlocked => _applicationClosing || StartupSafetyVisible || EmergencyBlocked;
     public void BlockForApplicationShutdown() { _applicationClosing = true; RaiseRunState(); }
     public bool CanAcknowledgeStartup => !_startupChecking && _startupProblems.Count > 0 && !string.IsNullOrWhiteSpace(StartupReason);
     public string StartupReason
@@ -36,7 +37,7 @@ public sealed partial class StationViewModel
         _incompleteBeforeStartup = incompleteRuns;
         foreach (var problem in _startupProblems)
             AddProtocol(new(DateTimeOffset.Now, ProtocolKind.Error, "Startabschaltung", "—", "", "", ResultRating.Error, problem));
-        OnPropertiesChanged(nameof(StartupBlocked), nameof(StartupSafetyText), nameof(StartupSafetyStatus), nameof(CanAcknowledgeStartup));
+        OnPropertiesChanged(nameof(StartupBlocked), nameof(StartupSafetyVisible), nameof(StartupSafetyText), nameof(StartupSafetyStatus), nameof(CanAcknowledgeStartup));
         AcknowledgeStartupCommand.RaiseCanExecuteChanged();
         RaiseRunState();
     }

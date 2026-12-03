@@ -17,6 +17,8 @@ namespace Testumgebung.Engine;
 public sealed class TestRunOptions
 {
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
+    public EmergencyStopOptions EmergencyStop { get; init; } = new();
+    public EmergencyRunRegistry? EmergencyRegistry { get; init; }
     public IClock Clock { get; init; } = SystemClock.Instance;
 
     /// <summary>Gemeinsame Ressourcenvermittlung aller Prüfplätze. Ohne Angabe: eigene Instanz.</summary>
@@ -97,7 +99,7 @@ public sealed partial class TestRun
 {
     internal AsyncLocal<string?> ProcessOwnerOverride { get; } = new();
     internal Testumgebung.Domain.Curves.EnvelopeRecordings Recordings { get; } = new();
-    internal Testumgebung.Workers.ProcessSession Processes { get; } = new();
+    internal Testumgebung.Workers.ProcessSession Processes { get; }
     private static int _runCounter;
 
     private readonly object _gate = new();
@@ -119,7 +121,9 @@ public sealed partial class TestRun
     {
         Definition = definition;
         Options = options ?? new TestRunOptions();
+        Processes = new(checkAccess: CheckEmergencyAccess);
         Options.LoopWatchdog.Validate();
+        Options.EmergencyStop.Validate();
         IsDevelopmentRun = Options.DevelopmentRun;
         Clock = Options.Clock;
         Resources = Options.Resources ?? new ResourceManager(Clock);
@@ -128,6 +132,7 @@ public sealed partial class TestRun
         RunId = runId ?? $"Run-{Interlocked.Increment(ref _runCounter):D3}";
         _patcher = new RunPatcher(this, Options.Catalog ?? Blocks.BlockCatalog.Default);
         if (Options.Debugger is { } dbg) dbg.Run = this;
+        Options.EmergencyRegistry?.Register(this);
     }
 
     /// <summary>Aktive Definition; wechselt nur an der Grenze zwischen zwei Prüflingstests (siehe <see cref="IVersionSource"/>).</summary>
@@ -140,7 +145,7 @@ public sealed partial class TestRun
     /// <summary>Lauf enthält Entwicklereingriffe (Variablenänderung, Patch, gezielte Ausführung).</summary>
     public bool IsDevelopmentRun { get; private set; }
 
-    public bool OperatorAborted => _abort.OperatorAborted;
+    public bool OperatorAborted => EmergencyCause is { } cause ? cause.OperatorInitiated : _abort.OperatorAborted;
 
     public event Action<EngineEvent>? EventRaised;
 
@@ -162,9 +167,10 @@ public sealed partial class TestRun
     /// <summary>Startet den Hauptablauf und liefert Bewertung plus WERROR-Kennzeichen.</summary>
     public async Task<RunStatus> RunAsync()
     {
+        if (Interlocked.Exchange(ref _started, 1) == 1) throw new InvalidOperationException("Lauf wurde bereits gestartet.");
         var execution = RunCoreAsync();
-        _ = execution.ContinueWith(task => System.Diagnostics.Trace.TraceWarning($"Abgehängter Lauf {RunId}: {task.Exception}"),
-            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        _ = execution.ContinueWith(ObserveDetachedCompletion,
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         await Task.WhenAny(execution, _emergencyCompletion.Task).ConfigureAwait(false);
         if (IsEmergencyStopped) return await _emergencyCompletion.Task.ConfigureAwait(false);
         return await execution.ConfigureAwait(false);
@@ -172,7 +178,6 @@ public sealed partial class TestRun
 
     private async Task<RunStatus> RunCoreAsync()
     {
-        if (Interlocked.Exchange(ref _started, 1) == 1) throw new InvalidOperationException("Lauf wurde bereits gestartet.");
         var diagnostics = Definition.Validate();
         if (diagnostics.Count > 0)
             throw new InvalidOperationException("Ablauf ungültig: " + string.Join(" ", diagnostics));
@@ -209,7 +214,11 @@ public sealed partial class TestRun
     /// Fehlende Kontextwerte können über <paramref name="context"/> vorgegeben werden.
     /// </summary>
     public async Task<TargetedExecutionResult> ExecuteStepTargetedAsync(string stepId, IReadOnlyDictionary<string, object>? context = null, string user = "")
+        => await EmergencyTargetedAsync(() => ExecuteStepTargetedCoreAsync(stepId, context, user)).ConfigureAwait(false);
+
+    private async Task<TargetedExecutionResult> ExecuteStepTargetedCoreAsync(string stepId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        CheckEmergencyAccess();
         if (Definition.Find(stepId) is not StepDefinition step) throw new KeyNotFoundException($"Schritt '{stepId}' nicht gefunden.");
         if (Definition.IsDisabled(stepId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var scope = BuildDebugContext(stepId, context);
@@ -223,7 +232,11 @@ public sealed partial class TestRun
 
     /// <summary>Gruppe gezielt ausführen – nur wenn ihre Ausführungsbedingung erfüllt ist; sonst verweigert mit Ursache.</summary>
     public async Task<TargetedExecutionResult> ExecuteGroupTargetedAsync(string groupId, IReadOnlyDictionary<string, object>? context = null, string user = "")
+        => await EmergencyTargetedAsync(() => ExecuteGroupTargetedCoreAsync(groupId, context, user)).ConfigureAwait(false);
+
+    private async Task<TargetedExecutionResult> ExecuteGroupTargetedCoreAsync(string groupId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        CheckEmergencyAccess();
         if (Definition.Find(groupId) is not GroupDefinition group) throw new KeyNotFoundException($"Gruppe '{groupId}' nicht gefunden.");
         if (Definition.IsDisabled(groupId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var parentScope = BuildDebugContext(groupId, context);
@@ -745,6 +758,7 @@ public sealed partial class TestRun
 
         void CompleteDutRun()
         {
+            if (IsEmergencyStopped) return;
             var dutId = scope.TryLookup(group.DutIdVariable, out var idVar, out _) ? idVar.Value as string : null;
             if (string.IsNullOrWhiteSpace(dutId))
             {

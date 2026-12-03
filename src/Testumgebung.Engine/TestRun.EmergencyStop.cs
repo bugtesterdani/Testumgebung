@@ -6,6 +6,11 @@ namespace Testumgebung.Engine;
 public sealed partial class TestRun
 {
     private EmergencyCause? _emergencyCause;
+    private int _emergencyFinalized;
+    private int _targetedActive;
+    internal bool IsFinished => IsEmergencyStopped || Volatile.Read(ref _completed);
+    public bool IsExecuting => !IsFinished && (Volatile.Read(ref _started) != 0 || Volatile.Read(ref _targetedActive) > 0);
+    internal long EmergencyEpoch { get; set; }
     private readonly TaskCompletionSource<RunStatus> _emergencyCompletion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly ConcurrentDictionary<string, DutRunStarted> _emergencyDuts = new();
     private readonly ConcurrentDictionary<string, Func<string>> _emergencyDutIds = new();
@@ -15,15 +20,18 @@ public sealed partial class TestRun
     internal void CheckEmergencyAccess()
     {
         if (EmergencyCause is { } cause) throw new EmergencyStopException("Notabschaltung: " + cause);
+        if (Options.EmergencyRegistry is { } registry && registry.Epoch != EmergencyEpoch)
+            throw new EmergencyStopException("Notabschaltung: Zugriff eines früheren Laufs verworfen.");
     }
 
     /// <summary>Fence first; completion never waits for a noncooperative step or its exit groups.</summary>
     public bool EmergencyStop(EmergencyCause cause)
     {
         ArgumentNullException.ThrowIfNull(cause);
-        if (Interlocked.CompareExchange(ref _emergencyCause, cause, null) is not null) return false;
-        var status = new RunStatus(ResultRating.Error, cause.OperatorInitiated || OperatorAborted);
-        _emergencyCompletion.TrySetResult(status);
+        var first = FenceEmergency(cause);
+        if (Interlocked.Exchange(ref _emergencyFinalized, 1) != 0) return first;
+        cause = EmergencyCause!;
+        var status = new RunStatus(ResultRating.Error, cause.OperatorInitiated);
         _abort.EmergencyStop(cause.OperatorInitiated);
         Options.Debugger?.CodeStop();
         Options.Debugger?.Continue();
@@ -33,14 +41,41 @@ public sealed partial class TestRun
         EmitEmergency(new Diagnostic(null, "Notabschaltung: " + cause) { Time = Clock.Now, RunId = RunId });
         foreach (var started in _emergencyDuts.Values)
         {
+            Interlocked.Increment(ref _dutsCompleted);
             var dutId = _emergencyDutIds.TryGetValue(started.DutRunId, out var read) ? read() : "";
             EmitEmergency(new DutRunCompleted(started.DutRunId, dutId, status, started.Time, Definition.Version)
             { Time = Clock.Now, RunId = RunId, NodeId = started.NodeId, Path = started.Path, Order = started.Order });
         }
         EmitEmergency(new StateChanged(EngineState.Completed) { Time = Clock.Now, RunId = RunId });
+        return first;
+    }
+
+    internal bool FenceEmergency(EmergencyCause cause)
+    {
+        if (Interlocked.CompareExchange(ref _emergencyCause, cause, null) is not null) return false;
+        _emergencyCompletion.TrySetResult(new RunStatus(ResultRating.Error, cause.OperatorInitiated));
         return true;
     }
 
     private void EmitEmergency(EngineEvent e) => EmitCore(e, true);
     public void TerminateEmergencyProcesses() => Processes.Dispose();
+
+    private async Task<TargetedExecutionResult> EmergencyTargetedAsync(Func<Task<TargetedExecutionResult>> execute)
+    {
+        Interlocked.Increment(ref _targetedActive);
+        try
+        {
+            var execution = execute();
+            _ = execution.ContinueWith(ObserveDetachedCompletion, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            await Task.WhenAny(execution, _emergencyCompletion.Task).ConfigureAwait(false);
+            return IsEmergencyStopped ? new(false, ResultRating.Error, "Notabschaltung") : await execution.ConfigureAwait(false);
+        }
+        finally { Interlocked.Decrement(ref _targetedActive); }
+    }
+
+    private void ObserveDetachedCompletion(Task task)
+    {
+        var error = task.Exception; // Observe a zombie's fault even though its former caller has detached.
+        if (IsEmergencyStopped) System.Diagnostics.Trace.TraceWarning($"Abgehängter Lauf {RunId} nachträglich beendet; Ergebnis verworfen. {error}");
+    }
 }

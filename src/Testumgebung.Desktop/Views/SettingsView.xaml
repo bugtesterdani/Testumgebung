@@ -57,6 +57,17 @@
                             <ComboBox ItemsSource="{x:Static vm:StationsViewModel.WatchdogReactions}" SelectedItem="{Binding WatchdogReaction}" />
                             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8"
                                        Text="Gilt für alle Prüfplätze dieses PCs, auch für freigegebene Programme. Gruppen können die Vorgabe überschreiben. ERROR beendet die Schleife und fordert im regulären Prüfling dessen Exit an. Warnung bremst weitere leere Runden. Speichern übernimmt die gesamte Prüfplatzkonfiguration; alle Prüfungen müssen beendet sein. Recht Verwalten erforderlich." />
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · PC-weite Notabschaltung" Margin="0,18,0,8"/>
+                            <ItemsControl ItemsSource="{Binding EmergencyTimes}">
+                                <ItemsControl.ItemTemplate><DataTemplate>
+                                    <StackPanel Margin="0,0,0,8">
+                                        <TextBlock Style="{StaticResource Label}" Text="{Binding Label}"/>
+                                        <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label}"/>
+                                    </StackPanel>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,8"
+                                       Text="Sekunden: 1–3600; Karenz und Prozess-Gnadenfrist 0–300. Das Gesamtbudget muss zwei Gerätebudgets, die Prozess-Gnadenfrist und eine Sekunde Reserve abdecken. Laufende Prüfungen behalten ihre Startwerte. Die automatische Überwachung der Oberfläche und Abbruch-Eskalation sind noch nicht aktiv."/>
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="Sicherheit und Prüfplatzkonfiguration speichern" Command="{Binding SaveCommand}" Style="{StaticResource ToolButton}" />
                                 <Button Content="Verwerfen" Command="{Binding DiscardCommand}" Style="{StaticResource ToolButton}" Margin="8,0,0,0" />

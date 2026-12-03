@@ -34,7 +34,7 @@ internal sealed class StepContext(
 
     private static long _displayCounter;
 
-    public Testumgebung.Domain.Processes.IProcessSession Processes => run.Processes;
+    public Testumgebung.Domain.Processes.IProcessSession Processes { get { run.CheckEmergencyAccess(); return run.Processes; } }
     public string ProcessOwner
     {
         get
@@ -60,6 +60,7 @@ internal sealed class StepContext(
 
     public async Task<bool> PrintLabelAsync(LabelPrintRequest request)
     {
+        run.CheckEmergencyAccess();
         if (run.Options.LabelPrinter is not { } printer) return false;
         await printer.SendAsync(request, CancellationToken).ConfigureAwait(false);
         return true;
@@ -198,7 +199,7 @@ internal sealed class StepContext(
     public PairedStationContext? PairedStation => run.Options.PairedStation;
     public bool IsReferenceRun => run.Options.ReferenceRun;
 
-    public Testumgebung.Domain.Code.ICodeRuntime? CodeRuntime => run.Options.CodeRuntime;
+    public Testumgebung.Domain.Code.ICodeRuntime? CodeRuntime => run.Options.CodeRuntime is { } runtime ? new EmergencyCodeRuntime(runtime, run.CheckEmergencyAccess) : null;
 
     public Testumgebung.Domain.Code.CodeDebugConfig CodeDebugConfig
         => run.Options.Debugger?.CodeConfigFor(step.Id) ?? Testumgebung.Domain.Code.CodeDebugConfig.Off;

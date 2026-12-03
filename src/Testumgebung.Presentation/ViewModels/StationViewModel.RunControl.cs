@@ -49,6 +49,7 @@ public sealed partial class StationViewModel
 
     private async Task StartStationProgramAsync(ReferenceRunRequest? reference = null)
     {
+        var emergencyGeneration = _coordinator?.EmergencyGeneration;
         TestProject project;
         ReleaseInfo? release = null;
         try
@@ -85,6 +86,7 @@ public sealed partial class StationViewModel
             Error = ex.Message;
             return;
         }
+        if (EmergencyBlocked || emergencyGeneration != _coordinator?.EmergencyGeneration) return;
         if (reference is null) await RunProjectAsync(project, release, null, null).ConfigureAwait(true);
         else await RunReferenceAsync(project, release, reference, null).ConfigureAwait(true);
     }
@@ -103,6 +105,7 @@ public sealed partial class StationViewModel
         if (!CanBeginRun || (!simulationOnly && reference is null && BlockProductionForReference())) return;
         if (!simulationOnly && BlockWearStart()) return;
         _referenceRun = reference;
+        _activeEmergencyGeneration = _coordinator?.EmergencyGeneration ?? 0;
         var completion = _completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _run = null;
         _runTask = null;
@@ -119,11 +122,14 @@ public sealed partial class StationViewModel
             try { await DrainStorageAsync().ConfigureAwait(true); }
             finally
             {
-                _simulationOnly = false;
-                _referenceRun = null;
                 completion.TrySetResult();
-                OnPropertyChanged(nameof(IsSimulation));
-                RaiseRunState();
+                if (ReferenceEquals(_completion, completion))
+                {
+                    _simulationOnly = false;
+                    _referenceRun = null;
+                    OnPropertyChanged(nameof(IsSimulation));
+                    RaiseRunState();
+                }
             }
         }
     }
@@ -209,6 +215,8 @@ public sealed partial class StationViewModel
             Debugger = Debug.Controller,
             StationName = Name,
             LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
+            EmergencyStop = _coordinator?.Setup.Sicherheit.Notabschaltung ?? new(),
+            EmergencyRegistry = _coordinator?.EmergencyRuns,
             CodeRuntime = _codeRuntime,
             PythonVenv = pythonVenv,
             ExpectedPythonFingerprint = _runPythonFingerprint,
@@ -231,6 +239,7 @@ public sealed partial class StationViewModel
     private async Task RunProjectCoreAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets, int? dutLimit,
         string? selectionNote, bool orderSession, string? pythonVenv)
     {
+        var emergencyGeneration = _coordinator?.EmergencyGeneration;
         _runIsDraft = _simulationOnly || (_releases is not null && UseDraft);
         _runningProject = project;
         _runningReleaseId = release?.ReleaseId;
@@ -239,6 +248,7 @@ public sealed partial class StationViewModel
         ActiveRelease = release;
         if (!TryPreparePresets(project, ref presets, orderSession, out var rootPresets)) return;
         if (!await ValidateRunProjectAsync(project, release, pythonVenv).ConfigureAwait(true)) return;
+        if (EmergencyBlocked || emergencyGeneration != _coordinator?.EmergencyGeneration) return;
 
         var devices = CalibrationDevices();
         var today = DateOnly.FromDateTime(_clock.Now.LocalDateTime);
@@ -252,6 +262,7 @@ public sealed partial class StationViewModel
         if (registry is null) return;
 
         var runTask = StartPreparedRun(project, registry, presets, rootPresets, dutLimit, selectionNote, orderSession, pythonVenv, devices, today);
+        var activeRun = _run!;
         var eventPump = _eventPump!;
 
         RunStatus status;
@@ -261,6 +272,7 @@ public sealed partial class StationViewModel
         }
         catch (Exception ex)
         {
+            if (activeRun.IsEmergencyStopped) return;
             _coordinator?.EndRun(Name);
             var problems = await SafeStateAsync().ConfigureAwait(false);
             eventPump.Post(() =>
@@ -270,12 +282,13 @@ public sealed partial class StationViewModel
             });
             return;
         }
+        if (activeRun.IsEmergencyStopped) return;
         _coordinator?.EndRun(Name);
         // Der sichere Gerätezustand wird vor dem abschließenden UI-Status geprüft.
         // Ein abgeschlossenes Prüfergebnis bestätigt allein noch keinen sicheren Ausgangszustand.
         var safeProblems = await SafeStateAsync().ConfigureAwait(false);
         FinishReferenceRun(status, safeProblems.Count == 0);
-        eventPump.Post(() => CompleteRunDisplay(status, safeProblems));
+        eventPump.Post(() => { if (!activeRun.IsEmergencyStopped && ReferenceEquals(_run, activeRun)) CompleteRunDisplay(status, safeProblems); });
     }
 
     private bool TryPreparePresets(TestProject project, ref IReadOnlyDictionary<string, object?>? presets, bool orderSession,
@@ -319,7 +332,7 @@ public sealed partial class StationViewModel
         {
             if (resourceIds.TryGetValue(binding.Name, out var deviceId)) accessed.TryAdd(deviceId, 0);
         }
-        _run = new TestRun(project.Definition, RunOptions(registry, presets, rootPresets, dutLimit, orderSession, pythonVenv, TrackDevice), runId: $"{Name.Replace(' ', '-')}-{DateTime.Now:HHmmss}");
+        _run = new TestRun(project.Definition, RunOptions(registry, presets, rootPresets, dutLimit, orderSession, pythonVenv, TrackDevice), runId: $"{Name.Replace(' ', '-')}-{Guid.NewGuid():N}");
         if (_results is not null)
         {
             var resolver = _storage;
@@ -391,8 +404,10 @@ public sealed partial class StationViewModel
             Operator = this,
             StationName = Name,
             LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
+            EmergencyStop = _coordinator?.Setup.Sicherheit.Notabschaltung ?? new(),
+            EmergencyRegistry = _coordinator?.EmergencyRuns,
             CodeRuntime = _codeRuntime,
-        }, runId: $"{Name.Replace(' ', '-')}-Debug");
+        }, runId: $"{Name.Replace(' ', '-')}-Debug-{Guid.NewGuid():N}");
     }
 
     /// <summary>Werkerabbruch. Erneuter Abbruch beendet nur die aktuelle Exit-Gruppe.</summary>

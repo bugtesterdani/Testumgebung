@@ -13,7 +13,7 @@ namespace Testumgebung.Hardware;
 /// Eingänge liefern vorgegebene Werte (optional mit Generator), Ausgänge werden protokolliert.
 /// </summary>
 public sealed class SimulationAdapter(string name = "Simulation") : IHardwareAdapter, IWaveformAdapter, IWaveformOutputAdapter,
-    IByteStreamAdapter, IModbusAdapter, ICanAdapter, ILinAdapter, IOpcUaDevice
+    IByteStreamAdapter, IModbusAdapter, ICanAdapter, ILinAdapter, IOpcUaDevice, ISafeStateAdapter
 {
     IOpcUaClient IOpcUaDevice.OpcUa(string channel)
         => _comm.TryGetValue(channel, out var entry) && entry is IOpcUaClient iOpcUaClient ? iOpcUaClient
@@ -233,6 +233,20 @@ public sealed class SimulationAdapter(string name = "Simulation") : IHardwareAda
     public void SetInput(string channel, Func<double> generator) => _inputs[channel] = generator;
 
     public double? GetOutput(string channel) => _outputs.TryGetValue(channel, out var value) ? value : null;
+
+    public Task SafeStateAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        foreach (var channel in _outputs.Keys) _outputs[channel] = 0;
+        foreach (var pair in _outputs2)
+            lock (pair.Value)
+            {
+                if (pair.Value.State == OutputState.Running) StopAsync(pair.Key, cancellationToken).GetAwaiter().GetResult();
+                else pair.Value.State = OutputState.Stopped;
+            }
+        OutputLog.Enqueue("Sicherer Zustand: alle simulierten Ausgänge aus.");
+        return Task.CompletedTask;
+    }
 
     public ChannelCapabilities GetCapabilities(string channel)
         => _caps.TryGetValue(channel, out var channelCapabilities) ? channelCapabilities : new ChannelCapabilities("", double.MinValue, double.MaxValue);

@@ -10,7 +10,7 @@ public partial class MainWindow
     private readonly Action<Exception> _faultLog;
     private readonly Action<Exception> _emergencyLog;
     private readonly bool _productionInstance;
-    private readonly TimeSpan _abortBudget;
+    private readonly TimeSpan? _abortBudget;
     private readonly Action<int> _exitProcess;
     private readonly Task _startupTask;
     private readonly TaskCompletionSource _forceShutdown = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -37,7 +37,7 @@ public partial class MainWindow
     private void ForceShutdown(object sender, RoutedEventArgs args) => _forceShutdown.TrySetResult();
 
     internal bool EmergencyShutdown(Exception? cause = null)
-        => RuntimeShutdown.Emergency(() => Task.FromResult(_coordinator.SafeStateAllEmergency()), _emergencyLog, cause);
+        => RuntimeShutdown.Emergency(() => Task.FromResult(_coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(2.5))), _emergencyLog, cause);
 
     internal void EndSession()
     {
@@ -58,7 +58,7 @@ public partial class MainWindow
             _faultLog(ex);
             RequestAllAborts(Shell.Stations);
             EmergencyShutdown(ex);
-            try { await Task.Run(CleanupAsync).WaitAsync(TimeSpan.FromSeconds(3)); }
+            try { await Task.Run(CleanupAsync).WaitAsync(TimeSpan.FromSeconds(Shell.Emergency.SnapshotOptions().GnadenfristProzesse + 1)); }
             catch (Exception cleanupError) { _faultLog(cleanupError); }
             result = new(true, new[] { ex.Message });
         }
@@ -84,7 +84,7 @@ public partial class MainWindow
         var shutdown = new RuntimeShutdown(
             () => RequestAllAborts(stations),
             () => Task.WhenAll(stations.Select(station => station.WaitForCompletionAsync()).Append(_startupTask)),
-            () => _coordinator.SafeStateAllAsync(), CleanupAsync, _abortBudget);
+            () => _coordinator.SafeStateAllAsync(), CleanupAsync, _abortBudget, settings: Shell.Emergency.SnapshotOptions());
         var result = await shutdown.RunAsync(_forceShutdown.Task, text => { Title = "Testumgebung – " + text; LifecycleStatus.Text = text; });
         LifecycleForceButton.Visibility = Visibility.Collapsed;
         if (result.Problems.Count > 0)

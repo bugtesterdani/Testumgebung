@@ -48,6 +48,7 @@ public sealed partial class DevelopmentWorkspaceTests
             VerifyWindowLifecycle(dispatcher, root.FullName);
             VerifyBoundedWindowShutdown(dispatcher);
             VerifyPairedStartupAcknowledgement(dispatcher);
+            VerifyPcEmergencyAcknowledgement(dispatcher);
             var output = Path.Combine(root.FullName, "artifacts", "verification");
             Directory.CreateDirectory(output);
             VerifyAdaptiveLayout(dispatcher);

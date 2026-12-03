@@ -111,14 +111,62 @@ Administrator-Fallback auf „M. Weber“.
 
 ## Sicherer Start und begrenztes Beenden (P0-5)
 
-Vor der Startfreigabe initialisiert die Windows-Anwendung alle konfigurierten realen Geräte, einschließlich bisher unbenutzter Geräte. Sie versucht parallel deren sicheren Zustand herzustellen; Konstruktion und Abschaltung erhalten je Gerät fünf Sekunden. Simulationen werden dabei nicht als reale Hardware geöffnet. Dies verändert bewusst Ausgänge, anders als „Gerät testen“.
+Vor der Startfreigabe initialisiert die Windows-Anwendung alle konfigurierten realen Geräte, einschließlich bisher unbenutzter Geräte. Sie versucht parallel deren sicheren Zustand herzustellen; Konstruktion und Abschaltung erhalten das konfigurierte Gerätebudget (Standard fünf Sekunden). Simulationen werden dabei nicht als reale Hardware geöffnet. Dies verändert bewusst Ausgänge, anders als „Gerät testen“.
 
 Benutzerdefinierte Geräteprofile werden vorher aus den intakten Freigabepaketen der zugeordneten Produktionsprogramme geladen; ohne eindeutige Programmzuordnung werden die jeweils neuesten freigegebenen Programme berücksichtigt. Dieser vorbereitende Zugriff hat zehn Sekunden Zeit und benötigt weder eine Programmaktivierung noch eine passende Python-Umgebung. Widersprüchliche Profile werden nicht willkürlich ausgewählt. Fehlende oder beschädigte Profile führen beim betroffenen Gerät zu einer nicht bestätigten Startabschaltung; die übrigen Geräte werden trotzdem abgeschaltet.
 
 Jeder Prüfplatz zeigt das Ergebnis. Nicht bestätigte Geräte sperren die betroffenen Plätze. Der Werker muss die Anlage prüfen und eine Begründung zur Quittierung eingeben. Benutzer und Begründung erscheinen im Prüfplatzprotokoll, im Freigabe-Audit (soweit eingerichtet) und als Diagnoseeintrag. Quittierung bedeutet ausdrücklich keine Abschaltbestätigung. Läuft ein abgelaufener Treiberaufruf tatsächlich noch, bleibt zusätzlich die Gerätesperre aus P0-4 bestehen. Unvollständige Läufe aus `RunJournal.FindIncomplete()` werden als Hinweis auf einen vorherigen Abbruch, Absturz oder Stromausfall angezeigt.
 
-Beim normalen Beenden und nach einem Dispatcher-Fehler werden alle Prüfplätze abgebrochen. Die Anwendung wartet höchstens **30 Sekunden** auf Abschluss und Speicherung. „Jetzt abschalten und beenden“ überspringt dieses Warten, nicht den Abschaltversuch. Danach folgt immer der sichere Zustand mit fünf Sekunden je Gerät und einem äußeren Wartebudget von sechs Sekunden. Die anschließend unabhängig gestarteten Bereinigungen erhalten zusammen drei Sekunden. Bei Problemen bleibt die Meldung noch zwei Sekunden sichtbar und wird im Fehlerprotokoll festgehalten. Kein modaler Fehlerdialog verhindert das Beenden. Nach abgeschlossener oder abgelaufener Bereinigung beendet die produktive Anwendung den Prozess ausdrücklich, damit auch fremde Vordergrundthreads das Beenden nicht verhindern. Hängende Schritte dürfen keine weitere Prüfung starten. Die Budgets sind vorerst Konstanten und werden später über P1 konfigurierbar.
+Beim normalen Beenden und nach einem Dispatcher-Fehler werden alle Prüfplätze abgebrochen. Die Anwendung wartet höchstens **30 Sekunden** auf Abschluss und Speicherung. „Jetzt abschalten und beenden“ überspringt dieses Warten, nicht den Abschaltversuch. Danach folgt immer der sichere Zustand mit fünf Sekunden je Gerät und einem äußeren Wartebudget von sechs Sekunden. Die anschließend unabhängig gestarteten Bereinigungen erhalten zusammen drei Sekunden. Bei Problemen bleibt die Meldung noch zwei Sekunden sichtbar und wird im Fehlerprotokoll festgehalten. Kein modaler Fehlerdialog verhindert das Beenden. Nach abgeschlossener oder abgelaufener Bereinigung beendet die produktive Anwendung den Prozess ausdrücklich, damit auch fremde Vordergrundthreads das Beenden nicht verhindern. Hängende Schritte dürfen keine weitere Prüfung starten. Die genannten Werte sind Standardwerte; die PC-Einstellungen zur Notabschaltung bestimmen Abbruch-, Geräte- und Prozessbudgets.
 
 Eine unbehandelte Ausnahme auf einem Hintergrundthread löst einen Abschaltversuch mit **drei Sekunden Gesamtbudget** aus. Jedes bereits angelegte Gerät erhält einen eigenen Hintergrundthread; die Geräte teilen ein inneres Budget von 2,5 Sekunden. Native DAQ-/VISA-/Seriell-Aufrufe und die TCP-SCPI-Kommunikation werden in diesem Pfad unmittelbar auf diesen Threads ausgeführt, auch wenn der Threadpool vollständig belegt ist. Die Diagnose wird unabhängig versucht, damit ein langsames Protokollziel nicht die Abschaltung verhindert. Danach darf der Prozess regulär durch die Laufzeit beendet werden. Unbeobachtete Task-Ausnahmen werden nur protokolliert und als beobachtet markiert. Bei Windows-Abmeldung oder Herunterfahren werden Prüfungen abgebrochen und derselbe kurze Abschaltversuch ausgeführt; die Abmeldung wird nicht dauerhaft verhindert.
 
 Prozess-Kill im Task-Manager, Stromverlust oder ein bereits blockierter nativer Treiber können keine erfolgreiche Softwareabschaltung garantieren. Ein spätes Treiberergebnis ersetzt keine Bestätigung innerhalb des Budgets. Beim nächsten Programmstart wird daher erneut abgeschaltet. Hardwareseitige Not-Halt- und sichere Ausgangszustände bleiben erforderlich. Ergebnisdateien und Datenbankbewertungen werden nicht nachträglich als erfolgreicher Abschluss umgeschrieben; unvollständige Journale bleiben zur Wiederherstellung erhalten.
+
+## PC-weite Notabschaltung und Zeitvorgaben (P1-1)
+
+Unter Einstellungen → Sicherheit werden mit Recht **Verwalten** die PC-weiten
+Zeiten bearbeitet. Gespeichert wird wie beim Schleifenwächter über die geschützte
+Prüfplatzkonfiguration, nur im Leerlauf. Vorhandene PC-Dateien ohne diesen Abschnitt
+erhalten sichere Standardwerte. Prüfprogrammdateien und Freigabe-Prüfsummen ändern
+sich dadurch nicht. Jeder Lauf behält einen unveränderlichen Snapshot seiner
+Startwerte; laufende Prüfungen übernehmen keine nachträgliche Änderung.
+
+| JSON unter `sicherheit.notabschaltung` | Standard in Sekunden | Verwendung |
+| --- | ---: | --- |
+| `oberflaecheOhneAntwort` | 5 | Vorbereitet für die automatische Oberflächenüberwachung |
+| `karenzNachAbbruch` | 3 | Vorbereitet für die automatische Abbruch-Eskalation |
+| `abbruchHoechstdauer` | 30 | Warten auf normalen Abbruch und Speicherung beim Beenden |
+| `gesamtbudget` | 15 | Äußeres Budget der PC-weiten Notabschaltung |
+| `jeGeraet` | 5 | Gerätebudget für Abschaltversuche und Startprüfung |
+| `gnadenfristProzesse` | 2 | Wartefrist nach dem Anstoßen der Prozessbeendigung vor dem zweiten Abschaltversuch |
+
+Die Werte müssen ganze Sekunden von 1 bis 3600 sein; Karenz und Prozess-Gnadenfrist
+erlauben 0 bis 300. Karenz darf die Abbruchhöchstdauer nicht übersteigen. Das
+Gesamtbudget muss mindestens zwei Gerätebudgets plus Prozess-Gnadenfrist und eine
+Sekunde Reserve umfassen. Beim normalen Beenden beträgt die äußere Gerätewartezeit
+Gerätebudget plus eine Sekunde, die Bereinigungswartezeit Prozess-Gnadenfrist plus
+eine Sekunde. Die kurzen Absturz-/Abmeldeversuche aus P0-5 behalten ihre äußere
+Drei-Sekunden-Grenze.
+
+Die PC-weite Notabschaltung läuft auf einem eigenen Thread. Sie sperrt sofort
+alle Plätze und den Gerätepool, fängt weitere Hardware- und Worker-Aufrufe alter
+Laufkontexte ab, gibt alte Ressourcenreservierungen frei und hängt die Läufe mit
+ERROR ab. Sie wartet weder auf einen nicht kooperativen Schritt noch auf dessen
+Exit-Gruppen. Geräteabschaltung und Beendigung registrierter Code-Worker sowie
+laufgebundener Prozesssitzungen werden unabhängig angestoßen; nach der Gnadenfrist
+folgt ein zweiter Abschaltversuch. Beide Versuche und unbestätigte Vorgänge werden
+protokolliert. Eine blockierende Diagnoseausgabe blockiert die Abschaltung nicht.
+
+Die Auslösung „Notabschaltung auslösen“ ist im Entwicklungsmodus, bei reiner
+Simulationskonfiguration und während eines Simulationslaufs verfügbar. Ohne
+Rückfrage wirkt sie auf den gesamten PC, einschließlich gemeinsam genutzter
+Geräte. Eine begründete Quittierung gibt die PC-Sperre für alle Plätze frei;
+weiterhin laufende Geräteaufrufe bleiben zusätzlich gesperrt. Spätere Ergebnisse
+abgehängter Läufe werden nicht erneut gespeichert.
+
+Erweiterungspunkte für Hardware-Herzschlag und Abbruch laufender Gerätezugriffe
+sind vorhanden. Automatische Oberflächenüberwachung, ESC-Anbindung und vollständiger
+Prozesskatalog folgen in den anschließenden P1-Arbeiten; ein geordneter frei
+konfigurierbarer Notabschaltzustand folgt separat. Der aktuelle Notabschaltzustand
+ist der sichere Zustand aller bereits angelegten Geräte.

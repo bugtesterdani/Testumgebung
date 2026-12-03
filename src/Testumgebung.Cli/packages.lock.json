@@ -29,8 +29,19 @@
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3"
         }
       },
+      "ZXing.Net": {
+        "type": "Transitive",
+        "resolved": "0.16.11",
+        "contentHash": "OZfAVu88hl87BffQ+rlWCj/vLvAhhCK4QnFaoveeF/MY8SjHNSYBQ3qyUEWlPKNgBQGh1syXhCDg10vUnCsqkg=="
+      },
       "testumgebung.contracts": {
         "type": "Project"
+      },
+      "testumgebung.databaseadapters": {
+        "type": "Project",
+        "dependencies": {
+          "Testumgebung.Persistence": "[1.0.0, )"
+        }
       },
       "testumgebung.domain": {
         "type": "Project",
@@ -53,6 +64,12 @@
           "Testumgebung.Contracts": "[1.0.0, )"
         }
       },
+      "testumgebung.identity": {
+        "type": "Project",
+        "dependencies": {
+          "Testumgebung.Contracts": "[1.0.0, )"
+        }
+      },
       "testumgebung.instruments": {
         "type": "Project",
         "dependencies": {
@@ -60,11 +77,28 @@
           "Testumgebung.Contracts": "[1.0.0, )"
         }
       },
+      "testumgebung.notifications": {
+        "type": "Project",
+        "dependencies": {
+          "Testumgebung.Persistence": "[1.0.0, )"
+        }
+      },
       "testumgebung.persistence": {
         "type": "Project",
         "dependencies": {
           "Testumgebung.Engine": "[1.0.0, )",
           "Testumgebung.Instruments": "[1.0.0, )"
+        }
+      },
+      "testumgebung.presentation": {
+        "type": "Project",
+        "dependencies": {
+          "Testumgebung.DatabaseAdapters": "[1.0.0, )",
+          "Testumgebung.Identity": "[1.0.0, )",
+          "Testumgebung.Notifications": "[1.0.0, )",
+          "Testumgebung.Persistence": "[1.0.0, )",
+          "Testumgebung.Workers": "[1.0.0, )",
+          "ZXing.Net": "[0.16.11, )"
         }
       },
       "testumgebung.workers": {

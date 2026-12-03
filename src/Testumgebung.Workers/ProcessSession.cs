@@ -16,15 +16,18 @@ public sealed class ProcessSession : IProcessSession
     private readonly Dictionary<string, ExternalProcessRecord> _records = new(StringComparer.Ordinal);
     private bool _disposed;
     private readonly int _capacity;
+    private readonly Action? _checkAccess;
     /// <summary>Bounds retained handles and active processes; smaller limits are useful for constrained hosts.</summary>
-    public ProcessSession(int capacity = 128)
+    public ProcessSession(int capacity = 128, Action? checkAccess = null)
     {
         if (capacity is < 1 or > 128) throw new ArgumentOutOfRangeException(nameof(capacity));
         _capacity = capacity;
+        _checkAccess = checkAccess;
     }
 
     public ProcessSnapshot Start(ProcessLaunch request, string owner, string workerDirectory, string? pythonExecutable, CancellationToken cancellationToken = default)
     {
+        _checkAccess?.Invoke();
         lock (_gate)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -153,6 +156,7 @@ public sealed class ProcessSession : IProcessSession
     /// <summary>Serializes stdin writes and optionally closes stdin after the last command.</summary>
     public async Task SendAsync(string handle, string text, bool closeInput, TimeSpan timeout, CancellationToken cancellationToken)
     {
+        _checkAccess?.Invoke();
         var record = Find(handle);
         using var deadline = Deadline(timeout, cancellationToken);
         try { await record.SendAsync(text, closeInput, deadline.Token).ConfigureAwait(false); }

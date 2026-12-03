@@ -93,14 +93,15 @@ public sealed partial class StationCoordinator
 
     private async Task<string?> InitializeDeviceAsync(DeviceConfig device, TestProject? project)
     {
-        var deadline = new CancellationTokenSource(SafeStateBudget);
+        var budget = SafeStateBudget;
+        var deadline = new CancellationTokenSource(budget);
         var work = Pool.InitializeSafeDevice(device, project, deadline);
         Exception? failure;
-        try { failure = await work.WaitAsync(SafeStateBudget).ConfigureAwait(false); }
+        try { failure = await work.WaitAsync(budget).ConfigureAwait(false); }
         catch (TimeoutException)
         {
             _ = ObserveLateSafeStateAsync(device.Name, work);
-            return $"{device.Name}: Startabschaltung nicht bestätigt – Zeitlimit (5 s).";
+            return $"{device.Name}: Startabschaltung nicht bestätigt – Zeitlimit ({budget.TotalSeconds:0.#} s).";
         }
         if (failure is null) return null;
         return $"{device.Name}: Startabschaltung nicht bestätigt – {failure.Message}";

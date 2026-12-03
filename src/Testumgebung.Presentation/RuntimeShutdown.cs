@@ -4,16 +4,19 @@ public sealed record ShutdownResult(bool Incomplete, IReadOnlyList<string> Probl
 
 /// <summary>Begrenzte Abschaltung; auch synchron blockierende Aufrufe laufen außerhalb des UI-Threads.</summary>
 public sealed class RuntimeShutdown(Action abort, Func<Task> completion, Func<Task<IReadOnlyList<string>>> safeState,
-    Func<Task> cleanup, TimeSpan? abortBudget = null, TimeSpan? safetyBudget = null, TimeSpan? cleanupBudget = null)
+    Func<Task> cleanup, TimeSpan? abortBudget = null, TimeSpan? safetyBudget = null, TimeSpan? cleanupBudget = null,
+    Testumgebung.Contracts.EmergencyStopOptions? settings = null)
 {
+    private readonly Testumgebung.Contracts.EmergencyStopOptions _settings = settings ?? new();
     public async Task<ShutdownResult> RunAsync(Task force, Action<string> status)
     {
         var problems = new List<string>();
         try { abort(); } catch (Exception ex) { problems.Add("Abbruch: " + ex.Message); }
-        Report(status, "Warte auf Abbruch und Speicherung (höchstens 30 s) …", problems);
+        var abortTime = abortBudget ?? TimeSpan.FromSeconds(_settings.AbbruchHoechstdauer);
+        Report(status, $"Warte auf Abbruch und Speicherung (höchstens {abortTime.TotalSeconds:0.#} s) …", problems);
         var waiting = AttemptAsync(async () => { await completion().ConfigureAwait(false); return Array.Empty<string>(); },
-            abortBudget ?? TimeSpan.FromSeconds(30), "Abschluss");
-        var winner = await Task.WhenAny(waiting, force, Task.Delay(abortBudget ?? TimeSpan.FromSeconds(30)));
+            abortTime, "Abschluss");
+        var winner = await Task.WhenAny(waiting, force, Task.Delay(abortTime));
         var incomplete = winner != waiting;
         if (incomplete) problems.Add("Abschluss nicht bestätigt; Abschaltung wird trotzdem ausgeführt.");
         else
@@ -27,11 +30,11 @@ public sealed class RuntimeShutdown(Action abort, Func<Task> completion, Func<Ta
         {
             var errors = await safeState().ConfigureAwait(false);
             return errors;
-        }, safetyBudget ?? TimeSpan.FromSeconds(6), "Sicherer Zustand");
+        }, safetyBudget ?? TimeSpan.FromSeconds(_settings.JeGeraet + 1), "Sicherer Zustand");
         problems.AddRange(safety);
         Report(status, "Anwendungsdienste werden beendet …", problems);
         var cleanErrors = await AttemptAsync(async () => { await cleanup().ConfigureAwait(false); return Array.Empty<string>(); },
-            cleanupBudget ?? TimeSpan.FromSeconds(3), "Bereinigung");
+            cleanupBudget ?? TimeSpan.FromSeconds(_settings.GnadenfristProzesse + 1), "Bereinigung");
         problems.AddRange(cleanErrors);
         return new(incomplete || cleanErrors.Count > 0 || safety.Count > 0, problems);
     }

@@ -76,7 +76,11 @@ public sealed class ResourceManager(IClock clock) : IResourceManager
         var finished = await Task.WhenAny(waiter.Granted.Task, limit).ConfigureAwait(false);
         delayCts.Cancel();
 
-        if (finished == waiter.Granted.Task) return CompleteAcquisition(request, waiter.AvailableAt, started, timeout);
+        if (finished == waiter.Granted.Task)
+        {
+            await waiter.Granted.Task.ConfigureAwait(false);
+            return CompleteAcquisition(request, waiter.AvailableAt, started, timeout);
+        }
 
         bool removed;
         lock (_gate)
@@ -87,7 +91,11 @@ public sealed class ResourceManager(IClock clock) : IResourceManager
         Changed?.Invoke();
 
         // Wettlauf: inzwischen zugeteilt → Sperre behalten.
-        if (!removed) return CompleteAcquisition(request, waiter.AvailableAt, started, timeout);
+        if (!removed)
+        {
+            await waiter.Granted.Task.ConfigureAwait(false);
+            return CompleteAcquisition(request, waiter.AvailableAt, started, timeout);
+        }
 
         cancellationToken.ThrowIfCancellationRequested();
         if (timeout is { } expired && clock is IParallelClock { AdvancesBranches: true } virtualClock) virtualClock.Synchronize(started + expired);
