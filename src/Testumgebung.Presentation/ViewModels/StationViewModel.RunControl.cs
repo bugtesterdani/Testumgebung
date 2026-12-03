@@ -57,7 +57,7 @@ public sealed partial class StationViewModel
             if (reference is not null && Selection.Outcome is { Test: { } selected } outcome)
             {
                 (project, release) = await LoadTestAsync(selected).ConfigureAwait(true);
-                if (EmergencyBlocked || emergencyGeneration != _coordinator?.EmergencyGeneration) return;
+                if (EmergencyChanged(emergencyGeneration)) return;
                 await RunReferenceAsync(project, release, reference, outcome).ConfigureAwait(true);
                 return;
             }
@@ -87,10 +87,13 @@ public sealed partial class StationViewModel
             Error = ex.Message;
             return;
         }
-        if (EmergencyBlocked || emergencyGeneration != _coordinator?.EmergencyGeneration) return;
+        if (EmergencyChanged(emergencyGeneration)) return;
         if (reference is null) await RunProjectAsync(project, release, null, null).ConfigureAwait(true);
         else await RunReferenceAsync(project, release, reference, null).ConfigureAwait(true);
     }
+
+    private bool EmergencyChanged(long? generation)
+        => EmergencyBlocked || generation != _coordinator?.EmergencyGeneration;
 
     /// <summary>
     /// Lauf eines Projekts (freigegebene Version oder Entwurf) bis zum Ende. Aus der Auswahl: mit Vorbelegung
@@ -249,7 +252,7 @@ public sealed partial class StationViewModel
         ActiveRelease = release;
         if (!TryPreparePresets(project, ref presets, orderSession, out var rootPresets)) return;
         if (!await ValidateRunProjectAsync(project, release, pythonVenv).ConfigureAwait(true)) return;
-        if (EmergencyBlocked || emergencyGeneration != _coordinator?.EmergencyGeneration) return;
+        if (EmergencyChanged(emergencyGeneration)) return;
 
         var devices = CalibrationDevices();
         var today = DateOnly.FromDateTime(_clock.Now.LocalDateTime);
