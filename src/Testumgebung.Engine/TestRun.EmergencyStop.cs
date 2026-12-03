@@ -64,7 +64,7 @@ public sealed partial class TestRun
         Interlocked.Increment(ref _targetedActive);
         try
         {
-            var execution = execute();
+            var execution = StartIsolatedExecution(execute);
             _ = execution.ContinueWith(ObserveDetachedCompletion, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             await Task.WhenAny(execution, _emergencyCompletion.Task).ConfigureAwait(false);
             return IsEmergencyStopped ? new(false, ResultRating.Error, "Notabschaltung") : await execution.ConfigureAwait(false);
@@ -76,5 +76,25 @@ public sealed partial class TestRun
     {
         var error = task.Exception; // Observe a zombie's fault even though its former caller has detached.
         if (IsEmergencyStopped) System.Diagnostics.Trace.TraceWarning($"Abgehängter Lauf {RunId} nachträglich beendet; Ergebnis verworfen. {error}");
+    }
+
+    private static Task<T> StartIsolatedExecution<T>(Func<Task<T>> execute)
+    {
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Thread(() =>
+        {
+            try
+            {
+                var execution = execute();
+                _ = execution.ContinueWith(finished =>
+                {
+                    if (finished.IsCanceled) completion.TrySetCanceled();
+                    else if (finished.Exception is { } error) completion.TrySetException(error.InnerExceptions);
+                    else completion.TrySetResult(finished.Result);
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+            catch (Exception ex) { completion.TrySetException(ex); }
+        }) { IsBackground = true, Name = "Isolierte Prüfausführung" }.Start();
+        return completion.Task;
     }
 }

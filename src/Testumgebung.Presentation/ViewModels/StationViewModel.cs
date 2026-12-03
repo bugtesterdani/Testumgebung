@@ -376,7 +376,11 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     /// <summary>Wartet auf Exit-Folge, sicheren Zustand und alle lokalen Speicheraufträge.</summary>
     public async Task WaitForCompletionAsync()
     {
-        if (EmergencyBlocked || (_coordinator is not null && _activeEmergencyGeneration != _coordinator.EmergencyGeneration)) return;
+        if (EmergencyBlocked || (_coordinator is not null && _activeEmergencyGeneration != _coordinator.EmergencyGeneration))
+        {
+            await DrainEmergencyStorageAsync().ConfigureAwait(false);
+            return;
+        }
         await Selection.WaitForCompletionAsync().ConfigureAwait(false);
         if (_completion is { } completion) await completion.Task.ConfigureAwait(false);
         await DrainStorageAsync().ConfigureAwait(false);

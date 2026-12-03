@@ -5,6 +5,18 @@ namespace Testumgebung.Presentation.ViewModels;
 
 public sealed partial class StationViewModel
 {
+    private Task DrainEmergencyStorageAsync()
+    {
+        var options = _emergency?.Result?.Options ?? _run?.Options.EmergencyStop ?? _coordinator?.EmergencySettings ?? new EmergencyStopOptions();
+        return FinishEmergencyStorageAsync().WaitAsync(TimeSpan.FromSeconds(options.Gesamtbudget));
+    }
+
+    private async Task FinishEmergencyStorageAsync()
+    {
+        if (_emergency?.Completion is { } shutdown) await shutdown.ConfigureAwait(false);
+        await DrainStorageAsync().ConfigureAwait(false);
+    }
+
     private EmergencyStop? _emergency;
     private string _emergencyReason = "";
     private RelayCommand? _acknowledgeEmergency;

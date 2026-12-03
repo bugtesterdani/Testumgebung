@@ -7,12 +7,58 @@ using Testumgebung.Persistence.Results;
 using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation;
 using Testumgebung.Instruments.Communication;
+using Testumgebung.Persistence;
+using Testumgebung.Presentation.ViewModels;
+using Testumgebung.Presentation.Mvvm;
 using static Testumgebung.Engine.Tests.Kit;
 
 namespace Testumgebung.Engine.Tests;
 
 public sealed class PcEmergencyStopTests
 {
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Closing_waits_for_emergency_finalization_and_pending_storage_even_after_acknowledgement(bool acknowledged, bool timeout)
+    {
+        var project = SampleProjects.AcPruefung();
+        var setup = StationSetup.Default(project, 1);
+        setup.Sicherheit.Notabschaltung = new() { JeGeraet = 1, Gesamtbudget = 3, GnadenfristProzesse = 0 };
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        var shell = new ShellViewModel(new ImmediateDispatcher(), project: project, stations: coordinator);
+        var station = shell.SelectedStation;
+        var stored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = SafeStateIsolationTests.Field<object>(station, "_storageGate");
+        var pending = SafeStateIsolationTests.Field<HashSet<Task>>(station, "_storageTasks");
+        lock (gate) pending.Add(stored.Task);
+        using var finalize = new ManualResetEventSlim();
+        shell.Emergency.StopHardwareHeartbeat = () => finalize.Wait(TimeSpan.FromSeconds(1));
+        shell.Emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "Speicherung"));
+        try
+        {
+            if (acknowledged)
+            {
+                finalize.Set();
+                await shell.Emergency.Completion!;
+                Assert.True(shell.Emergency.Acknowledge("Werker", "Ausgänge geprüft"));
+            }
+            var closing = station.WaitForCompletionAsync();
+            Assert.False(closing.IsCompleted);
+            finalize.Set();
+            await shell.Emergency.Completion!;
+            Assert.False(closing.IsCompleted);
+            if (timeout) await Assert.ThrowsAsync<TimeoutException>(() => closing.WaitAsync(TimeSpan.FromSeconds(5)));
+            else
+            {
+                lock (gate) pending.Remove(stored.Task);
+                stored.TrySetResult();
+                await closing.WaitAsync(TimeSpan.FromSeconds(1));
+            }
+        }
+        finally { finalize.Set(); lock (gate) pending.Remove(stored.Task); stored.TrySetResult(); }
+    }
+
     [Fact]
     public async Task A_hanging_device_and_failed_extensions_do_not_prevent_other_devices_from_switching_off()
     {

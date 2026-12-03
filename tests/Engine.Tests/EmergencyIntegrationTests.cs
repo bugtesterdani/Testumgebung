@@ -51,10 +51,10 @@ public sealed class EmergencyIntegrationTests
     [Fact]
     public async Task Cli_emergency_detaches_an_uncooperative_step_and_reports_error()
     {
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
         var exit = false;
-        var loop = Group("loop").Add(new StepDefinition("hang", "hang", new DelegateAction(async _ =>
-        { await release.Task; return StepOutcome.Pass(); })));
+        var loop = Group("loop").Add(new StepDefinition("hang", "hang", new DelegateAction(_ =>
+        { release.Wait(); return Task.FromResult(StepOutcome.Pass()); })));
         loop.ExitGroup = Group("exit").Add(new StepDefinition("forbidden", "forbidden", new DelegateAction(_ =>
         { exit = true; return Task.FromResult(StepOutcome.Pass()); })));
         var path = Path.GetTempFileName();
@@ -72,7 +72,7 @@ public sealed class EmergencyIntegrationTests
             Assert.Contains(report.Results, result => result.Name == "Gesamtergebnis" && result.Message == "ERROR");
             Assert.False(exit);
         }
-        finally { release.TrySetResult(); File.Delete(path); }
+        finally { release.Set(); File.Delete(path); }
     }
 
     [Theory]

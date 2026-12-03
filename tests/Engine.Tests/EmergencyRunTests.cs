@@ -9,6 +9,33 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class EmergencyRunTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Synchronously_blocked_execution_detaches_before_the_step_returns_its_task(bool targeted)
+    {
+        using var entered = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var exited = new ManualResetEventSlim();
+        var step = new StepDefinition("hang", "hang", new DelegateAction(_ =>
+        {
+            entered.Set(); release.Wait(); exited.Set();
+            return Task.FromResult(StepOutcome.Pass());
+        }));
+        var run = new TestRun(Test(Group("loop").Add(step)));
+        var running = Task.Run(async () => targeted
+            ? (await run.ExecuteStepTargetedAsync("hang")).Rating
+            : (await run.RunAsync()).Rating);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            run.EmergencyStop(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "Synchron blockiert"));
+            Assert.Equal(ResultRating.Error, await running.WaitAsync(TimeSpan.FromSeconds(1)));
+            Assert.False(release.IsSet);
+        }
+        finally { release.Set(); Assert.True(exited.Wait(TimeSpan.FromSeconds(2))); }
+    }
+
     [Fact]
     public async Task Emergency_releases_a_debug_pause_without_running_the_next_step()
     {

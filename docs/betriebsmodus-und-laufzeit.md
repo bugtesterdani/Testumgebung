@@ -165,6 +165,13 @@ Geräte. Eine begründete Quittierung gibt die PC-Sperre für alle Plätze frei;
 weiterhin laufende Geräteaufrufe bleiben zusätzlich gesperrt. Spätere Ergebnisse
 abgehängter Läufe werden nicht erneut gespeichert.
 
+Auch ein synchron blockierender Schritt wird auf einer unabhängigen
+Ausführungsgrenze gestartet, damit Hauptlauf und gezielte Debug-Ausführung mit
+ERROR zurückkehren können, bevor der Schritt reagiert. Beim Beenden wartet die
+Anwendung innerhalb des Notabschaltbudgets noch auf den Abschaltabschluss und
+bereits angestoßene Ergebnisspeicherungen. Das gilt auch nach einer Quittierung;
+der abgehängte Schritt selbst wird dabei nicht abgewartet.
+
 Erweiterungspunkte für Hardware-Herzschlag und Abbruch laufender Gerätezugriffe
 sind vorhanden. Automatische Oberflächenüberwachung, ESC-Anbindung und vollständiger
 Prozesskatalog folgen in den anschließenden P1-Arbeiten; ein geordneter frei

@@ -168,7 +168,7 @@ public sealed partial class TestRun
     public async Task<RunStatus> RunAsync()
     {
         if (Interlocked.Exchange(ref _started, 1) == 1) throw new InvalidOperationException("Lauf wurde bereits gestartet.");
-        var execution = RunCoreAsync();
+        var execution = StartIsolatedExecution(RunCoreAsync);
         _ = execution.ContinueWith(ObserveDetachedCompletion,
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         await Task.WhenAny(execution, _emergencyCompletion.Task).ConfigureAwait(false);
