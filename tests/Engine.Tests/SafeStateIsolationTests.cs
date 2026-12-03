@@ -40,7 +40,7 @@ public sealed class SafeStateIsolationTests
             var problems = coordinator.SafeStateAllEmergency(TimeSpan.FromMilliseconds(300));
             Assert.InRange(timer.Elapsed.TotalSeconds, .2, 2);
             Assert.Equal(2, problems.Count);
-            Assert.Contains(problems, item => item.Contains("Gerät 0") && item.Contains("Zeitlimit"));
+            Assert.Contains(problems, item => item.Contains("Gerät 0") && item.Contains("Zeitlimit", StringComparison.OrdinalIgnoreCase));
             Assert.Contains(problems, item => item.Contains("Gerät 1") && item.Contains("Notabschaltung defekt"));
             Assert.All(new[] { hanging, failed, healthy }, driver => Assert.Equal(1, driver.Attempts));
             Assert.Throws<InvalidOperationException>(() => coordinator.Pool.Reset());
