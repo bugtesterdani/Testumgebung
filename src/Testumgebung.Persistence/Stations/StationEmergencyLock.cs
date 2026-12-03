@@ -16,6 +16,7 @@ public sealed partial class StationCoordinator
     private long _emergencyGeneration;
     public long EmergencyGeneration => Volatile.Read(ref _emergencyGeneration);
     public EmergencyStopOptions EmergencySettings => Volatile.Read(ref _setup).Sicherheit.Notabschaltung;
+    public IReadOnlyList<string> EmergencyDeviceNames => Volatile.Read(ref _setup).Devices.Select(device => device.Name).ToArray();
     public EmergencyRunRegistry EmergencyRuns { get; } = new();
     public bool EmergencyBlocked => Volatile.Read(ref _emergencyCause) is not null;
     public event Action<string>? EmergencyAcknowledged;

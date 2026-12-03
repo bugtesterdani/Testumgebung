@@ -30,6 +30,7 @@ public sealed class ProcessSession : IProcessSession
         _checkAccess?.Invoke();
         lock (_gate)
         {
+            _checkAccess?.Invoke();
             cancellationToken.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(_disposed, this);
             Prune();

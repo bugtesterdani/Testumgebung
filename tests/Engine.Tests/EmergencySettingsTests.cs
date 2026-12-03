@@ -5,11 +5,52 @@ using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation;
 using Testumgebung.Presentation.ViewModels;
 using Testumgebung.Presentation.Mvvm;
+using Testumgebung.Persistence.Releases;
+using Testumgebung.Presentation.Releases;
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+using static Testumgebung.Engine.Tests.Kit;
 
 namespace Testumgebung.Engine.Tests;
 
 public sealed class EmergencySettingsTests
 {
+    [Fact]
+    public async Task Run_start_snapshot_wins_over_later_pc_changes_and_acknowledgement_is_persisted()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "tu-emergency-audit-" + Guid.NewGuid().ToString("N"));
+        var store = new FolderReleaseStore(path);
+        var hub = new ReleaseHub(new ReleaseService(store));
+        var project = SampleProjects.AcPruefung();
+        var coordinator = new StationCoordinator(StationSetup.Default(project, 1), new ResourceManager());
+        var shell = new ShellViewModel(new ImmediateDispatcher(), project: project, releases: hub, stations: coordinator);
+        var settings = new EmergencyStopOptions { Gesamtbudget = 3, JeGeraet = 1, GnadenfristProzesse = 0 };
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = new TestRun(Test(Group("loop").Add(new StepDefinition("hang", "hang", new DelegateAction(async _ =>
+        { entered.TrySetResult(); await release.Task; return StepOutcome.Pass(); })))),
+            new() { EmergencyRegistry = coordinator.EmergencyRuns, EmergencyStop = settings });
+        var running = run.RunAsync();
+        try
+        {
+            await entered.Task;
+            var changed = coordinator.Setup.Clone(); changed.Sicherheit.Notabschaltung = new() { Gesamtbudget = 25 };
+            coordinator.Replace(changed);
+            shell.Emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "Audit-Test"));
+            var stopped = await shell.Emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(4));
+            Assert.Equal(settings, stopped.Options);
+            Assert.True(shell.Emergency.Acknowledge("Werker-17", "Ausgänge geprüft"));
+            var deadline = DateTime.UtcNow.AddSeconds(3);
+            IReadOnlyList<AuditEntry> audit;
+            do { audit = await store.ReadAuditAsync(); if (audit.Count == 0) await Task.Delay(20); }
+            while (audit.Count == 0 && DateTime.UtcNow < deadline);
+            Assert.Contains(audit, item => item.Action == "Notabschaltung quittiert" && item.Details.Contains("Werker-17") && item.Details.Contains("Ausgänge geprüft"));
+            Assert.Null(AuditChain.Verify(audit));
+            Assert.Equal(ResultRating.Error, (await running).Rating);
+        }
+        finally { release.TrySetResult(); if (Directory.Exists(path)) Directory.Delete(path, true); }
+    }
+
     [Fact]
     public void Defaults_and_pc_roundtrip_are_independent_of_program_content()
     {

@@ -11,6 +11,43 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class EmergencyIntegrationTests
 {
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(10)]
+    [InlineData(11)]
+    public void Cli_rejects_emergency_outside_the_scenario_time_limit(double seconds)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+            { format = Scenario.FormatName, formatVersion = 1, name = "invalid", project = "test.json", timeoutSeconds = 10, emergencyAfterSeconds = seconds }));
+            Assert.Contains("emergencyAfterSeconds", Assert.Throws<InvalidDataException>(() => Scenario.Load(path)).Message);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Cached_runtime_and_python_view_stay_fenced_after_pc_acknowledgement()
+    {
+        using var runtime = new CodeRuntime();
+        ICodeRuntime? saved = null;
+        ICodeRuntime? python = null;
+        var registry = new EmergencyRunRegistry();
+        var run = new TestRun(Test(Group("loop").Add(new StepDefinition("capture", "capture", new DelegateAction(context =>
+        {
+            saved = context.CodeRuntime!;
+            python = saved.WithPythonEnvironment(null, null);
+            return Task.FromResult(StepOutcome.Pass());
+        })))), new() { CodeRuntime = runtime, EmergencyRegistry = registry });
+        await run.RunAsync();
+        var cause = new EmergencyCause(EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "Fence");
+        registry.FenceAll(cause); registry.Acknowledge(cause);
+        await Assert.ThrowsAsync<EmergencyStopException>(() => saved!.GetRuntimeInfoAsync(CodeLanguage.CSharp, default));
+        await Assert.ThrowsAsync<EmergencyStopException>(() => python!.CompileAsync(new(CodeLanguage.Python, "return Pass()", []), default));
+        Assert.Throws<EmergencyStopException>(() => saved!.WithPythonEnvironment(null, null));
+    }
+
     [Fact]
     public async Task Cli_emergency_detaches_an_uncooperative_step_and_reports_error()
     {

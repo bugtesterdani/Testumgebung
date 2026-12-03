@@ -66,6 +66,7 @@ public sealed partial class StationViewModel
         }
         else if (_emergency?.Result is not null)
         {
+            _displayedEmergency = null;
             EmergencyReason = "";
             StatusText = "Bereit";
             StatusKind = StationStatusKind.Idle;

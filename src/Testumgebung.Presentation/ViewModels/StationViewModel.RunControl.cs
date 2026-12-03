@@ -57,6 +57,7 @@ public sealed partial class StationViewModel
             if (reference is not null && Selection.Outcome is { Test: { } selected } outcome)
             {
                 (project, release) = await LoadTestAsync(selected).ConfigureAwait(true);
+                if (EmergencyBlocked || emergencyGeneration != _coordinator?.EmergencyGeneration) return;
                 await RunReferenceAsync(project, release, reference, outcome).ConfigureAwait(true);
                 return;
             }

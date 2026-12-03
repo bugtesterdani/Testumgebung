@@ -104,12 +104,19 @@ public sealed class EmergencyStop(StationCoordinator coordinator, Action termina
         var deviceBudget = Min(remaining, TimeSpan.FromSeconds(options.JeGeraet));
         var problems = new List<string>();
         IReadOnlyList<string> pooled = [];
-        var pool = Worker("Geräte aller Prüfplätze", () => pooled = coordinator.SafeStateAllEmergency(deviceBudget, deviceBudget));
+        var poolCompleted = 0;
+        var pool = Worker("Geräte aller Prüfplätze", () =>
+        {
+            pooled = coordinator.SafeStateAllEmergency(deviceBudget, deviceBudget);
+            Volatile.Write(ref poolCompleted, 1);
+        });
         var simulations = runs.SelectMany(run => run.Options.Hardware?.Bindings ?? []).Select(binding => binding.Adapter)
             .OfType<Testumgebung.Hardware.SimulationAdapter>().Distinct()
             .Select(adapter => Worker(adapter.Name, () => adapter.SafeStateAsync(default).GetAwaiter().GetResult())).ToArray();
         JoinAll(simulations.Prepend(pool), budget, problems);
         problems.AddRange(pooled);
+        if (Volatile.Read(ref poolCompleted) == 0)
+            problems.AddRange(coordinator.EmergencyDeviceNames.Select(name => $"{name}: Geräteabschaltung nicht bestätigt; Abschaltauftrag nicht rechtzeitig abgeschlossen."));
         return problems;
     }
 

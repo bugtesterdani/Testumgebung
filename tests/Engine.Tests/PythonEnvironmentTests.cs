@@ -248,7 +248,7 @@ public sealed class PythonEnvironmentTests
         using var runtime = new CodeRuntime();
         await runtime.GetRuntimeInfoAsync(CodeLanguage.Python, CancellationToken.None);
         var lease = typeof(CodeRuntime).GetMethod("Lease", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        _ = lease.Invoke(runtime, [CodeLanguage.Python]);
+        _ = lease.Invoke(runtime, [CodeLanguage.Python, 0L]);
         Assert.Throws<InvalidOperationException>(() => runtime.SelectPython(null));
         runtime.Dispose();
         Assert.Throws<ObjectDisposedException>(() => runtime.SelectPython(null));
@@ -261,7 +261,7 @@ public sealed class PythonEnvironmentTests
         await runtime.GetRuntimeInfoAsync(CodeLanguage.CSharp, CancellationToken.None);
         var lease = typeof(CodeRuntime).GetMethod("Lease", BindingFlags.NonPublic | BindingFlags.Instance)!;
         var giveBack = typeof(CodeRuntime).GetMethod("Return", BindingFlags.NonPublic | BindingFlags.Instance)!;
-        var dead = lease.Invoke(runtime, [CodeLanguage.CSharp])!;
+        var dead = lease.Invoke(runtime, [CodeLanguage.CSharp, 0L])!;
         giveBack.Invoke(runtime, [CodeLanguage.CSharp, dead]);
         ((IDisposable)dead).Dispose();
         var all = typeof(CodeRuntime).GetField("_all", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(runtime)!;
@@ -269,7 +269,7 @@ public sealed class PythonEnvironmentTests
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while ((int)count.GetValue(all)! != 0 && DateTime.UtcNow < deadline) await Task.Delay(10);
         Assert.Equal(0, (int)count.GetValue(all)!);
-        _ = lease.Invoke(runtime, [CodeLanguage.Python]);
+        _ = lease.Invoke(runtime, [CodeLanguage.Python, 0L]);
         Assert.Throws<InvalidOperationException>(() => runtime.SelectPython(null));
     }
 
