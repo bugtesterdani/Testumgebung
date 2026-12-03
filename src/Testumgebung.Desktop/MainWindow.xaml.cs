@@ -243,7 +243,12 @@ public partial class MainWindow : Window
 
     private void OnWindowKeyDown(object sender, System.Windows.Input.KeyEventArgs args)
     {
-        if (_closing) { args.Handled = true; return; }
+        if (_closing)
+        {
+            // Keep shutdown controls keyboard-accessible while suppressing application help.
+            if (args.Key == System.Windows.Input.Key.F1) args.Handled = true;
+            return;
+        }
         Shell.NoteActivity();
         if (args.Key != System.Windows.Input.Key.F1) return;
         args.Handled = true;

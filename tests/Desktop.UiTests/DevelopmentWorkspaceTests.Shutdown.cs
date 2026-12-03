@@ -3,6 +3,7 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Code;
@@ -20,7 +21,7 @@ public sealed partial class DevelopmentWorkspaceTests
 {
     private static void VerifyBoundedWindowShutdown(Dispatcher dispatcher)
     {
-        foreach (var mode in new[] { "timeout", "force", "fault", "session", "display-error" })
+        foreach (var mode in new[] { "timeout", "force", "force-enter", "force-space", "fault", "session", "display-error" })
         {
             var folder = Path.Combine(Path.GetTempPath(), "tu-bounded-close-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -34,7 +35,7 @@ public sealed partial class DevelopmentWorkspaceTests
                 SettingsStore = settingsStore, StationStore = new(Path.Combine(folder, "stations.json")),
                 AccessStore = new AccessConfigStore(Path.Combine(folder, "access.json")), Arguments = ["--development"],
                 ShowMessage = (text, _, _) => text.StartsWith("Ungespeicherte", StringComparison.Ordinal) ? MessageBoxResult.No : MessageBoxResult.Yes,
-                AbortBudget = TimeSpan.FromMilliseconds(mode == "force" ? 30000 : 60), CodeRuntime = runtime,
+                AbortBudget = TimeSpan.FromMilliseconds(mode.StartsWith("force", StringComparison.Ordinal) ? 30000 : 60), CodeRuntime = runtime,
                 ExitProcess = _ => exited = true, LogFault = logged.Enqueue,
                 CreateResultServices = settings => new ResultServices(settings, new NoDatabase(), Path.Combine(folder, "outbox"), Path.Combine(folder, "db"),
                     recoveryFolder: Path.Combine(folder, "recovery"), releaseFolder: Path.Combine(folder, "releases"), journalFolder: Path.Combine(folder, "journal"))
@@ -71,11 +72,12 @@ public sealed partial class DevelopmentWorkspaceTests
                 // Fault-close bypasses prompts; all paths use the same bounded close orchestration.
                 if (mode == "fault" || mode == "session") window.CloseAfterFault();
                 else window.Close();
-                if (mode == "force")
+                if (mode.StartsWith("force", StringComparison.Ordinal))
                 {
                     var button = (Button)window.FindName("LifecycleForceButton");
                     Assert.True(button.IsEnabled);
-                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (mode == "force") button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    else VerifyShutdownKeyboard(button, mode == "force-enter" ? Key.Enter : Key.Space);
                 }
                 Wait(() => closed, dispatcher);
                 Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(8));
@@ -94,6 +96,24 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.False(dispatcher.HasShutdownStarted);
             }
         }
+    }
+
+    private static void VerifyShutdownKeyboard(Button button, Key activation)
+    {
+        var source = PresentationSource.FromVisual(button)!;
+        KeyEventArgs Preview(Key key)
+        {
+            var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            button.RaiseEvent(args);
+            return args;
+        }
+        Assert.True(Preview(Key.F1).Handled);
+        Assert.False(Preview(Key.Tab).Handled);
+        Assert.False(Preview(activation).Handled);
+        button.Focus();
+        Assert.True(button.IsKeyboardFocused);
+        button.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, activation) { RoutedEvent = Keyboard.KeyDownEvent });
+        button.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, activation) { RoutedEvent = Keyboard.KeyUpEvent });
     }
 
     private sealed class NonCooperativeRuntime : ICodeRuntime, IDisposable
