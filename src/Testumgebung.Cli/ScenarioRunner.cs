@@ -92,13 +92,7 @@ public static class ScenarioRunner
         {
             problems.Enqueue("Lauf abgebrochen: " + task.Exception!.GetBaseException().Message);
         }
-        emergencyTimer.Set();
-        if (timerThread is not null && !timerThread.Join(TimeSpan.FromSeconds(1))) problems.Enqueue("Notabschalt-Timer nicht rechtzeitig beendet.");
-        if (emergency?.Completion is { } shutdown)
-        {
-            var stopped = await shutdown.WaitAsync(TimeSpan.FromSeconds(16)).ConfigureAwait(false);
-            foreach (var problem in stopped.Problems) problems.Enqueue(problem);
-        }
+        await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
 
         string output;
         lock (trace) output = trace.ToString();
@@ -107,6 +101,15 @@ public static class ScenarioRunner
         else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
 
         Compare(scenario, suite, run.Events, status, report);
+    }
+
+    private static async Task FinishEmergencyScenarioAsync(EmergencyStop? emergency, ManualResetEventSlim timer, Thread? timerThread, ConcurrentQueue<string> problems)
+    {
+        timer.Set();
+        if (timerThread is not null && !timerThread.Join(TimeSpan.FromSeconds(1))) problems.Enqueue("Notabschalt-Timer nicht rechtzeitig beendet.");
+        if (emergency?.Completion is not { } shutdown) return;
+        var stopped = await shutdown.WaitAsync(TimeSpan.FromSeconds(16)).ConfigureAwait(false);
+        foreach (var problem in stopped.Problems) problems.Enqueue(problem);
     }
 
     private static EmergencyStop? StartEmergencyScenario(Scenario scenario, StationCoordinator stations, ICodeRuntime runtime, StringBuilder trace, ManualResetEventSlim stop, out Thread? timer)

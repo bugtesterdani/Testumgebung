@@ -263,9 +263,11 @@ public sealed partial class StationViewModel
         if (registry is null) return;
 
         var runTask = StartPreparedRun(project, registry, presets, rootPresets, dutLimit, selectionNote, orderSession, pythonVenv, devices, today);
-        var activeRun = _run!;
-        var eventPump = _eventPump!;
+        await CompletePreparedRunAsync(runTask, _run!, _eventPump!).ConfigureAwait(false);
+    }
 
+    private async Task CompletePreparedRunAsync(Task<RunStatus> runTask, TestRun activeRun, EngineEventPump eventPump)
+    {
         RunStatus status;
         try
         {
