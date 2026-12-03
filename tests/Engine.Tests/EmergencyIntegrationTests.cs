@@ -75,15 +75,20 @@ public sealed class EmergencyIntegrationTests
         finally { release.TrySetResult(); File.Delete(path); }
     }
 
-    [Fact]
-    public async Task Emergency_kills_a_busy_code_worker_and_allows_a_fresh_worker_afterwards()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Emergency_kills_a_busy_code_worker_and_allows_a_fresh_worker_afterwards(bool paused)
     {
         using var runtime = new CodeRuntime(new CodeRuntimeOptions
         { WorkerDirectory = Path.Combine(AppContext.BaseDirectory, "workers") });
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var debugger = new DebugController();
+        if (paused) debugger.SetCodeBreakpoint("code", 1);
+        debugger.CodeLinePaused += _ => entered.TrySetResult();
         var code = BlockCatalog.Default.Create(BlockCatalog.Code, "code", "code", new Dictionary<string, string>
-        { ["Sprache"] = "C#", ["Quelltext"] = "Log(\"worker-ready\"); while (true) { System.Threading.Thread.Sleep(10); }", ["Timeout"] = "120" });
-        var run = new TestRun(Test(Group("loop").Add(code)), new() { CodeRuntime = runtime });
+        { ["Sprache"] = "C#", ["Quelltext"] = paused ? "return Pass();" : "Log(\"worker-ready\"); while (true) { System.Threading.Thread.Sleep(10); }", ["Timeout"] = "120" });
+        var run = new TestRun(Test(Group("loop").Add(code)), new() { CodeRuntime = runtime, Debugger = debugger });
         run.EventRaised += item => { if (item is Diagnostic { Message: "worker-ready" }) entered.TrySetResult(); };
         var running = run.RunAsync();
         try

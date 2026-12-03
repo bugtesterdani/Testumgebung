@@ -259,6 +259,13 @@ public sealed class DebugController
     /// <summary>Ausführung des Codes abbrechen.</summary>
     public void CodeStop() => ReleaseCode("stop");
 
+    /// <summary>Release whichever debugger waits exist; an ordinary running state is also valid.</summary>
+    internal void EmergencyStop()
+    {
+        lock (_gate) _waiting?.TrySetResult(DebugCommand.Continue);
+        lock (_codeGate) _codeWaiting?.TrySetResult("stop");
+    }
+
     private void ReleaseCode(string command)
     {
         TaskCompletionSource<string>? tcs;

@@ -10,6 +10,22 @@ namespace Testumgebung.Engine.Tests;
 public sealed class EmergencyRunTests
 {
     [Fact]
+    public async Task Emergency_releases_a_debug_pause_without_running_the_next_step()
+    {
+        var debugger = new DebugController();
+        debugger.SetBreakpoint("pause", "Entwickler");
+        var run = new TestRun(Test(Group("loop").Add(Steps.Rate("pause", ResultRating.Pass), Steps.Rate("forbidden", ResultRating.Pass))),
+            new() { Debugger = debugger });
+        var paused = run.WaitFor<Paused>();
+        var running = run.RunAsync();
+        await paused.WaitAsync(TimeSpan.FromSeconds(2));
+        run.EmergencyStop(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "Debugpause"));
+        Assert.Equal(ResultRating.Error, (await running.WaitAsync(TimeSpan.FromSeconds(1))).Rating);
+        Assert.Contains(run.Events.OfType<Diagnostic>(), item => item.Message.Contains("Notabschaltung"));
+        Assert.DoesNotContain(run.Events.OfType<StepStarted>(), item => item.NodeId == "forbidden");
+    }
+
+    [Fact]
     public async Task Watchdog_cancels_an_active_exit_and_never_starts_an_outer_exit()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

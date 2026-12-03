@@ -94,6 +94,7 @@ public sealed class PcEmergencyStopTests
             var run = new TestRun(Test(Group("loop").Add(dut)), new()
             {
                 StationName = name, EmergencyRegistry = coordinator.EmergencyRuns, EmergencyStop = settings,
+                Debugger = new DebugController(),
                 Hardware = new HardwareRegistry().Bind("OUT", adapter, "OUT", true, name), Resources = resources
             });
             var recorder = new ResultRecorder(run); recorder.RunRecorded += recorded.Enqueue;

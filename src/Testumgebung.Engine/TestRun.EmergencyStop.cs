@@ -33,8 +33,7 @@ public sealed partial class TestRun
         cause = EmergencyCause!;
         var status = new RunStatus(ResultRating.Error, cause.OperatorInitiated);
         _abort.EmergencyStop(cause.OperatorInitiated);
-        Options.Debugger?.CodeStop();
-        Options.Debugger?.Continue();
+        Options.Debugger?.EmergencyStop();
         foreach (var lease in _scopeReservations.Values) lease.Dispose();
         _scopeReservations.Clear();
         Resources.ReleaseRun(RunId);
