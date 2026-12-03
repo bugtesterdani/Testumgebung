@@ -42,6 +42,7 @@ internal sealed class AbortCoordinator
 {
     private readonly object _gate = new();
     private readonly List<ExecutionPhase> _exitStack = [];
+    private bool _emergency;
 
     public AbortCoordinator()
     {
@@ -60,8 +61,23 @@ internal sealed class AbortCoordinator
     public ExecutionPhase PushExit(string exitNodeId, string name)
     {
         var phase = new ExecutionPhase(name, isExit: true, exitNodeId);
-        lock (_gate) _exitStack.Add(phase);
+        lock (_gate)
+        {
+            if (_emergency) phase.Cancel();
+            else _exitStack.Add(phase);
+        }
         return phase;
+    }
+
+    public void EmergencyStop(bool operatorInitiated)
+    {
+        lock (_gate)
+        {
+            _emergency = true;
+            if (operatorInitiated) AbortCount++;
+            Regular.Cancel();
+            foreach (var phase in _exitStack) phase.Cancel();
+        }
     }
 
     public void Pop(ExecutionPhase phase)

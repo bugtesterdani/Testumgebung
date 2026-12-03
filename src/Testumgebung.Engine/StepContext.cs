@@ -94,6 +94,7 @@ internal sealed class StepContext(
     /// <summary>Zugriff im gemeinsamen Protokoll erfassen (falls vorhanden).</summary>
     private IDisposable? Track(ResourceBinding binding, string operation)
     {
+        run.CheckEmergencyAccess();
         ReportProgress();
         run.Options.OnDeviceAccess?.Invoke(binding);
         return run.Options.AccessJournal?.Begin(run.RunId, run.Options.StationName, binding, operation);
@@ -244,6 +245,7 @@ internal sealed class StepContext(
 
     private ResourceBinding CheckAccess(string resource)
     {
+        run.CheckEmergencyAccess();
         var registry = run.Options.Hardware ?? throw new InvalidOperationException("Keine Prüfplatzkonfiguration (HardwareRegistry) gesetzt.");
         var binding = registry.Resolve(resource);
         if (binding.RequiresLock && (!run.Resources.IsHeldBy(binding.Key, run.RunId) || (_parallelAccess is not null && !ReservedInScope(binding.Key))))

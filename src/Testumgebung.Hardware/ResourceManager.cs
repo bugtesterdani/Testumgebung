@@ -27,6 +27,7 @@ public sealed class ResourceManager(IClock clock) : IResourceManager
     private readonly Dictionary<string, (string Owner, int Count)> _owners = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string? OwnerName, string? ScopeName, DateTimeOffset Since)> _ownerInfo = new(StringComparer.Ordinal);
     private readonly LinkedList<Waiter> _queue = new();
+    private readonly HashSet<string> _revoked = new(StringComparer.Ordinal);
 
     public ResourceManager() : this(SystemClock.Instance)
     {
@@ -45,6 +46,7 @@ public sealed class ResourceManager(IClock clock) : IResourceManager
         Waiter waiter;
         lock (_gate)
         {
+            if (_revoked.Contains(request.OwnerRunId)) throw new EmergencyStopException("Notabschaltung: Reservierung des alten Laufs ist gesperrt.");
             if (CanGrant(request, before: null))
             {
                 available = Grant(request);
@@ -200,6 +202,21 @@ public sealed class ResourceManager(IClock clock) : IResourceManager
                 }
                 else _owners[distinct] = (entry.Owner, entry.Count - 1);
             }
+            ProcessQueue();
+        }
+        Changed?.Invoke();
+    }
+
+    public void ReleaseRun(string runId)
+    {
+        lock (_gate)
+        {
+            _revoked.Add(runId);
+            _branches.ReleaseRun(runId);
+            foreach (var resource in _owners.Where(pair => pair.Value.Owner == runId).Select(pair => pair.Key).ToArray())
+            { _owners.Remove(resource); _ownerInfo.Remove(resource); }
+            foreach (var waiter in _queue.Where(waiter => waiter.Request.OwnerRunId == runId).ToArray())
+            { _queue.Remove(waiter); waiter.Granted.TrySetException(new EmergencyStopException("Notabschaltung: Ressourcenanforderung verworfen.")); }
             ProcessQueue();
         }
         Changed?.Invoke();
