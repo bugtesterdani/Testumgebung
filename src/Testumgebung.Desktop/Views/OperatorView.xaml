@@ -64,17 +64,7 @@
 
         <!-- ============================== Aktueller Inhalt -->
         <DockPanel Grid.Column="{Binding ContentColumn}" Grid.ColumnSpan="{Binding ContentSpan}" Grid.RowSpan="{Binding MainRowSpan}">
-            <TextBlock DockPanel.Dock="Top" Text="{Binding StartupSafetyStatus}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,8"
-                       Visibility="{Binding StartupSafetyStatus, Converter={StaticResource NullVis}}"/>
-            <Border DockPanel.Dock="Top" Style="{StaticResource ErrorBox}" Margin="0,0,0,10"
-                    Visibility="{Binding StartupBlocked, Converter={StaticResource BoolVis}}">
-                <StackPanel>
-                    <TextBlock Text="{Binding StartupSafetyText}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"/>
-                    <TextBox Text="{Binding StartupReason, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,6"
-                             AutomationProperties.Name="Begründung zur Quittierung der Startabschaltung"/>
-                    <Button Content="Startabschaltung mit Begründung quittieren" Command="{Binding AcknowledgeStartupCommand}"/>
-                </StackPanel>
-            </Border>
+            <views:StartupSafetyPanel DockPanel.Dock="Top"/>
             <Border DockPanel.Dock="Top" Style="{StaticResource ErrorBox}" Margin="0,0,0,10"
                     Visibility="{Binding DataContext.IncompleteRunsHint, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource NullVis}}">
                 <TextBlock Text="{Binding DataContext.IncompleteRunsHint, RelativeSource={RelativeSource AncestorType=UserControl}}" Style="{StaticResource ErrorText}" />

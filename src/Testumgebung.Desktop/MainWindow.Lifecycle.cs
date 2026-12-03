@@ -20,7 +20,8 @@ public partial class MainWindow
     {
         try
         {
-            await _coordinator.InitializeSafeStateAsync(Shell.Editor.Project);
+            var project = await ResolveStartupProjectAsync();
+            await _coordinator.InitializeSafeStateAsync(project);
             var incomplete = _services.Pipeline.Journal?.FindIncomplete().Count ?? 0;
             foreach (var station in Shell.Stations) station.RefreshStartupSafety(incomplete);
             if (!_closing) { SetWorkspaceEnabled(true); LifecycleOverlay.Visibility = Visibility.Collapsed; }
@@ -36,7 +37,7 @@ public partial class MainWindow
     private void ForceShutdown(object sender, RoutedEventArgs args) => _forceShutdown.TrySetResult();
 
     internal bool EmergencyShutdown(Exception? cause = null)
-        => RuntimeShutdown.Emergency(() => _coordinator.SafeStateAllAsync(), _emergencyLog, cause);
+        => RuntimeShutdown.Emergency(() => Task.FromResult(_coordinator.SafeStateAllEmergency()), _emergencyLog, cause);
 
     internal void EndSession()
     {

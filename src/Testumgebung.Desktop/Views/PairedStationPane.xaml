@@ -7,6 +7,7 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="150"/><RowDefinition Height="*"/><RowDefinition Height="130"/></Grid.RowDefinitions>
             <StackPanel>
                 <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitle}"/>
+                <views:StartupSafetyPanel/>
                 <WrapPanel><TextBlock Text="Auftrag: "/><TextBlock Text="{Binding CurrentOrder}" FontWeight="Bold" Margin="0,0,18,0"/>
                     <TextBlock Text="Seriennummer: "/><TextBlock Text="{Binding CurrentDutId}" FontWeight="Bold"/></WrapPanel>
                 <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,4"/>

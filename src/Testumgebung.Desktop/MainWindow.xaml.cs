@@ -70,7 +70,7 @@ public partial class MainWindow : Window
         };
 
         coordinator.BeginStartupSafety();
-        App.EmergencySafeState = () => coordinator.SafeStateAllAsync();
+        App.EmergencySafeState = () => Task.FromResult(coordinator.SafeStateAllEmergency());
 
         Shell = new ShellViewModel(new WpfUiDispatcher(Dispatcher), CreateFileDialogService(startup), project: exampleProject, codeRuntime: startup?.CodeRuntime ?? _codeRuntime,
             services: _services, settingsStore: store, identity: identity, releases: _releases,

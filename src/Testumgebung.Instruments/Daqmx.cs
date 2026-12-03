@@ -670,7 +670,7 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
     }
 
     /// <summary>Kurvenausgabe beenden, alle Analogausgänge 0 V, konfigurierte Digitalausgänge auf sicheren Wert.</summary>
-    public Task SafeStateAsync(CancellationToken cancellationToken) => Task.Run(() =>
+    public Task SafeStateAsync(CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var errors = new List<Exception>();
         TrySafeOutput(ReleaseAoTask, errors);

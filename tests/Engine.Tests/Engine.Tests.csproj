@@ -59,4 +59,9 @@
     <ItemGroup><ProcessProbeFiles Include="../Fixtures/ProcessProbe/bin/$(Configuration)/net10.0/ProcessProbe.*" /></ItemGroup>
     <Copy SourceFiles="@(ProcessProbeFiles)" DestinationFolder="$(OutDir)fixtures/process" SkipUnchangedFiles="true" />
   </Target>
+  <ItemGroup><ProjectReference Include="../Fixtures/EmergencyProbe/EmergencyProbe.csproj" ReferenceOutputAssembly="false" /></ItemGroup>
+  <Target Name="CopyEmergencyProbe" AfterTargets="Build">
+    <ItemGroup><EmergencyProbeFiles Include="../Fixtures/EmergencyProbe/bin/$(Configuration)/net10.0/**/*" /></ItemGroup>
+    <Copy SourceFiles="@(EmergencyProbeFiles)" DestinationFiles="@(EmergencyProbeFiles->'$(OutDir)fixtures/emergency/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>
