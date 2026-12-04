@@ -7,6 +7,7 @@ public static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args[0] == "interrupt") return InterruptProbe.Run(args.Skip(1).ToArray());
         if (args[0] == "clone" && System.Environment.GetEnvironmentVariable("GIT_CONFIG_COUNT") == "4")
         {
             var header = System.Environment.GetEnvironmentVariable("GIT_CONFIG_VALUE_2")!;

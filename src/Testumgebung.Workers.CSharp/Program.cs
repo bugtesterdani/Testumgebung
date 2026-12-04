@@ -47,6 +47,7 @@ public static class Program
 
     public static Task<int> Main(string[] args)
     {
+        if (args is ["--signal-processes", var input, var output]) return Task.FromResult(ConsoleSignalHost.Run(input, output));
         if (args is ["--process-proxy"]) return ExternalProcessHost.ProxyAsync();
         if (args.Length >= 5 && args[0] == "--managed-main") return ExternalProcessHost.ManagedAsync(args);
         return RunCodeWorkerAsync();

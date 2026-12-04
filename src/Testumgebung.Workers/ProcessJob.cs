@@ -15,14 +15,14 @@ internal sealed class ProcessJob : IDisposable
 {
     private readonly SafeFileHandle _handle;
     private ProcessJob(SafeFileHandle handle) => _handle = handle;
-    public static ProcessJob Attach(Process process)
+    public static ProcessJob Attach(Process process, bool killOnClose = true)
     {
         var handle = CreateJobObject(IntPtr.Zero, null);
         if (handle.IsInvalid) throw new Win32Exception(Marshal.GetLastWin32Error());
         try
         {
             var limits = new ExtendedLimits();
-            limits.Basic.LimitFlags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            limits.Basic.LimitFlags = killOnClose ? 0x2000u : 0; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             if (!SetInformationJobObject(handle, 9, ref limits, (uint)Marshal.SizeOf<ExtendedLimits>()) ||
                 !AssignProcessToJobObject(handle, process.Handle))
                 throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -31,6 +31,11 @@ internal sealed class ProcessJob : IDisposable
         catch { handle.Dispose(); throw; }
     }
     public void Dispose() => _handle.Dispose();
+    public void Terminate()
+    {
+        if (!_handle.IsClosed && !TerminateJobObject(_handle, 1)) throw new Win32Exception(Marshal.GetLastWin32Error());
+        Dispose();
+    }
     public IReadOnlyList<int> ActiveProcessIds
     {
         get
@@ -81,4 +86,6 @@ internal sealed class ProcessJob : IDisposable
     private static extern bool AssignProcessToJobObject(SafeFileHandle job, IntPtr process);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool QueryInformationJobObject(SafeFileHandle job, int kind, IntPtr data, uint length, out uint returned);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool TerminateJobObject(SafeFileHandle job, uint exitCode);
 }

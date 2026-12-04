@@ -10,7 +10,7 @@ using Testumgebung.Domain.Processes;
 namespace Testumgebung.Workers;
 
 /// <summary>Drains both streams continuously while retaining bounded output for one invocation.</summary>
-internal sealed class ExternalProcessRecord : IDisposable
+internal sealed class ExternalProcessRecord : IDisposable, IProcessTerminationTarget
 {
     private readonly Process _process;
     private readonly ProcessJob? _job;
@@ -32,14 +32,58 @@ internal sealed class ExternalProcessRecord : IDisposable
     private int ProcessId { get; }
     internal int Id => ProcessId;
     internal bool HasLivingProcesses => !_process.HasExited || (_job?.ActiveProcessIds.Count ?? 0) > 0;
+    public string Key => Handle;
+    public string Name { get; }
+    public string SignalHost { get; }
+    public string SessionId { get; }
+    public int HostId => ProcessId;
+    public int GroupId => int.TryParse(ReadTarget(), out var pid) ? pid : ProcessId;
+    private int _terminating;
+    public bool EmergencyStopping => Volatile.Read(ref _terminating) != 0;
     public Task Completion { get; }
 
-    public ExternalProcessRecord(Process process, ProcessJob? job, string directory, string owner, ProcessLaunch request)
+    public ExternalProcessRecord(Process process, ProcessJob? job, string directory, string owner, ProcessLaunch request, string sessionId, string signalHost)
     {
         _process = process; _job = job; _directory = directory; Owner = owner; Bound = request.Bound;
+        SessionId = sessionId; SignalHost = signalHost; Name = Path.GetFileName(request.File);
         _capture = request.CaptureOutput; _limit = request.OutputLimit; ProcessId = process.Id;
         Completion = CompleteAsync(request.CaptureOutput);
     }
+    private string? ReadTarget()
+    {
+        try { return File.ReadAllText(Path.Combine(_directory, "target.pid")); }
+        catch (IOException) { return null; }
+    }
+    public void WaitForStartup(CancellationToken token, Action check)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (!int.TryParse(ReadTarget(), out _) && !_process.HasExited)
+        {
+            token.ThrowIfCancellationRequested(); check();
+            if (elapsed.Elapsed > TimeSpan.FromSeconds(5)) throw new TimeoutException("Prozessgruppenstart nicht innerhalb von 5 s bestätigt.");
+            Thread.Sleep(5);
+        }
+        token.ThrowIfCancellationRequested(); check();
+    }
+    public IReadOnlyList<Process> CaptureProcesses()
+    {
+        var ids = _job?.ActiveProcessIds ?? [ProcessId];
+        var result = new List<Process>();
+        foreach (var pid in ids)
+        {
+            try
+            {
+                var process = Process.GetProcessById(pid);
+                _ = process.Handle; // Keep the process object alive so this PID cannot be reused while signaling.
+                result.Add(process);
+            }
+            catch (ArgumentException) { }
+        }
+        return result;
+    }
+    public void BeginTermination() => Volatile.Write(ref _terminating, 1);
+    public void EndTermination() => Volatile.Write(ref _terminating, 0);
+    public void Interrupt() { }
     private async Task CompleteAsync(bool capture)
     {
         var output = capture ? DrainAsync(_process.StandardOutput, _output, _liveOutput, _feedOutput) : Task.CompletedTask;
@@ -107,7 +151,7 @@ internal sealed class ExternalProcessRecord : IDisposable
     {
         if (!_process.HasExited) Interlocked.Exchange(ref _stopped, 1);
         // Closing the job also reaps children after the original target has exited.
-        _job?.Dispose();
+        _job?.Terminate();
         if (_job is not null || _process.HasExited) return;
         try { _process.Kill(entireProcessTree: true); }
         catch (InvalidOperationException) when (_process.HasExited) { }

@@ -1,6 +1,6 @@
 namespace Testumgebung.Domain.Processes;
 
-public enum ProcessTerminationStatus { ExitedOnSignal, Killed, Error }
+public enum ProcessTerminationStatus { AlreadyExited, ExitedOnSignal, Killed, Error }
 
 public sealed record ProcessSignalResult(string Signal, bool Sent, string? Detail = null);
 

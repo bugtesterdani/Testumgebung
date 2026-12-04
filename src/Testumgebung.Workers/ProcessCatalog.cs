@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Testumgebung.Contracts;
 using Testumgebung.Domain.Processes;
 
 namespace Testumgebung.Workers;
@@ -8,35 +9,63 @@ public sealed class ProcessCatalog
 {
     public static ProcessCatalog Shared { get; } = new();
     private readonly ConcurrentDictionary<string, ExternalProcessRecord> _records = new();
+    private readonly ConcurrentDictionary<string, byte> _released = new();
+    private Timer? _sweeper;
+    private int _blocked, _terminations;
+    private long _epoch;
+    public bool EmergencyBlocked => Volatile.Read(ref _blocked) != 0;
+    internal long CaptureEpoch()
+    {
+        if (EmergencyBlocked) throw new EmergencyStopException("Notabschaltung: Prozessstarts bis zur Quittierung gesperrt.");
+        return Volatile.Read(ref _epoch);
+    }
+    internal void CheckEpoch(long epoch)
+    {
+        if (EmergencyBlocked || epoch != Volatile.Read(ref _epoch)) throw new EmergencyStopException("Notabschaltung während des Prozessstarts.");
+    }
+    public void Fence() { Volatile.Write(ref _blocked, 1); Interlocked.Increment(ref _epoch); }
+    public void Acknowledge() => Volatile.Write(ref _blocked, 0);
 
     internal void Register(ExternalProcessRecord record) => _records[record.Handle] = record;
 
     internal void Release(ExternalProcessRecord record)
     {
+        _released[record.Handle] = 0;
         _ = record.Completion.ContinueWith(task =>
         {
             _ = task.Exception;
-            // An exited parent can still have live children in its job.
-            if (record.HasLivingProcesses) return;
-            _records.TryRemove(record.Handle, out _);
-            record.Dispose();
+            Sweep();
         }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        var timer = new Timer(_ => Sweep(), null, 100, 1000);
+        if (Interlocked.CompareExchange(ref _sweeper, timer, null) is not null) timer.Dispose();
     }
 
-    public IReadOnlyList<ProcessTerminationResult> TerminateAll(TimeSpan grace)
+    private void Sweep()
     {
-        if (grace < TimeSpan.Zero || grace > TimeSpan.FromMinutes(5)) throw new ArgumentOutOfRangeException(nameof(grace));
-        var results = new List<ProcessTerminationResult>();
-        foreach (var record in _records.Values)
+        if (Volatile.Read(ref _terminations) != 0) return;
+        foreach (var handle in _released.Keys)
         {
-            if (!record.HasLivingProcesses) continue;
             try
             {
-                record.Stop();
-                results.Add(new(record.Handle, record.Id, record.Owner, ProcessTerminationStatus.Killed, []));
+                if (!_records.TryGetValue(handle, out var record)) { _released.TryRemove(handle, out _); continue; }
+                if (!record.Completion.IsCompleted || record.EmergencyStopping || record.HasLivingProcesses) continue;
+                if (_records.TryRemove(handle, out _)) { _released.TryRemove(handle, out _); record.Dispose(); }
             }
-            catch (Exception ex) { results.Add(new(record.Handle, record.Id, record.Owner, ProcessTerminationStatus.Error, [], ex.Message)); }
+            catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Prozesskatalog bereinigen: " + ex.Message); }
         }
-        return results;
+        if (_released.IsEmpty) Interlocked.Exchange(ref _sweeper, null)?.Dispose();
+    }
+
+    public IReadOnlyList<ProcessTerminationResult> TerminateAll(TimeSpan grace) => Terminate(grace, null);
+    internal IReadOnlyList<ProcessTerminationResult> Terminate(TimeSpan grace, string? session)
+    {
+        if (grace < TimeSpan.Zero || grace > TimeSpan.FromMinutes(5)) throw new ArgumentOutOfRangeException(nameof(grace));
+        Interlocked.Increment(ref _terminations);
+        try
+        {
+            var targets = _records.Values.Where(record => session is null || record.SessionId == session).Cast<IProcessTerminationTarget>().ToArray();
+            return new ProcessTerminationBatch(targets, grace, false).Run();
+        }
+        finally { Interlocked.Decrement(ref _terminations); Sweep(); }
     }
 }

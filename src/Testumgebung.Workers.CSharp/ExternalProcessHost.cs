@@ -38,6 +38,13 @@ internal static class ExternalProcessHost
             };
             foreach (var argument in request.Arguments) start.ArgumentList.Add(argument);
             foreach (var item in request.Environment) start.Environment[item.Key] = item.Value;
+            if (OperatingSystem.IsWindows())
+            {
+                WindowsProcessGroup.PrepareConsole(inputEncoding.CodePage, request.ShowWindow);
+                using var target = WindowsProcessGroup.Start(start, Path.Combine(Path.GetDirectoryName(request.ErrorFile)!, "target.pid"));
+                await target.WaitForExitAsync();
+                return target.ExitCode;
+            }
             using var process = Process.Start(start) ?? throw new InvalidOperationException("Prozessstart fehlgeschlagen.");
             using var inputCancellation = new CancellationTokenSource();
             // Console streams can implement async reads synchronously on Windows.
@@ -95,6 +102,7 @@ internal static class ExternalProcessHost
         var errorFile = args[3];
         try
         {
+            if (OperatingSystem.IsWindows()) WindowsProcessGroup.EnableControlC();
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
             Console.OutputEncoding = System.Text.Encoding.GetEncoding(args[4]);
             Console.InputEncoding = System.Text.Encoding.GetEncoding(args[4]);

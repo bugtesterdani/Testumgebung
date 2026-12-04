@@ -125,7 +125,7 @@ public sealed class ExternalProcessTests : IDisposable
         using var session = new ProcessSession();
         var snapshot = session.Start(Request(["echo", "7", "space and \"quote\"", "Ü漢字", "", "& echo unchanged"], bound), "owner", Workers, null);
         var result = await session.WaitAsync(snapshot.Handle, TimeSpan.FromSeconds(20), CancellationToken.None);
-        Assert.True(result.Completed); Assert.True(result.ExitCode == 7, result.StandardError); Assert.Null(result.HostError); Assert.False(result.Stopped);
+        Assert.True(result.Completed); Assert.True(result.ExitCode == 7, result.HostError ?? result.StandardError); Assert.Null(result.HostError); Assert.False(result.Stopped);
         using var json = JsonDocument.Parse(result.StandardOutput);
         Assert.Equal(new[] { "space and \"quote\"", "Ü漢字", "", "& echo unchanged" }, json.RootElement.GetProperty("Arguments").EnumerateArray().Select(a => a.GetString()));
         Assert.Equal(_directory, json.RootElement.GetProperty("WorkingDirectory").GetString());
