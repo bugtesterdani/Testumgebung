@@ -21,12 +21,18 @@ public sealed partial class CodeRuntime
     /// <summary>Fence pools before run cancellation can dispose a worker prematurely.</summary>
     public void PrepareEmergencyStop()
     {
+        FenceForEmergency(); // Fence environment creation before taking the child-runtime snapshot.
         foreach (var runtime in Runtimes())
         {
-            if (Interlocked.Exchange(ref runtime._emergencyBlocked, 1) == 0) Interlocked.Increment(ref runtime._emergencyEpoch);
+            runtime.FenceForEmergency();
             foreach (var worker in runtime._all.Keys) { runtime._emergencyWorkers[worker] = 0; worker.PrepareEmergencyStop(); }
             runtime._idle.Clear();
         }
+    }
+
+    private void FenceForEmergency()
+    {
+        if (Interlocked.Exchange(ref _emergencyBlocked, 1) == 0) Interlocked.Increment(ref _emergencyEpoch);
     }
 
     public void AcknowledgeEmergencyStop()

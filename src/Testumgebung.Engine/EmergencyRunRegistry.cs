@@ -6,6 +6,7 @@ namespace Testumgebung.Engine;
 /// <summary>Application-owned registry; weak entries do not retain completed runs or their waveform histories.</summary>
 public sealed class EmergencyRunRegistry
 {
+    public Testumgebung.Workers.ProcessCatalog Processes { get; } = new();
     private readonly ConcurrentDictionary<long, WeakReference<TestRun>> _runs = new();
     private long _next;
     private long _epoch;

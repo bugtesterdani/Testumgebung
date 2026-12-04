@@ -171,7 +171,6 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
     private void Forget(WorkerProcess worker)
     {
         _all.TryRemove(worker, out _);
-        if (!worker.IsAlive && !worker.EmergencyStopping) worker.Dispose();
         if (worker.EmergencyStopping && worker.TerminationFinished)
         { _emergencyWorkers.TryRemove(worker, out _); worker.Dispose(); }
     }

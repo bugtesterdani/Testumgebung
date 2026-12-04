@@ -110,18 +110,21 @@ public sealed class WorkerEmergencyTests
         }
     }
 
-    [Fact]
-    public async Task Prepared_runtime_stays_fenced_until_acknowledgement()
+    [Theory]
+    [InlineData(CodeLanguage.CSharp)]
+    [InlineData(CodeLanguage.Python)]
+    public async Task Prepared_runtime_stays_fenced_until_acknowledgement(CodeLanguage language)
     {
         using var runtime = new CodeRuntime(new() { WorkerDirectory = Path.Combine(AppContext.BaseDirectory, "workers") });
-        var request = new CodeRequest(CodeLanguage.CSharp, "return Pass();", []);
-        Assert.True((await runtime.CompileAsync(request, default)).Success);
+        var request = new CodeRequest(language, language == CodeLanguage.CSharp ? "return Pass();" : "return Pass()", []);
+        ICodeRuntime selected = language == CodeLanguage.Python ? runtime.WithPythonEnvironment(null, null) : runtime;
+        Assert.True((await selected.CompileAsync(request, default)).Success);
         runtime.PrepareEmergencyStop();
-        await Assert.ThrowsAsync<EmergencyStopException>(() => runtime.CompileAsync(request, default));
+        await Assert.ThrowsAsync<EmergencyStopException>(() => selected.CompileAsync(request, default));
         var results = runtime.EmergencyStop(TimeSpan.FromMilliseconds(500));
         Assert.DoesNotContain(results, result => result.Status == ProcessTerminationStatus.Error);
-        await Assert.ThrowsAsync<EmergencyStopException>(() => runtime.CompileAsync(request, default));
+        await Assert.ThrowsAsync<EmergencyStopException>(() => selected.CompileAsync(request, default));
         runtime.AcknowledgeEmergencyStop();
-        Assert.True((await runtime.CompileAsync(request, default)).Success);
+        Assert.True((await selected.CompileAsync(request, default)).Success);
     }
 }

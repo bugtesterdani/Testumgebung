@@ -122,7 +122,7 @@ public sealed partial class TestRun
     {
         Definition = definition;
         Options = options ?? new TestRunOptions();
-        Processes = new(checkAccess: CheckEmergencyAccess, catalog: Options.ProcessCatalog);
+        Processes = new(checkAccess: CheckEmergencyAccess, catalog: Options.ProcessCatalog ?? Options.EmergencyRegistry?.Processes);
         Options.LoopWatchdog.Validate();
         Options.EmergencyStop.Validate();
         IsDevelopmentRun = Options.DevelopmentRun;

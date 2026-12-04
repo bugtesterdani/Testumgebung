@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Testumgebung.Domain.Processes;
+using Testumgebung.Domain.Definitions;
 using Testumgebung.Workers;
 using Testumgebung.Hardware;
 
@@ -7,6 +8,35 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class ProcessEmergencyTests
 {
+    [Fact]
+    public async Task Registered_completed_runs_automatically_share_the_pc_process_catalog()
+    {
+        var coordinator = new Testumgebung.Persistence.Stations.StationCoordinator(new(), new ResourceManager());
+        ProcessSnapshot? launched = null;
+        var step = new Testumgebung.Domain.Definitions.StepDefinition("start", "start", new Testumgebung.Engine.Blocks.DelegateAction(context =>
+        {
+            launched = context.Processes.Start(new(ExternalProcessKind.Executable,
+                Path.Combine(AppContext.BaseDirectory, "fixtures", "process", "ProcessProbe.exe"), ["sleep", "60000"],
+                AppContext.BaseDirectory, new Dictionary<string, string>(), Bound: false), "owner", Path.Combine(AppContext.BaseDirectory, "workers"), null);
+            return Task.FromResult(StepOutcome.Pass());
+        }));
+        var run = new TestRun(Kit.Test(Kit.Group("loop").Add(step)), new() { EmergencyRegistry = coordinator.EmergencyRuns });
+        try
+        {
+            await run.RunAsync();
+            Assert.Empty(coordinator.EmergencyRuns.Snapshot());
+            using var process = Process.GetProcessById(launched!.ProcessId);
+            Assert.False(process.HasExited);
+            var emergency = new Testumgebung.Presentation.EmergencyStop(coordinator, () => { }, _ => { });
+            emergency.Trigger(new(Testumgebung.Contracts.EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "test"));
+            var result = await emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(8));
+            Assert.True(process.HasExited);
+            Assert.Contains(result.Processes, item => item.ProcessId == launched.ProcessId);
+            Assert.Empty(result.Problems);
+        }
+        finally { coordinator.Processes.TerminateAll(TimeSpan.Zero); }
+    }
+
     [Fact]
     public async Task Pc_shutdown_includes_both_lifetime_modes_and_completed_sessions()
     {

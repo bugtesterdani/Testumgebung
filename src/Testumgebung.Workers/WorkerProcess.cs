@@ -31,7 +31,7 @@ public sealed partial class WorkerProcess : IDisposable, IProcessTerminationTarg
     /// <summary>Wird ausgelöst, wenn der Prozess endet (regulär, Absturz oder Kill).</summary>
     public event Action<WorkerProcess>? Exited;
 
-    public bool IsAlive => _disposed == 0 && !_process.HasExited;
+    public bool IsAlive => Volatile.Read(ref _disposed) == 0 && !ProcessTerminationBatch.Exited(_process);
 
     public int ProcessId => ReadTargetId();
 
@@ -147,6 +147,9 @@ public sealed partial class WorkerProcess : IDisposable, IProcessTerminationTarg
 
     private void OnExited()
     {
+        // Keep the Process handle readable until startup can report a failed target launch.
+        // Closing the job still reaps descendants of a worker that exited normally.
+        if (!EmergencyStopping) _job?.Dispose();
         _hello.TrySetException(new InvalidOperationException("Worker beendet: " + StandardError.Trim()));
         Exited?.Invoke(this);
     }

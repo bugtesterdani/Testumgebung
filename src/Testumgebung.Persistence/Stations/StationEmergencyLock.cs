@@ -18,7 +18,7 @@ public sealed partial class StationCoordinator
     public EmergencyStopOptions EmergencySettings => Volatile.Read(ref _setup).Sicherheit.Notabschaltung;
     public IReadOnlyList<string> EmergencyDeviceNames => Volatile.Read(ref _setup).Devices.Select(device => device.Name).ToArray();
     public EmergencyRunRegistry EmergencyRuns { get; } = new();
-    public Testumgebung.Workers.ProcessCatalog Processes { get; } = new();
+    public Testumgebung.Workers.ProcessCatalog Processes => EmergencyRuns.Processes;
     public bool EmergencyBlocked => Volatile.Read(ref _emergencyCause) is not null;
     public event Action<string>? EmergencyAcknowledged;
     public void BeginEmergency(EmergencyCause cause)
