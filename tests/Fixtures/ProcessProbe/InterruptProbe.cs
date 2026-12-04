@@ -12,9 +12,10 @@ internal static class InterruptProbe
         var mode = args[0]; var ready = args[1]; var cleanup = args[2];
         using var done = new ManualResetEventSlim();
         SetConsoleCtrlHandler(IntPtr.Zero, false);
+        var handled = 0;
         _handler = signal =>
         {
-            if (mode == "break" && signal == 1)
+            if (mode == "break" && signal == 1 && Interlocked.Exchange(ref handled, 1) == 0)
             { File.WriteAllText(cleanup, "Ctrl+Break"); done.Set(); }
             return true;
         };

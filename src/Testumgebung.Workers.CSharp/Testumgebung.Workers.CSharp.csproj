@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Testumgebung.Workers/ProcessSignalProtocol.cs" Link="ProcessSignalProtocol.cs" />
+    <Compile Include="../Testumgebung.Workers/WindowsWorkerSignals.cs" Link="WindowsWorkerSignals.cs" />
   </ItemGroup>
 
   <!-- Nur für Offline-Builds ohne NuGet-Zugang: Roslyn aus dem installierten SDK -->

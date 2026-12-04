@@ -56,6 +56,7 @@ public static class Program
     // The external-program entry routes do not share the code worker's wire protocol.
     private static async Task<int> RunCodeWorkerAsync()
     {
+        Testumgebung.Workers.WindowsWorkerSignals.Register(() => { foreach (var cancellation in Running.Values) _ = cancellation.CancelAsync(); });
         Console.InputEncoding = new UTF8Encoding(false);
         var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         Out = stdout;

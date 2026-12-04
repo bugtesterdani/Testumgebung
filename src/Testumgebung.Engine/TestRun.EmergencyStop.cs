@@ -52,12 +52,13 @@ public sealed partial class TestRun
     internal bool FenceEmergency(EmergencyCause cause)
     {
         if (Interlocked.CompareExchange(ref _emergencyCause, cause, null) is not null) return false;
+        Processes.EnterEmergency();
         _emergencyCompletion.TrySetResult(new RunStatus(ResultRating.Error, cause.OperatorInitiated));
         return true;
     }
 
     private void EmitEmergency(EngineEvent e) => EmitCore(e, true);
-    public void TerminateEmergencyProcesses() => Processes.Dispose();
+    public void TerminateEmergencyProcesses() => Processes.TerminateAll(TimeSpan.Zero);
 
     private async Task<TargetedExecutionResult> EmergencyTargetedAsync(Func<Task<TargetedExecutionResult>> execute)
     {

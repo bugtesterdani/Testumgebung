@@ -6,4 +6,7 @@
     <RootNamespace>Testumgebung.Workers.Native</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Testumgebung.Workers/WindowsWorkerSignals.cs" Link="WindowsWorkerSignals.cs" />
+  </ItemGroup>
 </Project>

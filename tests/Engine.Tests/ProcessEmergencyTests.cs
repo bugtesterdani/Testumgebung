@@ -1,11 +1,50 @@
 using System.Diagnostics;
 using Testumgebung.Domain.Processes;
 using Testumgebung.Workers;
+using Testumgebung.Hardware;
 
 namespace Testumgebung.Engine.Tests;
 
 public sealed class ProcessEmergencyTests
 {
+    [Fact]
+    public async Task Pc_shutdown_includes_both_lifetime_modes_and_completed_sessions()
+    {
+        var coordinator = new Testumgebung.Persistence.Stations.StationCoordinator(new(), new ResourceManager());
+        var sessions = new[] { new ProcessSession(catalog: coordinator.Processes), new ProcessSession(catalog: coordinator.Processes) };
+        var processes = new List<Process>();
+        try
+        {
+            for (var index = 0; index < sessions.Length; index++)
+            {
+                var started = sessions[index].Start(new(ExternalProcessKind.Executable,
+                    Path.Combine(AppContext.BaseDirectory, "fixtures", "process", "ProcessProbe.exe"), ["sleep", "60000"],
+                    AppContext.BaseDirectory, new Dictionary<string, string>(), Bound: index == 0), "owner",
+                    Path.Combine(AppContext.BaseDirectory, "workers"), null);
+                processes.Add(Process.GetProcessById(started.ProcessId));
+            }
+            sessions[1].Dispose(); // No live run is needed to retain independent processes.
+            Assert.False(processes[1].HasExited);
+            var emergency = new Testumgebung.Presentation.EmergencyStop(coordinator, () => { }, _ => { });
+            emergency.Trigger(new(Testumgebung.Contracts.EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "test"));
+            var result = await emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(8));
+            foreach (var process in processes)
+            {
+                Assert.True(process.HasExited);
+                Assert.Contains(result.Processes, item => item.ProcessId == process.Id);
+            }
+            Assert.Empty(result.Problems);
+            Assert.True(emergency.Acknowledge("Werker", "geprüft"));
+            Assert.False(coordinator.Processes.EmergencyBlocked);
+        }
+        finally
+        {
+            coordinator.Processes.TerminateAll(TimeSpan.Zero);
+            foreach (var session in sessions) session.Dispose();
+            foreach (var process in processes) process.Dispose();
+        }
+    }
+
     [Theory]
     [InlineData("break", true)]
     [InlineData("break", false)]

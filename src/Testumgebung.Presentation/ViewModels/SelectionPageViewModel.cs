@@ -337,7 +337,7 @@ public sealed class SelectionPageViewModel : ObservableObject
                 {
                     var project = new ProjectSerializer().Load(path);
                     (custom, customError) = await TestSelector.RunCustomAsync(project, _sampleId.Trim(), _draft.OrderSession ? _sampleId.Trim() : _sampleOrder.Trim(),
-                        new TestRunOptions { LoopWatchdog = _coordinator.Setup.Sicherheit.Schleifenwaechter, EmergencyStop = _coordinator.Setup.Sicherheit.Notabschaltung, EmergencyRegistry = _coordinator.EmergencyRuns, CodeRuntime = _codeRuntime, Hardware = SampleProjects.CreateSimulation(project).Registry, StationName = _selectedStation ?? "Simulation" }).ConfigureAwait(true);
+                        new TestRunOptions { LoopWatchdog = _coordinator.Setup.Sicherheit.Schleifenwaechter, EmergencyStop = _coordinator.Setup.Sicherheit.Notabschaltung, EmergencyRegistry = _coordinator.EmergencyRuns, ProcessCatalog = _coordinator.Processes, CodeRuntime = _codeRuntime, Hardware = SampleProjects.CreateSimulation(project).Registry, StationName = _selectedStation ?? "Simulation" }).ConfigureAwait(true);
                 }
                 catch (Exception ex) when (ex is ProjectFormatException or IOException)
                 {

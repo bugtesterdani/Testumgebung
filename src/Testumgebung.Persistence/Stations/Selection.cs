@@ -207,7 +207,7 @@ public static class TestSelector
             CodeRuntime = baseOptions.CodeRuntime,
             LoopWatchdog = baseOptions.LoopWatchdog,
             EmergencyStop = baseOptions.EmergencyStop,
-            EmergencyRegistry = baseOptions.EmergencyRegistry,
+            EmergencyRegistry = baseOptions.EmergencyRegistry, ProcessCatalog = baseOptions.ProcessCatalog,
             Presets = presets,
             SessionPresets = presets,
             DutLimit = 1,

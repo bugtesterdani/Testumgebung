@@ -14,7 +14,9 @@ import json
 import hashlib
 import importlib.metadata
 import keyword
+import os
 import queue
+import signal
 import sys
 import threading
 import time
@@ -30,6 +32,15 @@ _cancelled = set()
 _replies = queue.Queue()
 _requests = queue.Queue()
 _write_lock = threading.Lock()
+_signal_seen = False
+
+
+def _interrupt_signal(signum, frame):
+    global _signal_seen
+    if _signal_seen:
+        return
+    _signal_seen = True  # Do not interrupt a cleanup/finally block a second time.
+    raise KeyboardInterrupt
 
 
 def send(message):
@@ -419,6 +430,12 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
+    signal.signal(signal.SIGINT, _interrupt_signal)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, _interrupt_signal)
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout = sys.stderr  # print() im Nutzercode darf das Protokoll nicht stören

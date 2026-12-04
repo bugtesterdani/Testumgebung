@@ -14,6 +14,7 @@ internal static class ConsoleSignalHost
         var requests = JsonSerializer.Deserialize<ConsoleSignalRequest[]>(File.ReadAllText(input)) ?? [];
         var replies = new List<ConsoleSignalReply>();
         var consoles = new Dictionary<int, bool>();
+        var breaks = new Dictionary<int, bool>();
         foreach (var request in requests)
         {
             try
@@ -21,7 +22,7 @@ internal static class ConsoleSignalHost
                 using var process = Process.GetProcessById(request.ProcessId);
                 if (process.StartTime.ToUniversalTime().Ticks != request.StartedUtcTicks || process.HasExited) continue;
                 CloseWindows(request.ProcessId, replies);
-                SendConsole(request, consoles, replies);
+                SendConsole(request, consoles, breaks, replies);
             }
             catch (Exception ex) { replies.Add(new(request.ProcessId, "Konsole", false, ex.Message)); }
         }
@@ -29,7 +30,7 @@ internal static class ConsoleSignalHost
         return 0;
     }
 
-    private static void SendConsole(ConsoleSignalRequest request, Dictionary<int, bool> consoles, List<ConsoleSignalReply> replies)
+    private static void SendConsole(ConsoleSignalRequest request, Dictionary<int, bool> consoles, Dictionary<int, bool> breaks, List<ConsoleSignalReply> replies)
     {
         FreeConsole();
         if (!AttachConsole((uint)request.ProcessId))
@@ -37,11 +38,11 @@ internal static class ConsoleSignalHost
         try
         {
             SetConsoleCtrlHandler(IntPtr.Zero, true);
-            var group = GenerateConsoleCtrlEvent(1, (uint)request.GroupId);
+            var group = SendBreak(request.GroupId, breaks);
             replies.Add(new(request.ProcessId, "Ctrl+Break", group, Error(group)));
             if (request.ProcessId != request.GroupId)
             {
-                var ownGroup = GenerateConsoleCtrlEvent(1, (uint)request.ProcessId);
+                var ownGroup = SendBreak(request.ProcessId, breaks);
                 replies.Add(new(request.ProcessId, "Ctrl+Break (eigene Gruppe)", ownGroup, Error(ownGroup)));
             }
             if (!consoles.TryGetValue(request.ProcessId, out var controlC))
@@ -54,6 +55,14 @@ internal static class ConsoleSignalHost
             replies.Add(new(request.ProcessId, "Ctrl+C", controlC, controlC ? "An die isolierte Konsole gesendet; Verarbeitung abhängig vom Zielprogramm." : Error(false)));
         }
         finally { FreeConsole(); }
+    }
+
+    private static bool SendBreak(int group, Dictionary<int, bool> sent)
+    {
+        if (sent.TryGetValue(group, out var result)) return result;
+        result = GenerateConsoleCtrlEvent(1, (uint)group);
+        sent[group] = result;
+        return result;
     }
 
     private static string? Error(bool success) => success ? null : new Win32Exception(Marshal.GetLastWin32Error()).Message;

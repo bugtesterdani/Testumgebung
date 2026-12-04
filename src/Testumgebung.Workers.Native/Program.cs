@@ -36,6 +36,7 @@ public static class Program
 
     public static async Task<int> Main()
     {
+        Testumgebung.Workers.WindowsWorkerSignals.Register(() => { foreach (var invocation in Running.Values) invocation.Cancelled = true; });
         _out = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         Console.SetOut(Console.Error);
         CacheDirectory = Environment.GetEnvironmentVariable("TESTUMGEBUNG_CPP_CACHE") is { Length: > 0 } path

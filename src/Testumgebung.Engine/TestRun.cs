@@ -19,6 +19,7 @@ public sealed class TestRunOptions
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
     public EmergencyStopOptions EmergencyStop { get; init; } = new();
     public EmergencyRunRegistry? EmergencyRegistry { get; init; }
+    public Testumgebung.Workers.ProcessCatalog? ProcessCatalog { get; init; }
     public IClock Clock { get; init; } = SystemClock.Instance;
 
     /// <summary>Gemeinsame Ressourcenvermittlung aller Prüfplätze. Ohne Angabe: eigene Instanz.</summary>
@@ -121,7 +122,7 @@ public sealed partial class TestRun
     {
         Definition = definition;
         Options = options ?? new TestRunOptions();
-        Processes = new(checkAccess: CheckEmergencyAccess);
+        Processes = new(checkAccess: CheckEmergencyAccess, catalog: Options.ProcessCatalog);
         Options.LoopWatchdog.Validate();
         Options.EmergencyStop.Validate();
         IsDevelopmentRun = Options.DevelopmentRun;

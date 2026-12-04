@@ -3,15 +3,24 @@ using Testumgebung.Contracts;
 using Testumgebung.Engine;
 using Testumgebung.Instruments;
 using Testumgebung.Persistence.Stations;
+using Testumgebung.Domain.Processes;
+using System.Collections.Concurrent;
 
 namespace Testumgebung.Presentation;
 
 public sealed record EmergencyStopResult(EmergencyCause Cause, EmergencyStopOptions Options,
-    IReadOnlyList<string> Problems, IReadOnlyList<string> FirstAttemptProblems);
+    IReadOnlyList<string> Problems, IReadOnlyList<string> FirstAttemptProblems)
+{
+    public IReadOnlyList<ProcessTerminationResult> Processes { get; init; } = [];
+}
 
 /// <summary>One instance per application. Neither shutdown orchestration nor device invocation uses the pool.</summary>
-public sealed class EmergencyStop(StationCoordinator coordinator, Action terminateWorkers, Action<Exception> log)
+public sealed class EmergencyStop(StationCoordinator coordinator,
+    Func<TimeSpan, IReadOnlyList<ProcessTerminationResult>> terminateWorkers, Action<Exception> log,
+    Action? prepareWorkers = null, Action? acknowledgeWorkers = null)
 {
+    public EmergencyStop(StationCoordinator coordinator, Action terminateWorkers, Action<Exception> log)
+        : this(coordinator, _ => { terminateWorkers(); return []; }, log) { }
     private EmergencyCause? _cause;
     private EmergencyStopResult? _result;
     private readonly object _ackGate = new();
@@ -36,6 +45,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator, Action termina
         Completion = completed.Task;
         Volatile.Write(ref _result, null);
         coordinator.BeginEmergency(cause);
+        try { prepareWorkers?.Invoke(); } catch (Exception ex) { QueueLog(ex); }
         var runs = coordinator.EmergencyRuns.FenceAll(cause);
         QueueLog(new InvalidOperationException("Notabschaltung: " + cause));
         Notify();
@@ -59,6 +69,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator, Action termina
         {
             if (Cause is not { } cause || Result is not { } result || !ReferenceEquals(result.Cause, cause)) return false;
             coordinator.AcknowledgeEmergency(cause, user, reason);
+            acknowledgeWorkers?.Invoke();
             QueueLog(new InvalidOperationException($"Notabschaltung PC-weit quittiert durch {user.Trim()}; Grund: {reason.Trim()}; {cause}"));
             Interlocked.CompareExchange(ref _cause, null, cause);
         }
@@ -74,6 +85,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator, Action termina
         var budget = TimeSpan.FromSeconds(options.Gesamtbudget);
         var problems = new List<string>();
         IReadOnlyList<string> first = [];
+        var processResults = new ConcurrentQueue<ProcessTerminationResult>();
         try
         {
             Attempt("Hardware-Herzschlag stoppen", StopHardwareHeartbeat, TimeSpan.FromSeconds(1), problems);
@@ -81,21 +93,37 @@ public sealed class EmergencyStop(StationCoordinator coordinator, Action termina
             JoinAll(endings, Remaining(watch, TimeSpan.FromSeconds(1)), problems);
             Attempt("Gerätezugriffe abbrechen", CancelDeviceAccesses, TimeSpan.FromSeconds(1), problems);
             var processesStarted = watch.Elapsed;
-            var processes = runs.Select(run => Worker("Prozesssitzung " + run.RunId, run.TerminateEmergencyProcesses)).Append(Worker("Code-Worker", terminateWorkers)).ToArray();
+            var grace = TimeSpan.FromSeconds(options.GnadenfristProzesse);
+            var processes = new[]
+            {
+                Worker("Externe Prozesse aller Läufe", () => RecordProcesses(coordinator.Processes.TerminateAll(grace), processResults)),
+                Worker("Code-Worker", () => RecordProcesses(terminateWorkers(grace), processResults))
+            };
             first = SafeRound(runs, Remaining(watch, budget), options);
             foreach (var problem in first) QueueLog(new InvalidOperationException("Erster Abschaltversuch: " + problem));
-            var grace = TimeSpan.FromSeconds(options.GnadenfristProzesse) - (watch.Elapsed - processesStarted);
-            if (grace > TimeSpan.Zero) Thread.Sleep(Min(grace, Remaining(watch, budget)));
-            JoinAll(processes, TimeSpan.Zero, problems);
+            var processRemaining = grace + TimeSpan.FromSeconds(3) - (watch.Elapsed - processesStarted);
+            JoinAll(processes, Min(processRemaining > TimeSpan.Zero ? processRemaining : TimeSpan.Zero, Remaining(watch, budget)), problems);
+            problems.AddRange(processResults.Where(result => result.Status == ProcessTerminationStatus.Error)
+                .Select(result => $"{result.Name} (PID {result.ProcessId}): {result.Error}"));
             problems.AddRange(SafeRound(runs, Remaining(watch, budget), options));
         }
         catch (Exception ex) { problems.Add("Notabschaltung: " + ex.Message); }
-        var result = new EmergencyStopResult(cause, options, problems.ToArray(), first);
+        var result = new EmergencyStopResult(cause, options, problems.ToArray(), first) { Processes = processResults.ToArray() };
         Volatile.Write(ref _result, result);
         foreach (var problem in problems) QueueLog(new InvalidOperationException(problem));
         QueueLog(new InvalidOperationException($"Notabschaltung abgeschlossen: {cause}; {problems.Count} nicht bestätigte Vorgänge."));
         completion.TrySetResult(result);
         Notify();
+    }
+
+    private void RecordProcesses(IReadOnlyList<ProcessTerminationResult> results, ConcurrentQueue<ProcessTerminationResult> destination)
+    {
+        foreach (var result in results)
+        {
+            destination.Enqueue(result);
+            var signals = string.Join("; ", result.Signals.Select(signal => $"{signal.Signal}: {(signal.Sent ? "gesendet" : "nicht verfügbar")} {signal.Detail}"));
+            QueueLog(new InvalidOperationException($"Prozess {result.Name} (PID {result.ProcessId}): {result.Status}; {signals}; {result.Error}"));
+        }
     }
 
     private IReadOnlyList<string> SafeRound(IReadOnlyList<TestRun> runs, TimeSpan remaining, EmergencyStopOptions options)

@@ -20,6 +20,7 @@ public sealed class ProcessSession : IProcessSession
     private readonly ProcessCatalog _catalog;
     private readonly string _sessionId = Guid.NewGuid().ToString("N");
     private int _emergency;
+    private void CheckAccess() { if (Volatile.Read(ref _emergency) != 0) throw new Testumgebung.Contracts.EmergencyStopException("Notabschaltung: Prozesssitzung gesperrt."); _checkAccess?.Invoke(); }
     public void EnterEmergency() => Volatile.Write(ref _emergency, 1);
     public IReadOnlyList<ProcessTerminationResult> TerminateAll(TimeSpan grace)
     { EnterEmergency(); return _catalog.Terminate(grace, _sessionId); }
@@ -34,11 +35,11 @@ public sealed class ProcessSession : IProcessSession
 
     public ProcessSnapshot Start(ProcessLaunch request, string owner, string workerDirectory, string? pythonExecutable, CancellationToken cancellationToken = default)
     {
-        _checkAccess?.Invoke();
+        CheckAccess();
         var epoch = _catalog.CaptureEpoch();
         lock (_gate)
         {
-            _checkAccess?.Invoke();
+            CheckAccess();
             _catalog.CheckEpoch(epoch);
             cancellationToken.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -67,7 +68,7 @@ public sealed class ProcessSession : IProcessSession
                 _catalog.Register(record);
                 _records.Add(record.Handle, record);
                 _catalog.CheckEpoch(epoch);
-                _checkAccess?.Invoke();
+                CheckAccess();
                 if (gated)
                 {
                     using var startupCancellation = cancellationToken.Register(job!.Terminate);
@@ -75,7 +76,7 @@ public sealed class ProcessSession : IProcessSession
                     var startup = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(command) + "\n");
                     process.StandardInput.BaseStream.Write(startup);
                     process.StandardInput.BaseStream.Flush();
-                    record.WaitForStartup(cancellationToken, () => { _catalog.CheckEpoch(epoch); _checkAccess?.Invoke(); });
+                    record.WaitForStartup(cancellationToken, () => { _catalog.CheckEpoch(epoch); CheckAccess(); });
                 }
                 return record.Snapshot();
             }
@@ -183,7 +184,7 @@ public sealed class ProcessSession : IProcessSession
     /// <summary>Serializes stdin writes and optionally closes stdin after the last command.</summary>
     public async Task SendAsync(string handle, string text, bool closeInput, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        _checkAccess?.Invoke();
+        CheckAccess();
         var record = Find(handle);
         using var deadline = Deadline(timeout, cancellationToken);
         try { await record.SendAsync(text, closeInput, deadline.Token).ConfigureAwait(false); }
