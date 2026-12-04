@@ -93,14 +93,27 @@ internal sealed class ProcessTerminationBatch(IReadOnlyList<IProcessTerminationT
         var watch = Stopwatch.StartNew();
         foreach (var group in _children.Values.GroupBy(child => child.Owner.SignalHost))
         {
-            var requests = group.Where(child => !Exited(child.Process)).Select(child => new ConsoleSignalRequest(
-                child.Process.Id, child.Owner.GroupId, child.Process.StartTime.ToUniversalTime().Ticks)).ToArray();
+            var requests = group.Select(SignalRequest).OfType<ConsoleSignalRequest>().ToArray();
             var remaining = SignalBudget > watch.Elapsed ? SignalBudget - watch.Elapsed : TimeSpan.Zero;
             foreach (var reply in ProcessSignalSender.Send(group.Key, requests, remaining))
             {
                 var list = _signals.GetOrAdd(reply.ProcessId, _ => []);
                 lock (list) list.Add(new(reply.Signal, reply.Sent, reply.Detail));
             }
+        }
+    }
+
+    private ConsoleSignalRequest? SignalRequest(Child child)
+    {
+        try
+        {
+            if (Exited(child.Process)) return null;
+            return new(child.Process.Id, child.Owner.GroupId, child.Process.StartTime.ToUniversalTime().Ticks);
+        }
+        catch (Exception ex)
+        {
+            _signals[child.Process.Id] = [new("Prozessidentität prüfen", false, ex.Message)];
+            return null; // Exiting during signal preparation must not abort the other targets.
         }
     }
 

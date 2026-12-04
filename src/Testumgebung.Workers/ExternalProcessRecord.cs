@@ -67,7 +67,7 @@ internal sealed class ExternalProcessRecord : IDisposable, IProcessTerminationTa
     }
     public IReadOnlyList<Process> CaptureProcesses()
     {
-        var ids = _job?.ActiveProcessIds ?? [ProcessId];
+        var ids = _job?.ActiveProcessIds ?? (ProcessTerminationBatch.Exited(_process) ? [] : new[] { ProcessId });
         var result = new List<Process>();
         foreach (var pid in ids)
         {

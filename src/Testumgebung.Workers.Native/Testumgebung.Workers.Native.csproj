@@ -7,6 +7,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Testumgebung.Workers/WindowsWorkerSignals.cs" Link="WindowsWorkerSignals.cs" />
+    <Compile Include="../Testumgebung.Workers.CSharp/WindowsWorkerSignals.cs" Link="WindowsWorkerSignals.cs" />
   </ItemGroup>
 </Project>

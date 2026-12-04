@@ -9,6 +9,53 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class WorkerEmergencyTests
 {
+    [Theory]
+    [InlineData("absolute")]
+    [InlineData("relative")]
+    [InlineData("cmd.exe")]
+    [InlineData("cmd")]
+    [InlineData("missing-p1-2-program")]
+    public void Native_worker_launch_resolves_executable_names_before_create_process(string input)
+    {
+        var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "process", "ProcessProbe.exe");
+        var supplied = input switch { "absolute" => fixture, "relative" => Path.GetRelativePath(Environment.CurrentDirectory, fixture), _ => input };
+        var method = typeof(WorkerProcess).Assembly.GetType("Testumgebung.Workers.WorkerLaunchPlan")!
+            .GetMethod("ResolveExecutable", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var result = (string)method.Invoke(null, [supplied])!;
+        if (input.StartsWith("missing", StringComparison.Ordinal)) Assert.Equal(input, result);
+        else if (input.StartsWith("cmd", StringComparison.Ordinal)) { Assert.True(Path.IsPathFullyQualified(result)); Assert.True(File.Exists(result)); Assert.Equal("cmd.exe", Path.GetFileName(result)); }
+        else Assert.Equal(fixture, result);
+    }
+
+    [Theory]
+    [InlineData("C#")]
+    [InlineData("Python")]
+    public async Task Cooperative_cleanup_gets_the_grace_period(string language)
+    {
+        using var runtime = new CodeRuntime(new() { WorkerDirectory = Path.Combine(AppContext.BaseDirectory, "workers") });
+        var cleanup = Path.Combine(Path.GetTempPath(), "worker-cleanup-" + Guid.NewGuid().ToString("N"));
+        var path = System.Text.Json.JsonSerializer.Serialize(cleanup);
+        var source = language == "C#"
+            ? $"try {{ Log(\"ready\"); while (true) {{ ThrowIfCancelled(); System.Threading.Thread.Sleep(10); }} }} finally {{ System.Threading.Thread.Sleep(200); System.IO.File.WriteAllText({path}, \"clean\"); }}"
+            : $"import time\ntry:\n    log('ready')\n    while True: time.sleep(0.01)\nfinally:\n    time.sleep(0.2)\n    open({path}, 'w').write('clean')";
+        var code = Testumgebung.Engine.Blocks.BlockCatalog.Default.Create(Testumgebung.Engine.Blocks.BlockCatalog.Code, "code", "code",
+            new Dictionary<string, string> { ["Sprache"] = language, ["Quelltext"] = source, ["Timeout"] = "120" });
+        var run = new TestRun(Kit.Test(Kit.Group("loop").Add(code)), new() { CodeRuntime = runtime });
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        run.EventRaised += item => { if (item is Diagnostic { Message: "ready" }) entered.TrySetResult(); };
+        var running = run.RunAsync();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            runtime.PrepareEmergencyStop();
+            run.EmergencyStop(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, "A", "test"));
+            runtime.EmergencyStop(TimeSpan.FromSeconds(1));
+            Assert.Equal("clean", File.ReadAllText(cleanup));
+            await running.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        finally { runtime.EmergencyStop(); File.Delete(cleanup); }
+    }
+
     [Fact]
     public async Task Emergency_grace_overrides_a_code_blocks_abort_timeout()
     {

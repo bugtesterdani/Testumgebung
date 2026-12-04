@@ -45,21 +45,27 @@ internal static class ExternalProcessHost
                 await target.WaitForExitAsync();
                 return target.ExitCode;
             }
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Prozessstart fehlgeschlagen.");
-            using var inputCancellation = new CancellationTokenSource();
-            // Console streams can implement async reads synchronously on Windows.
-            // Keep stdin forwarding off the thread responsible for draining output.
-            var input = Task.Run(() => ForwardInputAsync(inputStream, process.StandardInput, inputCancellation.Token));
-            var output = request.CaptureOutput ? process.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()) : Task.CompletedTask;
-            var error = request.CaptureOutput ? process.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError()) : Task.CompletedTask;
-            await process.WaitForExitAsync();
-            inputCancellation.Cancel();
-            _ = input.ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
-            await Task.WhenAll(output, error);
-            return process.ExitCode;
+            return await PortableProxyAsync(start, inputStream, request.CaptureOutput);
         }
         catch (Exception ex) { return ReportError(request.ErrorFile, ex); }
     }
+
+    private static async Task<int> PortableProxyAsync(ProcessStartInfo start, Stream inputStream, bool capture)
+    {
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Prozessstart fehlgeschlagen.");
+        using var inputCancellation = new CancellationTokenSource();
+        var input = Task.Run(() => ForwardInputAsync(inputStream, process.StandardInput, inputCancellation.Token));
+        var output = CopyOutputAsync(process, capture);
+        await process.WaitForExitAsync();
+        inputCancellation.Cancel();
+        _ = input.ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
+        await output;
+        return process.ExitCode;
+    }
+
+    private static Task CopyOutputAsync(Process process, bool capture) => capture
+        ? Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()),
+            process.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError())) : Task.CompletedTask;
 
     private static async Task<string> ReadStartupAsync(Stream source)
     {

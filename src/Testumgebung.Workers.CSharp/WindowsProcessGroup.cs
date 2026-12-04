@@ -14,9 +14,11 @@ internal static class WindowsProcessGroup
     public static void PrepareConsole(int codePage, bool visible)
     {
         var streams = new[] { GetStdHandle(-10), GetStdHandle(-11), GetStdHandle(-12) };
+        var redirected = streams.Select(handle => GetFileType(handle) is 1 or 3).ToArray();
         FreeConsole();
         if (!AllocConsole()) throw new Win32Exception(Marshal.GetLastWin32Error(), "Konsole anlegen: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
-        for (var i = 0; i < streams.Length; i++) SetStdHandle(-10 - i, streams[i]);
+        for (var i = 0; i < streams.Length; i++)
+            if (redirected[i]) SetStdHandle(-10 - i, streams[i]);
         ShowWindow(GetConsoleWindow(), visible ? 5 : 0);
         SetConsoleCP((uint)codePage); SetConsoleOutputCP((uint)codePage);
         // Ctrl+C is broadcast to this isolated console; the proxy must outlive its target.
@@ -121,6 +123,7 @@ internal static class WindowsProcessGroup
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool AllocConsole();
     [DllImport("kernel32.dll", SetLastError = true)] private static extern bool FreeConsole();
     [DllImport("kernel32.dll")] private static extern IntPtr GetStdHandle(int standard);
+    [DllImport("kernel32.dll")] private static extern uint GetFileType(IntPtr handle);
     [DllImport("kernel32.dll")] private static extern bool SetStdHandle(int standard, IntPtr handle);
     [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll")] private static extern IntPtr GetConsoleWindow();

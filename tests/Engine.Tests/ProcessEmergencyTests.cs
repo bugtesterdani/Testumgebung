@@ -165,4 +165,26 @@ public sealed class ProcessEmergencyTests
         }
         finally { if (!process.HasExited) process.Kill(true); session.Dispose(); }
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Processes_without_output_capture_still_receive_signals(bool bound)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "no-capture-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        var ready = Path.Combine(directory, "ready"); var cleanup = Path.Combine(directory, "cleanup");
+        var catalog = new ProcessCatalog();
+        using var session = new ProcessSession(catalog: catalog);
+        try
+        {
+            session.Start(new(ExternalProcessKind.Executable, Path.Combine(AppContext.BaseDirectory, "fixtures", "process", "ProcessProbe.exe"),
+                ["interrupt", "break", ready, cleanup], AppContext.BaseDirectory, new Dictionary<string, string>(), Bound: bound, CaptureOutput: false),
+                "owner", Path.Combine(AppContext.BaseDirectory, "workers"), null);
+            await Ready(ready);
+            catalog.TerminateAll(TimeSpan.FromSeconds(1));
+            Assert.Equal("Ctrl+Break", File.ReadAllText(cleanup));
+        }
+        finally { catalog.TerminateAll(TimeSpan.Zero); Directory.Delete(directory, true); }
+    }
 }
