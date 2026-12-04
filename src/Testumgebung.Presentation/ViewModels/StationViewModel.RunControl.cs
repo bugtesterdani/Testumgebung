@@ -265,11 +265,12 @@ public sealed partial class StationViewModel
         var registry = BuildRunRegistry(project);
         if (registry is null) return;
 
+        var reference = _referenceRun;
         var runTask = StartPreparedRun(project, registry, presets, rootPresets, dutLimit, selectionNote, orderSession, pythonVenv, devices, today);
-        await CompletePreparedRunAsync(runTask, _run!, _eventPump!).ConfigureAwait(false);
+        await CompletePreparedRunAsync(runTask, _run!, _eventPump!, reference).ConfigureAwait(false);
     }
 
-    private async Task CompletePreparedRunAsync(Task<RunStatus> runTask, TestRun activeRun, EngineEventPump eventPump)
+    private async Task CompletePreparedRunAsync(Task<RunStatus> runTask, TestRun activeRun, EngineEventPump eventPump, ReferenceRunRequest? reference)
     {
         RunStatus status;
         try
@@ -278,7 +279,7 @@ public sealed partial class StationViewModel
         }
         catch (Exception ex)
         {
-            if (activeRun.IsEmergencyStopped) return;
+            if (FinishEmergencyReferenceRun(activeRun, reference)) return;
             _coordinator?.EndRun(Name);
             var problems = await SafeStateAsync().ConfigureAwait(false);
             eventPump.Post(() =>
@@ -288,12 +289,12 @@ public sealed partial class StationViewModel
             });
             return;
         }
-        if (activeRun.IsEmergencyStopped) return;
+        if (FinishEmergencyReferenceRun(activeRun, reference)) return;
         _coordinator?.EndRun(Name);
         // Der sichere Gerätezustand wird vor dem abschließenden UI-Status geprüft.
         // Ein abgeschlossenes Prüfergebnis bestätigt allein noch keinen sicheren Ausgangszustand.
         var safeProblems = await SafeStateAsync().ConfigureAwait(false);
-        FinishReferenceRun(status, safeProblems.Count == 0);
+        FinishReferenceRun(status, safeProblems.Count == 0, reference);
         eventPump.Post(() => { if (!activeRun.IsEmergencyStopped && ReferenceEquals(_run, activeRun)) CompleteRunDisplay(status, safeProblems); });
     }
 
