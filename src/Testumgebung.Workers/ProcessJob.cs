@@ -31,6 +31,29 @@ internal sealed class ProcessJob : IDisposable
         catch { handle.Dispose(); throw; }
     }
     public void Dispose() => _handle.Dispose();
+    public IReadOnlyList<int> ActiveProcessIds
+    {
+        get
+        {
+            if (_handle.IsClosed) return [];
+            for (var capacity = 16; capacity <= 1048576; capacity *= 2)
+            {
+                var size = 8 + capacity * IntPtr.Size;
+                var buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    if (QueryInformationJobObject(_handle, 3, buffer, (uint)size, out _))
+                    {
+                        var count = Marshal.ReadInt32(buffer, 4);
+                        return Enumerable.Range(0, count).Select(i => checked((int)Marshal.ReadIntPtr(buffer, 8 + i * IntPtr.Size))).ToArray();
+                    }
+                    if (Marshal.GetLastWin32Error() != 234) throw new Win32Exception(Marshal.GetLastWin32Error());
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+            throw new InvalidOperationException("Zu viele Prozesse im Job-Objekt.");
+        }
+    }
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicLimits
     {
@@ -56,4 +79,6 @@ internal sealed class ProcessJob : IDisposable
     private static extern bool SetInformationJobObject(SafeFileHandle job, int kind, ref ExtendedLimits limits, uint length);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AssignProcessToJobObject(SafeFileHandle job, IntPtr process);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool QueryInformationJobObject(SafeFileHandle job, int kind, IntPtr data, uint length, out uint returned);
 }

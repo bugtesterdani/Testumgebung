@@ -30,6 +30,8 @@ internal sealed class ExternalProcessRecord : IDisposable
     public string Owner { get; }
     public bool Bound { get; }
     private int ProcessId { get; }
+    internal int Id => ProcessId;
+    internal bool HasLivingProcesses => !_process.HasExited || (_job?.ActiveProcessIds.Count ?? 0) > 0;
     public Task Completion { get; }
 
     public ExternalProcessRecord(Process process, ProcessJob? job, string directory, string owner, ProcessLaunch request)
@@ -117,10 +119,5 @@ internal sealed class ExternalProcessRecord : IDisposable
         _job?.Dispose();
         _process.Dispose();
         Directory.Delete(_directory, recursive: true);
-    }
-    public void ReleaseWhenComplete()
-    {
-        _ = Completion.ContinueWith(task => { _ = task.Exception; Dispose(); }, CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
 }

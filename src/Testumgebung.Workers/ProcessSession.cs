@@ -17,12 +17,14 @@ public sealed class ProcessSession : IProcessSession
     private bool _disposed;
     private readonly int _capacity;
     private readonly Action? _checkAccess;
+    private readonly ProcessCatalog _catalog;
     /// <summary>Bounds retained handles and active processes; smaller limits are useful for constrained hosts.</summary>
-    public ProcessSession(int capacity = 128, Action? checkAccess = null)
+    public ProcessSession(int capacity = 128, Action? checkAccess = null, ProcessCatalog? catalog = null)
     {
         if (capacity is < 1 or > 128) throw new ArgumentOutOfRangeException(nameof(capacity));
         _capacity = capacity;
         _checkAccess = checkAccess;
+        _catalog = catalog ?? ProcessCatalog.Shared;
     }
 
     public ProcessSnapshot Start(ProcessLaunch request, string owner, string workerDirectory, string? pythonExecutable, CancellationToken cancellationToken = default)
@@ -58,6 +60,7 @@ public sealed class ProcessSession : IProcessSession
                     process.StandardInput.Flush();
                 }
                 var record = new ExternalProcessRecord(process, job, directory, owner, request);
+                _catalog.Register(record);
                 _records.Add(record.Handle, record);
                 return record.Snapshot();
             }
@@ -75,7 +78,7 @@ public sealed class ProcessSession : IProcessSession
     {
         if (_records.Count < _capacity) return;
         foreach (var record in _records.Values.Where(externalProcessRecord => externalProcessRecord.Completion.IsCompleted).ToList())
-        { _records.Remove(record.Handle); record.Dispose(); }
+        { _records.Remove(record.Handle); _catalog.Release(record); }
         if (_records.Count >= _capacity) throw new InvalidOperationException($"Maximal {_capacity} laufende Prozesse je Prüflauf erlaubt.");
     }
     private static void Validate(ProcessLaunch request)
@@ -180,7 +183,7 @@ public sealed class ProcessSession : IProcessSession
     {
         if (stop) record.Stop();
         _records.Remove(record.Handle);
-        record.ReleaseWhenComplete();
+        _catalog.Release(record);
     }
     public void Dispose()
     {
