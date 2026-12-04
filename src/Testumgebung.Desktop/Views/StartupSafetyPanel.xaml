@@ -2,9 +2,18 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
+        <Border Style="{StaticResource ErrorBox}" Margin="0,0,0,10" Visibility="{Binding EmergencyBlocked, Converter={StaticResource BoolVis}}">
+            <StackPanel>
+                <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding EmergencyText}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"/>
+                </ScrollViewer>
+                <TextBox Text="{Binding EmergencyReason, UpdateSourceTrigger=PropertyChanged}" Margin="0,8,0,6" AutomationProperties.Name="Begründung zur PC-weiten Notabschaltung"/>
+                <Button Content="PC-weite Notabschaltung mit Begründung quittieren" Command="{Binding AcknowledgeEmergencyCommand}"/>
+            </StackPanel>
+        </Border>
         <TextBlock Text="{Binding StartupSafetyStatus}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,8"
                    Visibility="{Binding StartupSafetyStatus, Converter={StaticResource NullVis}}"/>
-        <Border Style="{StaticResource ErrorBox}" Margin="0,0,0,10" Visibility="{Binding StartupBlocked, Converter={StaticResource BoolVis}}">
+        <Border Style="{StaticResource ErrorBox}" Margin="0,0,0,10" Visibility="{Binding StartupSafetyVisible, Converter={StaticResource BoolVis}}">
             <StackPanel>
                 <ScrollViewer MaxHeight="130" VerticalScrollBarVisibility="Auto">
                     <TextBlock Text="{Binding StartupSafetyText}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"/>

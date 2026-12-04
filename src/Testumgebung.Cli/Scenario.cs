@@ -27,6 +27,7 @@ public sealed class Scenario
     public int Duts { get; set; } = 1;
 
     public int TimeoutSeconds { get; set; } = 120;
+    public double? EmergencyAfterSeconds { get; set; }
 
     /// <summary>Startwert für das Rauschen der Projektsimulation (reproduzierbar).</summary>
     public int Seed { get; set; } = 1;
@@ -84,13 +85,20 @@ public sealed class Scenario
         if (string.IsNullOrWhiteSpace(Name)) problems.Add("„name“ fehlt.");
         if (string.IsNullOrWhiteSpace(Project)) problems.Add("„project“ fehlt (Projektdatei relativ zum Szenario).");
         if (Duts is < 1 or > 1000) problems.Add("„duts“ muss zwischen 1 und 1000 liegen.");
-        if (TimeoutSeconds is < 1 or > 3600) problems.Add("„timeoutSeconds“ muss zwischen 1 und 3600 liegen.");
+        CheckTiming(problems);
         CheckCollections(problems);
         CheckAnswers(problems);
         CheckExpectations(problems);
         if (Abort is { } abort && (string.IsNullOrWhiteSpace(abort.AtStep) || abort.Occurrence < 1))
             problems.Add("„abort“ braucht „atStep“ und „occurrence“ ≥ 1.");
         return problems;
+    }
+
+    private void CheckTiming(List<string> problems)
+    {
+        if (TimeoutSeconds is < 1 or > 3600) problems.Add("„timeoutSeconds“ muss zwischen 1 und 3600 liegen.");
+        if (EmergencyAfterSeconds is { } emergency && (!double.IsFinite(emergency) || emergency < 0 || emergency >= TimeoutSeconds))
+            problems.Add("„emergencyAfterSeconds“ muss mindestens 0 und kleiner als timeoutSeconds sein (verstrichene Echtzeit). ");
     }
 
     private void CheckCollections(List<string> problems)

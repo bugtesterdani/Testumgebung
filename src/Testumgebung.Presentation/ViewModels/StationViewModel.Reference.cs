@@ -136,9 +136,16 @@ public sealed partial class StationViewModel
         lock (_referenceLock) ReferenceState(config).RecordProduction();
     }
 
-    private void FinishReferenceRun(RunStatus status, bool safe)
+    private bool FinishEmergencyReferenceRun(TestRun run, ReferenceRunRequest? reference)
     {
-        if (_referenceRun is not { } reference) return;
+        if (!run.IsEmergencyStopped) return false;
+        FinishReferenceRun(new(ResultRating.Error, run.OperatorAborted), false, reference);
+        return true;
+    }
+
+    private void FinishReferenceRun(RunStatus status, bool safe, ReferenceRunRequest? reference)
+    {
+        if (reference is null) return;
         var sampleStatus = safe && !status.OperatorAbort && status.Rating != ResultRating.Error
             && _referenceResult is { } result && result.DutId == reference.Id
             ? result.Status : new RunStatus(ResultRating.Error, status.OperatorAbort);

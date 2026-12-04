@@ -55,6 +55,7 @@ und knapp über der Grenze, FAIL, fehlerhafte Eingabe, Werkerabbruch.
 | `project` | Projektdatei, relativ zur Szenario-Datei |
 | `duts` | Anzahl Durchläufe der Loop-Gruppe (Standard 1). Ersetzt nur für diesen Lauf die Wiederholung des Loops (`Endless`), die Projektdatei bleibt unverändert |
 | `timeoutSeconds` | Zeitgrenze des Laufs in echten Sekunden (Standard 120). Danach Werkerabbruch und Fehler |
+| `emergencyAfterSeconds` | Optional: PC-weite Notabschaltung nach verstrichener Echtzeit, mindestens 0 und kleiner als `timeoutSeconds`. Ohne Exit-Gruppen, Ergebnis ERROR. Für zeitgesteuerte Tests `realTime: true` oder einen wartenden Schritt verwenden. |
 | `seed` | Startwert für das Rauschen (`noise`) der Projektsimulation (Standard 1, reproduzierbar) |
 | `realTime` | `false` (Standard): virtuelle Uhr, `warten` und Zeitgrenzen vergehen sofort; `true`: echte Zeit |
 | `simulation` | Eingangswerte je Ressourcenname aus `simulation` des Projekts: Zahl (fester Wert) oder Liste (je Lesezugriff der nächste Wert, danach bleibt der letzte) |

@@ -6,6 +6,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
 
 namespace Testumgebung.Persistence.Stations;
@@ -91,6 +92,7 @@ public sealed class StationConfig
 public sealed class SafetySettings
 {
     public LoopWatchdogOptions Schleifenwaechter { get; set; } = new();
+    public EmergencyStopOptions Notabschaltung { get; set; } = new();
 }
 
 /// <summary>Prüfplätze, Gerätezuordnungen und Sicherheit in %ProgramData%/Testumgebung/pruefplaetze.json.</summary>
@@ -101,7 +103,12 @@ public sealed class StationSetup
     {
         if (Sicherheit?.Schleifenwaechter is not { } watchdog)
             throw new StationSetupException("Schleifenwächter: Sicherheitskonfiguration fehlt.");
-        try { watchdog.Validate(); }
+        try
+        {
+            watchdog.Validate();
+            if (Sicherheit.Notabschaltung is not { } emergency) throw new ArgumentException("Notabschaltung: Sicherheitskonfiguration fehlt.");
+            emergency.Validate();
+        }
         catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
     }
     /// <summary>Nur für den lokalen Simulationsstart; wird nicht als Produktionskonfiguration gespeichert.</summary>

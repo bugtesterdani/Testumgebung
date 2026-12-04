@@ -41,9 +41,18 @@ internal sealed class BranchReservations
         var owner = (request.OwnerRunId, request.Branch);
         foreach (var resource in request.Resources.Distinct())
         {
-            var owners = _held[resource];
+            if (!_held.TryGetValue(resource, out var owners) || !owners.ContainsKey(owner)) continue;
             if (owners[owner] == 1) owners.Remove(owner); else owners[owner]--;
             if (owners.Count == 0) _held.Remove(resource);
+        }
+    }
+
+    public void ReleaseRun(string runId)
+    {
+        foreach (var resource in _held.Keys.ToArray())
+        {
+            foreach (var owner in _held[resource].Keys.Where(owner => owner.Run == runId).ToArray()) _held[resource].Remove(owner);
+            if (_held[resource].Count == 0) _held.Remove(resource);
         }
     }
 }

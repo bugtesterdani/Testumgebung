@@ -363,17 +363,24 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     public Task<RunStatus>? RunTask => _runTask;
 
     private TaskCompletionSource? _completion;
+    private long _activeEmergencyGeneration;
     private bool _simulationOnly;
     private bool _abortBeforeEngineStart;
     private readonly object _storageGate = new();
     private readonly HashSet<Task> _storageTasks = [];
 
-    public bool IsRunning => _completion is { Task.IsCompleted: false };
+    public bool IsRunning => _completion is { Task.IsCompleted: false } && !EmergencyBlocked
+        && (_coordinator is null || _activeEmergencyGeneration == _coordinator.EmergencyGeneration);
     public bool IsSimulation => _simulationOnly;
 
     /// <summary>Wartet auf Exit-Folge, sicheren Zustand und alle lokalen Speicheraufträge.</summary>
     public async Task WaitForCompletionAsync()
     {
+        if (EmergencyBlocked || (_coordinator is not null && _activeEmergencyGeneration != _coordinator.EmergencyGeneration))
+        {
+            await DrainEmergencyStorageAsync().ConfigureAwait(false);
+            return;
+        }
         await Selection.WaitForCompletionAsync().ConfigureAwait(false);
         if (_completion is { } completion) await completion.Task.ConfigureAwait(false);
         await DrainStorageAsync().ConfigureAwait(false);

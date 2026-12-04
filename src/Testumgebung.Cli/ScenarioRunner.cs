@@ -12,6 +12,8 @@ using Testumgebung.Domain.Code;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine;
 using Testumgebung.Persistence;
+using Testumgebung.Persistence.Stations;
+using Testumgebung.Presentation;
 
 namespace Testumgebung.Cli;
 
@@ -43,6 +45,7 @@ public static class ScenarioRunner
         }
 
         var op = new ScenarioOperator(scenario, problems, trace);
+        var emergencyStations = new StationCoordinator(StationSetup.Default(project, ["Simulation"]), new Testumgebung.Hardware.ResourceManager());
         var run = new TestRun(project.Definition, new TestRunOptions
         {
             Hardware = registry,
@@ -50,6 +53,7 @@ public static class ScenarioRunner
             CodeRuntime = runtime,
             StationName = "Simulation",
             Clock = scenario.RealTime ? SystemClock.Instance : new VirtualClock(),
+            EmergencyRegistry = emergencyStations.EmergencyRuns,
         }, runId: "Szenario");
         op.Run = run;
 
@@ -66,6 +70,8 @@ public static class ScenarioRunner
         };
 
         RunStatus? status = null;
+        using var emergencyTimer = new ManualResetEventSlim();
+        var emergency = StartEmergencyScenario(scenario, emergencyStations, runtime, trace, emergencyTimer, out var timerThread);
         var task = Task.Run(run.RunAsync);
         var finished = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(scenario.TimeoutSeconds))).ConfigureAwait(false);
         if (finished != task)
@@ -86,6 +92,7 @@ public static class ScenarioRunner
         {
             problems.Enqueue("Lauf abgebrochen: " + task.Exception!.GetBaseException().Message);
         }
+        await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
 
         string output;
         lock (trace) output = trace.ToString();
@@ -94,6 +101,33 @@ public static class ScenarioRunner
         else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
 
         Compare(scenario, suite, run.Events, status, report);
+    }
+
+    private static async Task FinishEmergencyScenarioAsync(EmergencyStop? emergency, ManualResetEventSlim timer, Thread? timerThread, ConcurrentQueue<string> problems)
+    {
+        timer.Set();
+        if (timerThread is not null && !timerThread.Join(TimeSpan.FromSeconds(1))) problems.Enqueue("Notabschalt-Timer nicht rechtzeitig beendet.");
+        if (emergency?.Completion is not { } shutdown) return;
+        var stopped = await shutdown.WaitAsync(TimeSpan.FromSeconds(16)).ConfigureAwait(false);
+        foreach (var problem in stopped.Problems) problems.Enqueue(problem);
+    }
+
+    private static EmergencyStop? StartEmergencyScenario(Scenario scenario, StationCoordinator stations, ICodeRuntime runtime, StringBuilder trace, ManualResetEventSlim stop, out Thread? timer)
+    {
+        timer = null;
+        if (scenario.EmergencyAfterSeconds is not { } seconds) return null;
+        var emergency = new EmergencyStop(stations, runtime.EmergencyStop, error => { lock (trace) trace.AppendLine(error.Message); });
+        timer = new Thread(() =>
+        {
+            try
+            {
+                if (!stop.Wait(TimeSpan.FromSeconds(seconds)))
+                    emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, "Simulation", "CLI-Szenario emergencyAfterSeconds"));
+            }
+            catch (ObjectDisposedException) { }
+        }) { IsBackground = true, Name = "CLI-Notabschaltung" };
+        timer.Start();
+        return emergency;
     }
 
     private static void Compare(Scenario scenario, string suite, IReadOnlyList<EngineEvent> events, RunStatus? status, Report report)

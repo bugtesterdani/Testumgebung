@@ -48,7 +48,14 @@ try
     var sentinel = Task.Run(() => true);
     if (sentinel.Wait(100)) throw new Exception("Fixture pool was not exhausted");
     var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
-    var stopped = RuntimeShutdown.Emergency(() => Task.FromResult(coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(1))), errors.Enqueue,
+    bool stopped;
+    if (args.Contains("pc", StringComparer.Ordinal))
+    {
+        var emergency = new EmergencyStop(coordinator, () => { }, errors.Enqueue);
+        emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, "Fixture", "Threadpool blockiert"));
+        stopped = emergency.Completion!.Wait(TimeSpan.FromSeconds(16));
+    }
+    else stopped = RuntimeShutdown.Emergency(() => Task.FromResult(coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(1))), errors.Enqueue,
         budget: TimeSpan.FromSeconds(2));
     if (!stopped || sentinel.IsCompleted || api.AoValue(0) != 0 || !scpiOff.Wait(500))
         throw new Exception("Emergency commands depended on pool: " + string.Join("; ", errors.Select(error => error.Message)));

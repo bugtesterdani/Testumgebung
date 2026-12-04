@@ -17,6 +17,8 @@ namespace Testumgebung.Engine;
 public sealed class TestRunOptions
 {
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
+    public EmergencyStopOptions EmergencyStop { get; init; } = new();
+    public EmergencyRunRegistry? EmergencyRegistry { get; init; }
     public IClock Clock { get; init; } = SystemClock.Instance;
 
     /// <summary>Gemeinsame Ressourcenvermittlung aller Prüfplätze. Ohne Angabe: eigene Instanz.</summary>
@@ -93,11 +95,11 @@ public sealed record TargetedExecutionResult(bool Executed, ResultRating Rating,
 /// Ein Lauf eines Prüfplatzablaufs: Init → Loop (bis Werkerabbruch) → Finalization.
 /// Mehrere Läufe (Prüfplätze) sind unabhängig und teilen sich nur die <see cref="IResourceManager"/>.
 /// </summary>
-public sealed class TestRun
+public sealed partial class TestRun
 {
     internal AsyncLocal<string?> ProcessOwnerOverride { get; } = new();
     internal Testumgebung.Domain.Curves.EnvelopeRecordings Recordings { get; } = new();
-    internal Testumgebung.Workers.ProcessSession Processes { get; } = new();
+    internal Testumgebung.Workers.ProcessSession Processes { get; }
     private static int _runCounter;
 
     private readonly object _gate = new();
@@ -119,7 +121,9 @@ public sealed class TestRun
     {
         Definition = definition;
         Options = options ?? new TestRunOptions();
+        Processes = new(checkAccess: CheckEmergencyAccess);
         Options.LoopWatchdog.Validate();
+        Options.EmergencyStop.Validate();
         IsDevelopmentRun = Options.DevelopmentRun;
         Clock = Options.Clock;
         Resources = Options.Resources ?? new ResourceManager(Clock);
@@ -128,6 +132,7 @@ public sealed class TestRun
         RunId = runId ?? $"Run-{Interlocked.Increment(ref _runCounter):D3}";
         _patcher = new RunPatcher(this, Options.Catalog ?? Blocks.BlockCatalog.Default);
         if (Options.Debugger is { } dbg) dbg.Run = this;
+        Options.EmergencyRegistry?.Register(this);
     }
 
     /// <summary>Aktive Definition; wechselt nur an der Grenze zwischen zwei Prüflingstests (siehe <see cref="IVersionSource"/>).</summary>
@@ -140,7 +145,7 @@ public sealed class TestRun
     /// <summary>Lauf enthält Entwicklereingriffe (Variablenänderung, Patch, gezielte Ausführung).</summary>
     public bool IsDevelopmentRun { get; private set; }
 
-    public bool OperatorAborted => _abort.OperatorAborted;
+    public bool OperatorAborted => EmergencyCause is { } cause ? cause.OperatorInitiated : _abort.OperatorAborted;
 
     public event Action<EngineEvent>? EventRaised;
 
@@ -163,6 +168,16 @@ public sealed class TestRun
     public async Task<RunStatus> RunAsync()
     {
         if (Interlocked.Exchange(ref _started, 1) == 1) throw new InvalidOperationException("Lauf wurde bereits gestartet.");
+        var execution = StartIsolatedExecution(RunCoreAsync);
+        _ = execution.ContinueWith(ObserveDetachedCompletion,
+            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        await Task.WhenAny(execution, _emergencyCompletion.Task).ConfigureAwait(false);
+        if (IsEmergencyStopped) return await _emergencyCompletion.Task.ConfigureAwait(false);
+        return await execution.ConfigureAwait(false);
+    }
+
+    private async Task<RunStatus> RunCoreAsync()
+    {
         var diagnostics = Definition.Validate();
         if (diagnostics.Count > 0)
             throw new InvalidOperationException("Ablauf ungültig: " + string.Join(" ", diagnostics));
@@ -199,7 +214,11 @@ public sealed class TestRun
     /// Fehlende Kontextwerte können über <paramref name="context"/> vorgegeben werden.
     /// </summary>
     public async Task<TargetedExecutionResult> ExecuteStepTargetedAsync(string stepId, IReadOnlyDictionary<string, object>? context = null, string user = "")
+        => await EmergencyTargetedAsync(() => ExecuteStepTargetedCoreAsync(stepId, context, user)).ConfigureAwait(false);
+
+    private async Task<TargetedExecutionResult> ExecuteStepTargetedCoreAsync(string stepId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        CheckEmergencyAccess();
         if (Definition.Find(stepId) is not StepDefinition step) throw new KeyNotFoundException($"Schritt '{stepId}' nicht gefunden.");
         if (Definition.IsDisabled(stepId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var scope = BuildDebugContext(stepId, context);
@@ -213,7 +232,11 @@ public sealed class TestRun
 
     /// <summary>Gruppe gezielt ausführen – nur wenn ihre Ausführungsbedingung erfüllt ist; sonst verweigert mit Ursache.</summary>
     public async Task<TargetedExecutionResult> ExecuteGroupTargetedAsync(string groupId, IReadOnlyDictionary<string, object>? context = null, string user = "")
+        => await EmergencyTargetedAsync(() => ExecuteGroupTargetedCoreAsync(groupId, context, user)).ConfigureAwait(false);
+
+    private async Task<TargetedExecutionResult> ExecuteGroupTargetedCoreAsync(string groupId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        CheckEmergencyAccess();
         if (Definition.Find(groupId) is not GroupDefinition group) throw new KeyNotFoundException($"Gruppe '{groupId}' nicht gefunden.");
         if (Definition.IsDisabled(groupId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var parentScope = BuildDebugContext(groupId, context);
@@ -336,7 +359,7 @@ public sealed class TestRun
 
     private bool DutExitPending(ExecutionPhase phase) => !phase.IsExit && _dutFlow.Value?.ExitRequested == true;
 
-    private bool CanContinue(ExecutionPhase phase) => !phase.IsCancelled && !DutExitPending(phase);
+    private bool CanContinue(ExecutionPhase phase) => !IsEmergencyStopped && !phase.IsCancelled && !DutExitPending(phase);
 
     private bool ShouldFinishIteration(Repetition repetition, ExecutionPhase phase, Expression? condition,
         Scope scope, GroupDefinition group, ResultAccumulator accumulator)
@@ -350,7 +373,7 @@ public sealed class TestRun
         NodeDefinition node, Scope? parentScope, ExecutionPhase phase, ResultAccumulator parent,
         string parentPath, int parentIteration, bool forceEnter, bool isExit = false)
     {
-        if (DutExitPending(phase)) return;
+        if (IsEmergencyStopped || DutExitPending(phase)) return;
         if (node.Disabled)
         {
             Emit(new NodeSkipped("Deaktiviert") { Time = Clock.Now, RunId = RunId, NodeId = node.Id, Path = Combine(parentPath, node.Name), Iteration = parentIteration });
@@ -632,7 +655,10 @@ public sealed class TestRun
         var dutStarted = Clock.Now;
         var abortsAtEntry = _abort.AbortCount;
         if (dutRunId is not null)
+        {
+            _emergencyDutIds[dutRunId] = () => scope.TryLookup(group.DutIdVariable, out var variable, out _) ? variable.Value as string ?? "" : "";
             Emit(new DutRunStarted(dutRunId) { ScopeId = scope.Id, Order = OrderOf(scope), Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = parentIteration });
+        }
 
         IResourceLease? lease = null;
         var iterations = 0;
@@ -710,6 +736,11 @@ public sealed class TestRun
             // 5. Exit-Gruppe: nach allen Wiederholungen bzw. in der Abbruchfolge (dann ohne Eintrittsbedingung)
             if (group.ExitGroup is { } exitGroup)
             {
+                if (IsEmergencyStopped)
+                {
+                    EmitEmergency(new NodeSkipped("Notabschaltung") { Time = Clock.Now, RunId = RunId, NodeId = exitGroup.Id, Path = Combine(childPath, exitGroup.Name) });
+                    return;
+                }
                 var abortSequence = phase.IsCancelled;
                 var exitPhase = _abort.PushExit(exitGroup.Id, exitGroup.Name);
                 try
@@ -727,6 +758,7 @@ public sealed class TestRun
 
         void CompleteDutRun()
         {
+            if (IsEmergencyStopped) return;
             var dutId = scope.TryLookup(group.DutIdVariable, out var idVar, out _) ? idVar.Value as string : null;
             if (string.IsNullOrWhiteSpace(dutId))
             {
@@ -904,11 +936,16 @@ public sealed class TestRun
                 { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = iteration, GroupScopeId = scopeId });
         }
     }
-    internal void Emit(EngineEvent e)
+    internal void Emit(EngineEvent e) => EmitCore(e, false);
+
+    private void EmitCore(EngineEvent e, bool emergency)
     {
         // Assign and deliver events in one order, without holding the execution-stack gate during callbacks.
         lock (_eventGate)
         {
+            if (IsEmergencyStopped && !emergency) return;
+            if (e is DutRunStarted start) _emergencyDuts[start.DutRunId] = start;
+            if (e is DutRunCompleted end) { _emergencyDuts.TryRemove(end.DutRunId, out _); _emergencyDutIds.TryRemove(end.DutRunId, out _); }
             lock (_gate)
             {
                 e.Sequence = ++_sequence;
@@ -960,6 +997,7 @@ public sealed class TestRun
 
     private EngineState ComputeState()
     {
+        if (IsEmergencyStopped) return EngineState.Completed;
         if (_completed) return EngineState.Completed;
         if (_transient.Count > 0) return _transient[^1];
         if (_stack.Count == 0) return _started == 1 ? EngineState.Initializing : EngineState.Idle;

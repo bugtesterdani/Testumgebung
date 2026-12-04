@@ -62,13 +62,15 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
     private readonly ConcurrentDictionary<CodeLanguage, ConcurrentQueue<WorkerProcess>> _idle = new();
     private readonly ConcurrentDictionary<WorkerProcess, byte> _all = new();
     private int _disposed;
+    private long _emergencyEpoch;
     private readonly object _poolGate = new();
-    private readonly Dictionary<string, CodeRuntime> _pythonEnvironments = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, CodeRuntime> _pythonEnvironments = new(StringComparer.OrdinalIgnoreCase);
 
     public CodeRuntimeOptions Options => _options;
 
     public ICodeRuntime WithPythonEnvironment(string? programVenv, string? variableVenv)
     {
+        var epoch = Volatile.Read(ref _emergencyEpoch);
         lock (_poolGate)
         {
             ObjectDisposedException.ThrowIf(_disposed == 1, this);
@@ -82,8 +84,9 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                     WorkerDirectory = _options.WorkerDirectory,
                     MaxIdleWorkers = _options.MaxIdleWorkers,
                 });
-                _pythonEnvironments.Add(executable, python);
+                _pythonEnvironments.TryAdd(executable, python);
             }
+            CheckEmergencyEpoch(epoch);
             return new PythonRunRuntime(this, python);
         }
     }
@@ -120,10 +123,11 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
 
     private static CodeLanguage PoolKey(CodeLanguage language) => language == CodeLanguage.LabView ? CodeLanguage.Cpp : language;
 
-    private WorkerProcess Lease(CodeLanguage language)
+    private WorkerProcess Lease(CodeLanguage language, long epoch)
     {
         lock (_poolGate)
         {
+            CheckEmergencyEpoch(epoch);
             language = PoolKey(language);
             ObjectDisposedException.ThrowIf(_disposed == 1, this);
             var queue = _idle.GetOrAdd(language, _ => new ConcurrentQueue<WorkerProcess>());
@@ -133,6 +137,11 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                 Forget(workerProcess);
             }
             var worker = StartWorker(language);
+            if (Volatile.Read(ref _emergencyEpoch) != epoch)
+            {
+                worker.EmergencyStop();
+                throw new EmergencyStopException("Notabschaltung während des Worker-Starts.");
+            }
             _all[worker] = 0;
             worker.Exited += Forget;
             return worker;
@@ -234,7 +243,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
 
     public async Task<string> GetRuntimeInfoAsync(CodeLanguage language, CancellationToken cancellationToken)
     {
-        var worker = Lease(language);
+        var worker = Lease(language, Volatile.Read(ref _emergencyEpoch));
         try
         {
             return await worker.RuntimeInfo.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
@@ -273,7 +282,8 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
 
     private async Task<CompileResult> CompileCoreAsync(CodeRequest request, CancellationToken cancellationToken)
     {
-        var worker = Lease(request.Language);
+        var epoch = Volatile.Read(ref _emergencyEpoch);
+        var worker = Lease(request.Language, epoch);
         var id = NewId("compile");
         var tcs = new TaskCompletionSource<CompileResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         void OnExit(WorkerProcess workerProcess) => tcs.TrySetException(new CodeExecutionException("Worker beendet: " + workerProcess.StandardError.Trim()));
@@ -298,7 +308,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
         try
         {
             if (!worker.IsAlive) OnExit(worker);
-            else worker.Send(Request("compile", id, request));
+            else { CheckEmergencyEpoch(epoch); worker.Send(Request("compile", id, request)); }
             var result = await tcs.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellationToken).ConfigureAwait(false);
             var info = await worker.RuntimeInfo.ConfigureAwait(false);
             return result with { RuntimeInfo = info };
@@ -318,10 +328,11 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
         TimeSpan abortTimeout,
         CancellationToken cancellationToken)
     {
+        var epoch = Volatile.Read(ref _emergencyEpoch);
         cancellationToken.ThrowIfCancellationRequested();
         request = Translate(request, out var pre);
         if (pre.FirstOrDefault(diagnostic => diagnostic.IsError) is { } blocking) throw new CodeExecutionException(blocking.Message);
-        var worker = Lease(request.Language);
+        var worker = Lease(request.Language, epoch);
         var id = string.IsNullOrEmpty(request.InvocationId) ? NewId("inv") : request.InvocationId;
         var tcs = new TaskCompletionSource<CodeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var killed = 0;
@@ -398,7 +409,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
         try
         {
             if (!worker.IsAlive) OnExit(worker);
-            else worker.Send(message);
+            else { CheckEmergencyEpoch(epoch); worker.Send(message); }
             return await tcs.Task.ConfigureAwait(false);
         }
         finally
@@ -654,5 +665,25 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
             _all.Clear();
             _idle.Clear();
         }
+    }
+
+    public void EmergencyStop()
+    {
+        Interlocked.Increment(ref _emergencyEpoch);
+        var errors = new ConcurrentQueue<Exception>();
+        var threads = _all.Keys.Select(worker => new Thread(() =>
+        {
+            try { worker.EmergencyStop(); } catch (Exception ex) { errors.Enqueue(ex); }
+        }) { IsBackground = true, Name = "Code-Worker stoppen" }).ToArray();
+        foreach (var thread in threads) thread.Start();
+        foreach (var runtime in _pythonEnvironments.Values) runtime.EmergencyStop();
+        _idle.Clear();
+        foreach (var thread in threads) thread.Join();
+        if (!errors.IsEmpty) throw new AggregateException("Code-Worker nicht vollständig beendet.", errors);
+    }
+
+    private void CheckEmergencyEpoch(long epoch)
+    {
+        if (Volatile.Read(ref _emergencyEpoch) != epoch) throw new EmergencyStopException("Notabschaltung: alter Worker-Aufruf verworfen.");
     }
 }

@@ -34,7 +34,7 @@ internal sealed class StepContext(
 
     private static long _displayCounter;
 
-    public Testumgebung.Domain.Processes.IProcessSession Processes => run.Processes;
+    public Testumgebung.Domain.Processes.IProcessSession Processes { get { run.CheckEmergencyAccess(); return run.Processes; } }
     public string ProcessOwner
     {
         get
@@ -60,6 +60,7 @@ internal sealed class StepContext(
 
     public async Task<bool> PrintLabelAsync(LabelPrintRequest request)
     {
+        run.CheckEmergencyAccess();
         if (run.Options.LabelPrinter is not { } printer) return false;
         await printer.SendAsync(request, CancellationToken).ConfigureAwait(false);
         return true;
@@ -94,6 +95,7 @@ internal sealed class StepContext(
     /// <summary>Zugriff im gemeinsamen Protokoll erfassen (falls vorhanden).</summary>
     private IDisposable? Track(ResourceBinding binding, string operation)
     {
+        run.CheckEmergencyAccess();
         ReportProgress();
         run.Options.OnDeviceAccess?.Invoke(binding);
         return run.Options.AccessJournal?.Begin(run.RunId, run.Options.StationName, binding, operation);
@@ -197,7 +199,7 @@ internal sealed class StepContext(
     public PairedStationContext? PairedStation => run.Options.PairedStation;
     public bool IsReferenceRun => run.Options.ReferenceRun;
 
-    public Testumgebung.Domain.Code.ICodeRuntime? CodeRuntime => run.Options.CodeRuntime;
+    public Testumgebung.Domain.Code.ICodeRuntime? CodeRuntime => run.Options.CodeRuntime is { } runtime ? new EmergencyCodeRuntime(runtime, run.CheckEmergencyAccess) : null;
 
     public Testumgebung.Domain.Code.CodeDebugConfig CodeDebugConfig
         => run.Options.Debugger?.CodeConfigFor(step.Id) ?? Testumgebung.Domain.Code.CodeDebugConfig.Off;
@@ -244,6 +246,7 @@ internal sealed class StepContext(
 
     private ResourceBinding CheckAccess(string resource)
     {
+        run.CheckEmergencyAccess();
         var registry = run.Options.Hardware ?? throw new InvalidOperationException("Keine Prüfplatzkonfiguration (HardwareRegistry) gesetzt.");
         var binding = registry.Resolve(resource);
         if (binding.RequiresLock && (!run.Resources.IsHeldBy(binding.Key, run.RunId) || (_parallelAccess is not null && !ReservedInScope(binding.Key))))

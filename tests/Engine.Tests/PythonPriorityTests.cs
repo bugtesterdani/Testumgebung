@@ -22,10 +22,10 @@ public sealed class PythonPriorityTests
         using var runtime = new CodeRuntime();
         var scoped = runtime.WithPythonEnvironment(null, null);
         await scoped.GetRuntimeInfoAsync(CodeLanguage.Python, CancellationToken.None);
-        var children = (Dictionary<string, CodeRuntime>)typeof(CodeRuntime).GetField("_pythonEnvironments", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
+        var children = (IDictionary<string, CodeRuntime>)typeof(CodeRuntime).GetField("_pythonEnvironments", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(runtime)!;
         var python = Assert.Single(children).Value;
         var lease = typeof(CodeRuntime).GetMethod("Lease", BindingFlags.Instance | BindingFlags.NonPublic)!;
-        _ = lease.Invoke(python, [CodeLanguage.Python]);
+        _ = lease.Invoke(python, [CodeLanguage.Python, 0L]);
         Assert.Throws<InvalidOperationException>(() => runtime.SelectPython(null));
     }
     [Fact]

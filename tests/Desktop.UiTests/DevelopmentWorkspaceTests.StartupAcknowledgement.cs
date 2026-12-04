@@ -43,8 +43,8 @@ public sealed partial class DevelopmentWorkspaceTests
                 var station = Assert.IsType<StationViewModel>(pane.DataContext);
                 var panel = Assert.Single(Descendants(pane).OfType<StartupSafetyPanel>());
                 Assert.True(panel.IsVisible);
-                var reason = Descendants(panel).OfType<TextBox>().Single();
-                var acknowledge = Descendants(panel).OfType<Button>().Single();
+                var reason = Descendants(panel).OfType<TextBox>().Single(box => box.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path == nameof(StationViewModel.StartupReason));
+                var acknowledge = Descendants(panel).OfType<Button>().Single(button => ReferenceEquals(button.Command, station.AcknowledgeStartupCommand));
                 Assert.False(acknowledge.IsEnabled);
                 Assert.Contains(Descendants(panel).OfType<TextBlock>(), text => text.Text.Contains("Start gesperrt"));
                 reason.Text = "Ausgang " + station.Name + " manuell geprüft";

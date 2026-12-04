@@ -1,5 +1,6 @@
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
+using Testumgebung.Domain.Code;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Hardware;
 using Testumgebung.Persistence;
@@ -13,6 +14,91 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class ReferenceCheckTests
 {
+    [Theory]
+    [InlineData(false, ResultRunKind.GoodReference)]
+    [InlineData(false, ResultRunKind.BadReference)]
+    [InlineData(true, ResultRunKind.GoodReference)]
+    [InlineData(true, ResultRunKind.BadReference)]
+    public async Task Emergency_invalidates_qualification_and_the_interrupted_samples_previous_acceptance(bool qualified, ResultRunKind kind)
+    {
+        var dut = Group("dut").Var("Kennung", VarType.String, "PRODUCT");
+        dut.IsDutRun = true;
+        dut.Add(BlockCatalog.Default.Create(BlockCatalog.Code, "sample", "sample", new Dictionary<string, string>
+        { ["Sprache"] = "C#", ["Quelltext"] = "return Kennung == \"BAD\" ? Fail() : Pass();", ["Timeout"] = "120" }));
+        var project = new TestProject(Test(Group("loop").Add(dut)));
+        var setup = StationSetup.Default(project, 1);
+        var config = Settings(); config.DutInterval = 100;
+        setup.Stations[0].ReferenceCheck = config;
+        setup.Sicherheit.Notabschaltung = new() { JeGeraet = 1, Gesamtbudget = 3, GnadenfristProzesse = 0 };
+        var ui = new QueueDispatcher();
+        var runtime = new ReferenceRuntime();
+        var shell = new ShellViewModel(ui, project: project, clock: new VirtualClock(), codeRuntime: runtime,
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+        var sample = kind == ResultRunKind.GoodReference ? "GOOD" : "BAD";
+        var other = sample == "GOOD" ? "BAD" : "GOOD";
+        await Check(sample);
+        if (qualified) await Check(other);
+        var priorRun = station.Run;
+        if (qualified)
+        {
+            await station.StartAsync().Within(); ui.Pump();
+            Assert.NotSame(priorRun, station.Run);
+        }
+
+        runtime.Hold = true;
+        station.ReferenceScan = sample;
+        var interrupted = station.StartReferenceAsync();
+        try
+        {
+            await ui.Until(() => runtime.Entered.Task.IsCompleted, "Referenzprüfung wartet");
+            var stoppedRun = station.Run;
+            shell.Emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, station.Name, "Referenzprüfung unterbrochen"));
+            await interrupted.WaitAsync(TimeSpan.FromSeconds(2)); ui.Pump();
+            Assert.False(runtime.Release.Task.IsCompleted);
+            Assert.Contains(station.Protocol, row => row.Text == "Referenzprüfung nicht bestätigt" && row.Value == sample);
+            await shell.Emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(4));
+            Assert.True(shell.Emergency.Acknowledge("Werker", "Geräte geprüft"));
+            ui.Pump();
+            await station.StartAsync().Within(); ui.Pump();
+            Assert.Same(stoppedRun, station.Run);
+            Assert.Contains("gesperrt", station.Error);
+
+            runtime.Hold = false;
+            await Check(other);
+            var otherRun = station.Run;
+            await station.StartAsync().Within(); ui.Pump();
+            Assert.Same(otherRun, station.Run);
+            Assert.Contains("gesperrt", station.Error);
+            await Check(sample);
+            var restored = station.Run;
+            await station.StartAsync().Within(); ui.Pump();
+            Assert.NotSame(restored, station.Run);
+        }
+        finally { runtime.Release.TrySetResult(); }
+
+        async Task Check(string id)
+        {
+            station.ReferenceScan = id;
+            await station.StartReferenceAsync().Within(); ui.Pump();
+            Assert.Contains(station.Protocol, row => row.Text == "Referenzprüfung bestätigt");
+        }
+    }
+
+    private sealed class ReferenceRuntime : ICodeRuntime
+    {
+        public bool Hold;
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<string> GetRuntimeInfoAsync(CodeLanguage language, CancellationToken cancellationToken) => Task.FromResult("fixture");
+        public Task<CompileResult> CompileAsync(CodeRequest request, CancellationToken cancellationToken) => Task.FromResult(new CompileResult(true, [], "fixture"));
+        public async Task<CodeResult> InvokeAsync(CodeRequest request, IReadOnlyDictionary<string, object?> values, ICodeHost host, TimeSpan abortTimeout, CancellationToken cancellationToken)
+        {
+            if (Hold) { Entered.TrySetResult(); await Release.Task; }
+            return new(values["Kennung"] as string == "BAD" ? ResultRating.Fail : ResultRating.Pass, values);
+        }
+    }
+
     private static ReferenceCheckConfig Settings() => new() { Enabled = true, GoodId = "GOOD", BadId = "BAD" };
 
     [Theory]

@@ -58,6 +58,8 @@ public interface IResourceManager
     bool IsHeldBy(string resource, string runId);
 
     IReadOnlyList<ResourceOwnership> Snapshot();
+    /// <summary>Revoke reservations of a detached run. Implementations without ownership retain the default.</summary>
+    void ReleaseRun(string runId) { }
 }
 
 /// <summary>Fähigkeiten eines Hardwarekanals, wie sie ein Adapter meldet.</summary>

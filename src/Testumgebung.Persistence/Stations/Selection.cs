@@ -206,10 +206,12 @@ public static class TestSelector
             StationName = baseOptions.StationName,
             CodeRuntime = baseOptions.CodeRuntime,
             LoopWatchdog = baseOptions.LoopWatchdog,
+            EmergencyStop = baseOptions.EmergencyStop,
+            EmergencyRegistry = baseOptions.EmergencyRegistry,
             Presets = presets,
             SessionPresets = presets,
             DutLimit = 1,
-        }, runId: $"{baseOptions.StationName.Replace(' ', '-')}-Auswahl-{DateTime.Now:HHmmss}");
+        }, runId: $"{baseOptions.StationName.Replace(' ', '-')}-Auswahl-{Guid.NewGuid():N}");
         TestSelectionValue? value = null;
         string? error = null;
         run.EventRaised += engineEvent =>

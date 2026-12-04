@@ -31,6 +31,30 @@ Bei Endlosschleifen zeigt der Fortschritt den aktuellen Prüfling und die Durchl
 
 ## Werkerabbruch
 
+### PC-weite Notabschaltung
+
+Bei einer PC-weiten Notabschaltung werden alle Prüfplätze gleichzeitig gestoppt.
+Die Software wartet nicht auf einen hängenden Schritt und führt keine weiteren
+Exit-Gruppen aus. Sie versucht die Geräte abzuschalten und zeigt an jedem Platz
+ein rotes Banner mit Ursache und nicht bestätigten Vorgängen. Die Plätze sind
+danach gesperrt.
+
+Anlage und gemeinsame Geräte prüfen. Erst danach mit einer nachvollziehbaren
+Begründung quittieren. Der Benutzer wird aus der Anmeldung oder dem Windows-Konto
+übernommen. Die Schaltfläche nennt ausdrücklich
+**PC-weite Notabschaltung**: Eine Quittierung gibt die Sperre aller Plätze frei
+und wird protokolliert. Sie ist keine Abschaltbestätigung. Noch tatsächlich
+laufende Geräteaufrufe bleiben zusätzlich gesperrt. In der geteilten Ansicht
+steht die Quittierung in beiden Prüfplätzen bereit; Verwaltungsrechte sind dafür
+nicht erforderlich.
+
+Die manuelle Schaltfläche „Notabschaltung auslösen“ ist zunächst für Entwicklung
+und Simulation vorgesehen. Der normale Werkerabbruch bleibt davon getrennt
+und behält seine Exit-/Aufräumfolge. Bei Gefahr den hardwareseitigen Not-Halt
+der Anlage verwenden.
+
+### Normaler Werkerabbruch und Beenden
+
 Beim Programmstart werden zuerst alle realen Geräte in ihren sicheren Zustand gebracht. Erst danach wird Start freigegeben. Meldet ein Prüfplatz eine nicht bestätigte Startabschaltung, Anlage und Geräte prüfen und die Abweichung mit einer Begründung quittieren. Die Quittierung wird mit Benutzer und Grund protokolliert; sie ist keine Bestätigung, dass der Ausgang tatsächlich sicher ist. Bei noch laufendem Treiberaufruf bleibt das betroffene Gerät trotz Quittierung gesperrt. Hinweise auf unvollständige Läufe aus einer früheren Sitzung beachten.
 
 In der geteilten Werkeransicht stehen Meldung, Begründungsfeld und Quittierung jeweils oben im betroffenen Prüfplatz. Beide Plätze werden getrennt quittiert. Dafür sind keine Entwickler- oder Einstellungsrechte erforderlich.

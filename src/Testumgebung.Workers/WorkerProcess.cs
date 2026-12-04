@@ -162,4 +162,11 @@ public sealed class WorkerProcess : IDisposable
         }
         _process.Dispose();
     }
+
+    /// <summary>Bypass a writer held by an unresponsive worker; no cooperative protocol or writer lock.</summary>
+    public void EmergencyStop()
+    {
+        try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); }
+        catch (InvalidOperationException) { }
+    }
 }

@@ -30,6 +30,7 @@ public sealed partial class StationsViewModel
     }
     private void NotifyWatchdogSettings()
     {
+        NotifyEmergencySettings();
         _watchdogRoundsText = _draft.Sicherheit.Schleifenwaechter.Runden.ToString(CultureInfo.InvariantCulture);
         OnPropertiesChanged(nameof(WatchdogEnabled), nameof(WatchdogRounds), nameof(WatchdogReaction));
     }

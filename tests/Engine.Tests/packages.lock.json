@@ -371,6 +371,7 @@
         "type": "Project",
         "dependencies": {
           "Testumgebung.Persistence": "[1.0.0, )",
+          "Testumgebung.Presentation": "[1.0.0, )",
           "Testumgebung.Workers": "[1.0.0, )"
         }
       },

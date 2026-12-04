@@ -53,7 +53,7 @@ public enum ShellPage
 /// Anmeldung über <see cref="SessionService"/> (Entra ID über MSAL im Systembrowser oder simuliert); Rechte „Entwickeln“ und „Freigeben“
 /// getrennt. Abmelden entfernt die erweiterten Rechte, laufende Tests laufen weiter.
 /// </summary>
-public sealed class ShellViewModel : ObservableObject
+public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly IUiDispatcher _ui;
     private StationViewModel _selectedStation;
@@ -66,7 +66,7 @@ public sealed class ShellViewModel : ObservableObject
         Settings.ResultServices? services = null, Settings.SettingsStore? settingsStore = null,
         IdentityServices? identity = null, ReleaseHub? releases = null,
         StationCoordinator? stations = null, StationSetupStore? stationStore = null,
-        IOperatorAudioPlayer? operatorAudio = null)
+        IOperatorAudioPlayer? operatorAudio = null, Action<Exception>? emergencyLog = null)
     {
         var dependencies = ResolveDependencies(ui, identity, results, services, stations, clock);
         results = dependencies.Results;
@@ -90,6 +90,7 @@ public sealed class ShellViewModel : ObservableObject
         Coordinator.StartupAcknowledged += OnStartupAcknowledged;
         InitializeStations();
         _selectedStation = Stations[0];
+        Emergency = CreateEmergencyStop(emergencyLog);
         PairedStations = new PairedStationsViewModel(Stations);
         Results = CreateResults();
         Results.Incomplete.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IncompleteRunsHint));
@@ -134,7 +135,7 @@ public sealed class ShellViewModel : ObservableObject
                 if (Coordinator.IsSuggestion && Coordinator.RunningStations.Count == 0)
                 {
                     var setup = StationSetup.Default(Editor.Project, Stations.Select(st => st.Name).ToList());
-                    setup.Sicherheit = new() { Schleifenwaechter = Coordinator.Setup.Sicherheit.Schleifenwaechter };
+                    setup.Sicherheit = new() { Schleifenwaechter = Coordinator.Setup.Sicherheit.Schleifenwaechter, Notabschaltung = Coordinator.Setup.Sicherheit.Notabschaltung };
                     Coordinator.Replace(setup);
                 }
             };
@@ -316,6 +317,7 @@ public sealed class ShellViewModel : ObservableObject
         };
         ConnectStationEvents(station);
         Stations.Add(station);
+        if (Emergency is { } emergency) station.AttachEmergency(emergency);
         return station;
     }
 
@@ -323,6 +325,7 @@ public sealed class ShellViewModel : ObservableObject
     {
         station.PropertyChanged += (_, eventArgs) =>
         {
+            if (eventArgs.PropertyName == nameof(StationViewModel.IsSimulation)) RaiseEmergencyAvailability();
             if (eventArgs.PropertyName == nameof(StationViewModel.CanStart)) PairedStations?.RaiseRunState();
             if (ReferenceEquals(station, SelectedStation) && eventArgs.PropertyName == nameof(StationViewModel.IsRunning))
             {
