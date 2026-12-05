@@ -6,6 +6,11 @@ namespace Testumgebung.Presentation.ViewModels;
 public sealed partial class StationViewModel
 {
     internal int SafetyEventBacklog => (_eventPump?.Backlog ?? 0) + Debug.SafetyEventBacklog;
+    internal Action CaptureRunAbort()
+    {
+        var completion = _completion;
+        return () => { if (ReferenceEquals(completion, _completion) && IsRunning) RequestAbort(); };
+    }
     private Task DrainEmergencyStorageAsync()
     {
         var options = _emergency?.Result?.Options ?? _run?.Options.EmergencyStop ?? _coordinator?.EmergencySettings ?? new EmergencyStopOptions();

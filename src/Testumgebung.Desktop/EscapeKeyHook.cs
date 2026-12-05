@@ -7,22 +7,31 @@ namespace Testumgebung.Desktop;
 /// <summary>Dedicated native message thread. No UI, logging, waits or shutdown work runs in the hook callback.</summary>
 public sealed class EscapeKeyHook : IEscapeKeySource, IDisposable
 {
-    private readonly EscapeKeySignal _signal = new();
+    private readonly EscapeKeySignal _signal;
+    private readonly Func<bool> _foreground;
     private readonly ManualResetEventSlim _ready = new();
-    private readonly uint _processId = (uint)Environment.ProcessId;
+    private static readonly uint ProcessId = (uint)Environment.ProcessId;
     private readonly HookProcedure _callback;
     private Thread? _thread;
     private uint _threadId;
     private int _stopping;
     private Exception? _error;
     private nint _hook;
-    public EscapeKeyHook() => _callback = Callback;
+    public EscapeKeyHook() : this(IsForeground, TimeProvider.System) { }
+    internal EscapeKeyHook(Func<bool> foreground, TimeProvider clock)
+    {
+        _foreground = foreground;
+        _signal = new(clock);
+        _callback = Callback;
+    }
     public bool IsRunning => Volatile.Read(ref _hook) != 0;
-    public EscapeKeySnapshot Read() => _signal.Read(IsForeground());
-    private bool IsForeground()
+    public static bool IsApplicationForeground => IsForeground();
+    public EscapeKeySnapshot Read() => _signal.Read(_foreground());
+    public IReadOnlyList<EscapeKeySnapshot> ReadCompleted() => _signal.ReadCompleted(_foreground());
+    private static bool IsForeground()
     {
         GetWindowThreadProcessId(GetForegroundWindow(), out var process);
-        return process == _processId;
+        return process == ProcessId;
     }
     public void Start()
     {
@@ -63,12 +72,18 @@ public sealed class EscapeKeyHook : IEscapeKeySource, IDisposable
     }
     private nint Callback(int code, nuint message, nint data)
     {
-        if (code >= 0 && Marshal.ReadInt32(data) == 0x1B)
+        try
         {
-            if (message is 0x100 or 0x104) _signal.KeyDown(IsForeground());
-            else if (message is 0x101 or 0x105) _signal.KeyUp(IsForeground());
+            if (code >= 0) RecordKey(Marshal.ReadInt32(data), message);
         }
+        catch (Exception) { /* Never unwind a managed exception into the Windows hook chain. */ }
         return CallNextHookEx(0, code, message, data);
+    }
+    internal void RecordKey(int virtualKey, nuint message)
+    {
+        if (virtualKey != 0x1B) return;
+        if (message is 0x100 or 0x104) _signal.KeyDown(_foreground());
+        else if (message is 0x101 or 0x105) _signal.KeyUp(_foreground());
     }
     public void Dispose()
     {

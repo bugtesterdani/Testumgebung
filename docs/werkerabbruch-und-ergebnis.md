@@ -36,8 +36,9 @@ Im Entwicklungsmodus (`--development`) und bei einer Simulationskonfiguration
 steht „Notabschaltung auslösen“ bereit. Der CLI-Szenarioschlüssel
 `emergencyAfterSeconds` löst denselben Ablauf nach verstrichener Echtzeit aus.
 Die Desktop-Anwendung überwacht während aktiver Prüfungen automatisch, ob Eingaben
-noch verarbeitet werden und ein Werkerabbruch wirkt (siehe unten). Die ESC-Anbindung
-ist eine nachfolgende Erweiterung.
+noch verarbeitet werden und ein Werkerabbruch wirkt (siehe unten). Über ESC ist
+zusätzlich ein Werkerabbruch beziehungsweise eine unabhängige Notabschaltung möglich;
+die Bedienung ist im [Werkerhandbuch](handbuch/werker.md#esc-taste) beschrieben.
 
 ## Automatischer Sicherheits-Watchdog
 

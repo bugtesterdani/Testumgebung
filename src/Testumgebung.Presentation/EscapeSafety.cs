@@ -4,6 +4,7 @@ public sealed record EscapeKeySnapshot(long Press, long Started, long? Released,
 public interface IEscapeKeySource
 {
     EscapeKeySnapshot Read();
+    IReadOnlyList<EscapeKeySnapshot> ReadCompleted() => [];
 }
 
 /// <summary>Single keyboard writer, atomic snapshots; repeats never restart the hold deadline.</summary>
@@ -11,7 +12,14 @@ public sealed class EscapeKeySignal(TimeProvider? timeProvider = null)
 {
     private readonly TimeProvider _clock = timeProvider ?? TimeProvider.System;
     private EscapeKeySnapshot _state = new(0, 0, 0, false, false);
+    private readonly System.Collections.Concurrent.ConcurrentQueue<EscapeKeySnapshot> _completed = new();
     public EscapeKeySnapshot Read(bool foreground) => Volatile.Read(ref _state) with { Foreground = foreground };
+    public IReadOnlyList<EscapeKeySnapshot> ReadCompleted(bool foreground)
+    {
+        var result = new List<EscapeKeySnapshot>();
+        while (result.Count < 64 && _completed.TryDequeue(out var key)) result.Add(key with { Foreground = foreground });
+        return result;
+    }
     public void KeyDown(bool foreground)
     {
         var state = Volatile.Read(ref _state);
@@ -26,7 +34,9 @@ public sealed class EscapeKeySignal(TimeProvider? timeProvider = null)
     {
         var state = Volatile.Read(ref _state);
         if (state.Released is not null) return;
-        Volatile.Write(ref _state, state with { Released = _clock.GetTimestamp(), Eligible = state.Eligible && foreground });
+        var completed = state with { Released = _clock.GetTimestamp(), Eligible = state.Eligible && foreground };
+        Volatile.Write(ref _state, completed);
+        _completed.Enqueue(completed);
     }
 }
 
@@ -41,6 +51,7 @@ public sealed class EscapeSafetyStateMachine(TimeProvider? timeProvider = null)
     private bool _consumed;
     public EscapeDecision Evaluate(EscapeKeySnapshot key, TimeSpan probeWaitAtPress, TimeSpan currentProbeWait)
     {
+        if (key.Press < _press) return new(EscapeAction.None);
         if (key.Press != _press) { _press = key.Press; _consumed = false; }
         if (key.Press == 0 || _consumed) return new(EscapeAction.None);
         if (!key.Eligible || !key.Foreground) { _consumed = true; return new(EscapeAction.None); }

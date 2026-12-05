@@ -136,13 +136,20 @@ public sealed class SafetyWatchdog : IDisposable
     {
         if (_escape is null) return false;
         var key = _escape.Read();
+        foreach (var completed in _escape.ReadCompleted())
+            if (EvaluateEscape(completed)) return true;
+        return EvaluateEscape(key);
+    }
+    private bool EvaluateEscape(EscapeKeySnapshot key)
+    {
         var answer = Volatile.Read(ref _answer);
         var wasOpen = _pendingProbe != 0 && key.Started >= _probeStarted &&
             (answer.Probe != _pendingProbe || answer.Time > key.Started);
         var atPress = wasOpen ? _clock.GetElapsedTime(_probeStarted, key.Started) : TimeSpan.Zero;
         var decision = _escapeState.Evaluate(key, atPress, ProbeWait());
         if (decision.Action != EscapeAction.Emergency) return false;
-        Fire(new(EmergencyTrigger.Escape, _clock.GetUtcNow(), null, decision.Message!), ProbeWait());
+        var currentWait = ProbeWait();
+        Fire(new(EmergencyTrigger.Escape, _clock.GetUtcNow(), null, decision.Message!), currentWait > atPress ? currentWait : atPress);
         return true;
     }
     private void Fire(EmergencyCause cause, TimeSpan wait)

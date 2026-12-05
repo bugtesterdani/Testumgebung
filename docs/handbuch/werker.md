@@ -31,6 +31,28 @@ Bei Endlosschleifen zeigt der Fortschritt den aktuellen Prüfling und die Durchl
 
 ## Werkerabbruch
 
+### ESC-Taste
+
+ESC wirkt nur, solange ein Fenster der Testumgebung im Vordergrund ist:
+
+- **Kurz drücken:** Werkerabbruch des gewählten laufenden Prüfplatzes, wie die
+  Schaltfläche „Werkerabbruch“. Dies gilt in der Werkeransicht, im Protokoll und
+  im Debugger. Im Editor, auf anderen Einstellungsseiten und ohne laufende Prüfung
+  wird kein Lauf abgebrochen.
+- **Dialog oder Popup offen:** Ein kurzer Druck dient zuerst dessen normaler
+  ESC-Funktion und bricht keinen Lauf ab. Auch bestehende Funktionen wie das
+  Verlassen der Vollbildübersicht oder das Abbrechen einer Kurvenbearbeitung
+  behalten Vorrang.
+- **Mindestens 2 Sekunden halten:** sofortige **PC-weite Notabschaltung**, auch im
+  Leerlauf oder in einer Debug-Pause. Alle Prüfplätze werden gemeinsam abgeschaltet.
+- **ESC bei blockierter Oberfläche:** Ist das Eingabe-Prüfsignal bereits länger
+  als eine Sekunde unbeantwortet, löst ESC die PC-weite Notabschaltung aus, ohne
+  auf die Oberfläche zu warten.
+
+Die Notabschaltung über ESC zählt als Werkerabbruch. Das Banner nennt den Grund;
+die anschließende begründete Quittierung gilt PC-weit. Die Tastenerfassung läuft
+auf einem eigenen Thread und benötigt keine zusätzlichen Windows-Rechte.
+
 ### PC-weite Notabschaltung
 
 Bei einer PC-weiten Notabschaltung werden alle Prüfplätze gleichzeitig gestoppt.

@@ -77,8 +77,11 @@ public partial class MainWindow : Window
             stations: coordinator, stationStore: exampleMode ? null : stationStore,
             operatorAudio: new Audio.OperatorAudioPlayer(), emergencyLog: _faultLog);
         Shell.DevelopmentMode = developmentMode;
-        Shell.StartSafetyWatchdog();
-        Closed += (_, _) => Shell.StopSafetyWatchdog();
+        var escapeHook = new EscapeKeyHook();
+        try { escapeHook.Start(); Shell.StartSafetyWatchdog(escape: escapeHook); }
+        catch { escapeHook.Dispose(); throw; }
+        _ = new EscapeAbortBehavior(this, () => _closing ? null : Shell.CaptureEscapeAbort());
+        Closed += (_, _) => { Shell.StopSafetyWatchdog(); escapeHook.Dispose(); };
         _remoteStationId = startup is null && !developmentMode ? RemoteSettingsClient.StationIdFromEnvironment() : null;
         Shell.ReleasesPage?.Sources.ConfigureAuthentication(new SourceCredentialStore(SourceCredentialStore.DefaultFile, new RepositorySecretProtector()));
         ConfigureExampleMode(exampleMode);
