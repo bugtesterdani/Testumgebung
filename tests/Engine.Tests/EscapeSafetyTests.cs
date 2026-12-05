@@ -18,8 +18,14 @@ public sealed class EscapeSafetyTests
     {
         public EscapeKeySignal Signal { get; } = new(clock);
         public bool Foreground = true;
+        public Action? AfterDrain;
         public EscapeKeySnapshot Read() => Signal.Read(Foreground);
-        public IReadOnlyList<EscapeKeySnapshot> ReadCompleted() => Signal.ReadCompleted(Foreground);
+        public IReadOnlyList<EscapeKeySnapshot> ReadCompleted()
+        {
+            var result = Signal.ReadCompleted(Foreground);
+            var after = AfterDrain; AfterDrain = null; after?.Invoke();
+            return result;
+        }
     }
     private sealed class Dispatcher : IUiDispatcher
     {
@@ -153,6 +159,29 @@ public sealed class EscapeSafetyTests
         f.Tick();
         Assert.Equal("ESC bei blockierter Oberfläche", Assert.Single(f.Trips).Cause.Message);
         Assert.True(f.Trips[0].ProbeWait >= TimeSpan.FromSeconds(1.1));
+    }
+
+    [Fact]
+    public void TapDuringRecoveredProbeTransitionStillUsesOriginalProbeAge()
+    {
+        using var f = new Fixture(); f.Tick(); f.Clock.Advance(1.2);
+        f.Source.AfterDrain = () =>
+        {
+            f.Source.Signal.KeyDown(true); f.Clock.Advance(.01); f.Source.Signal.KeyUp(true);
+            f.Clock.Advance(.01); f.Dispatcher.Answer();
+        };
+        f.Tick(); Assert.Empty(f.Trips);
+        f.Tick();
+        Assert.Equal("ESC bei blockierter Oberfläche", Assert.Single(f.Trips).Cause.Message);
+        Assert.Equal(TimeSpan.FromSeconds(1.2), f.Trips[0].ProbeWait);
+    }
+
+    [Fact]
+    public void NewPressAfterProbeRecoveryDoesNotInheritOldStall()
+    {
+        using var f = new Fixture(); f.Tick(); f.Clock.Advance(1.2); f.Dispatcher.Answer(); f.Tick();
+        f.Clock.Advance(.01); f.Source.Signal.KeyDown(true); f.Clock.Advance(.01); f.Source.Signal.KeyUp(true);
+        f.Dispatcher.Answer(); f.Tick(); Assert.Empty(f.Trips);
     }
 
     [Fact]

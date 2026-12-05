@@ -13,6 +13,7 @@ using Testumgebung.Persistence;
 using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation.ViewModels;
 using Testumgebung.Presentation.Mvvm;
+using Testumgebung.Presentation.Releases;
 
 namespace Testumgebung.Desktop.UiTests;
 
@@ -185,7 +186,9 @@ public sealed class EscapeKeyTests
         var project = new TestProject(new TestDefinition("ESC", "1", new("init", "Init"), new GroupDefinition("loop", "Loop").Add(wait), new("fin", "Ende")));
         var setup = StationSetup.Default(project, 2);
         var coordinator = new StationCoordinator(setup, new Testumgebung.Hardware.ResourceManager());
-        var shell = new ShellViewModel(new WpfUiDispatcher(dispatcher), project: project, clock: SystemClock.Instance, stations: coordinator);
+        var identity = IdentityServices.Simulated(() => "ESC-Test");
+        Assert.True(identity.Session.SignInAsync().GetAwaiter().GetResult());
+        var shell = new ShellViewModel(new WpfUiDispatcher(dispatcher), project: project, clock: SystemClock.Instance, stations: coordinator, identity: identity);
         var a = shell.Stations[0]; var b = shell.Stations[1];
         Assert.Null(shell.CaptureEscapeAbort());
         var first = a.StartSimulationAsync(); var second = b.StartSimulationAsync();
@@ -194,7 +197,8 @@ public sealed class EscapeKeyTests
         try
         {
             Until(dispatcher, () => a.IsRunning && b.IsRunning && a.RunTask is not null && b.RunTask is not null);
-            shell.Page = ShellPage.Editor; Key(box); Sta.Flush(dispatcher); Assert.False(a.IsAborting);
+            shell.Page = ShellPage.Editor; Assert.Equal(ShellPage.Editor, shell.Page);
+            Key(box); Sta.Flush(dispatcher); Assert.False(a.IsAborting);
             shell.Page = ShellPage.Operator; shell.SelectedStation = a;
             Key(box); shell.SelectedStation = b;
             Until(dispatcher, () => first.IsCompleted && a.LastStatus is not null);
@@ -203,6 +207,36 @@ public sealed class EscapeKeyTests
         }
         finally { a.RequestAbort(); b.RequestAbort(); Until(dispatcher, () => first.IsCompleted && second.IsCompleted); window.Close(); }
     });
+
+    [Fact]
+    public async Task ProcessExitRemovesHookBeforeClrThreadTeardown()
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            using var process = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "EscapeHookProbe.exe"))
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            try
+            {
+                var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                Assert.True(process.ExitCode == 0, await output + await errors);
+                Assert.Contains("hook-ready", await output);
+            }
+            finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+        }
+    }
+
+    [Fact]
+    public void DispatcherShutdownRemovesHookEvenWithoutWindowClosed()
+    {
+        EscapeKeyHook? hook = null;
+        try
+        {
+            Sta.Run(_ => { hook = new EscapeKeyHook(); hook.Start(); Assert.True(hook.IsRunning); });
+            Assert.NotNull(hook); Assert.False(hook.IsRunning);
+        }
+        finally { hook?.Dispose(); }
+    }
 
     [Fact]
     public void NativeHookInstallsOnDedicatedThreadAndUnhooksOnDispose()

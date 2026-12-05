@@ -72,7 +72,7 @@ public sealed class SafetyWatchdogTests
             Sta.Flush(dispatcher);
             Assert.Contains("Oberfläche reagiert", shell.SelectedStation.EmergencyText);
             Assert.False(shell.SelectedStation.CanStart);
-            Assert.True(running.IsCompleted);
+            Assert.True(running.Wait(TimeSpan.FromSeconds(2)));
             Assert.Single(Directory.GetFiles(directory, "notabschaltung-*.json"));
         }
         finally

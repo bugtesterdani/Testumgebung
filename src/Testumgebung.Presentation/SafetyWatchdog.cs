@@ -35,6 +35,8 @@ public sealed class SafetyWatchdog : IDisposable
     private readonly EscapeSafetyStateMachine _escapeState;
     private sealed record ProbeAnswer(long Probe, long Time);
     private ProbeAnswer _answer = new(0, 0);
+    private sealed record ProbeInterval(long Started, long Answered);
+    private ProbeInterval? _previousProbe;
     private readonly ManualResetEvent _stop = new(false);
     private Thread? _thread;
     private long _nextProbe, _pendingProbe, _probeStarted;
@@ -124,9 +126,12 @@ public sealed class SafetyWatchdog : IDisposable
             return;
         }
         if (_pendingProbe != 0 && _clock.GetElapsedTime(_probeStarted, now) < TimeSpan.FromMilliseconds(500)) return;
+        var previousAnswer = Volatile.Read(ref _answer);
+        if (_pendingProbe != 0 && previousAnswer.Probe == _pendingProbe)
+            _previousProbe = new(_probeStarted, previousAnswer.Time);
         var probe = ++_nextProbe;
         _pendingProbe = probe;
-        _probeStarted = now;
+        _probeStarted = _clock.GetTimestamp();
         _dispatcher.PostInput(() => Volatile.Write(ref _answer, new(probe, _clock.GetTimestamp())));
     }
 
@@ -142,15 +147,23 @@ public sealed class SafetyWatchdog : IDisposable
     }
     private bool EvaluateEscape(EscapeKeySnapshot key)
     {
-        var answer = Volatile.Read(ref _answer);
-        var wasOpen = _pendingProbe != 0 && key.Started >= _probeStarted &&
-            (answer.Probe != _pendingProbe || answer.Time > key.Started);
-        var atPress = wasOpen ? _clock.GetElapsedTime(_probeStarted, key.Started) : TimeSpan.Zero;
+        var atPress = ProbeWaitAt(key.Started);
         var decision = _escapeState.Evaluate(key, atPress, ProbeWait());
         if (decision.Action != EscapeAction.Emergency) return false;
         var currentWait = ProbeWait();
         Fire(new(EmergencyTrigger.Escape, _clock.GetUtcNow(), null, decision.Message!), currentWait > atPress ? currentWait : atPress);
         return true;
+    }
+    private TimeSpan ProbeWaitAt(long timestamp)
+    {
+        var answer = Volatile.Read(ref _answer);
+        var wasOpen = _pendingProbe != 0 && timestamp >= _probeStarted &&
+            (answer.Probe != _pendingProbe || answer.Time > timestamp);
+        var wait = wasOpen ? _clock.GetElapsedTime(_probeStarted, timestamp) : TimeSpan.Zero;
+        // A probe may recover and be replaced just after the keyboard snapshot was read.
+        if (_previousProbe is not { } previous || timestamp < previous.Started || timestamp >= previous.Answered) return wait;
+        var earlier = _clock.GetElapsedTime(previous.Started, timestamp);
+        return earlier > wait ? earlier : wait;
     }
     private void Fire(EmergencyCause cause, TimeSpan wait)
     {
