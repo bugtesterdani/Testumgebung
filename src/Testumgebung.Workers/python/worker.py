@@ -14,7 +14,9 @@ import json
 import hashlib
 import importlib.metadata
 import keyword
+import os
 import queue
+import signal
 import sys
 import threading
 import time
@@ -30,6 +32,23 @@ _cancelled = set()
 _replies = queue.Queue()
 _requests = queue.Queue()
 _write_lock = threading.Lock()
+_interrupt_started = False
+
+
+def _claim_interrupt():
+    global _interrupt_started
+    # Signals execute on the main thread; another thread's cancellation must not mask them.
+    if threading.current_thread() is not threading.main_thread():
+        return False
+    if _interrupt_started:
+        return False
+    _interrupt_started = True
+    return True
+
+
+def _interrupt_signal(signum, frame):
+    if _claim_interrupt():
+        raise KeyboardInterrupt
 
 
 def send(message):
@@ -62,6 +81,12 @@ def _reader():
 
 class Cancelled(Exception):
     """Kooperativer Abbruch (Werkerabbruch)."""
+
+    def __init__(self, *args):
+        # Claim before unwinding into user finally blocks; the reader's pending
+        # cancellation alone must not suppress signals for noncooperative code.
+        _claim_interrupt()
+        super().__init__(*args)
 
 
 class HostError(Exception):
@@ -166,7 +191,10 @@ def _api(ctx):
             time.sleep(min(0.05, max(0.0, end - time.time())))
 
     def cancelled():
-        return ctx.id in _cancelled
+        requested = ctx.id in _cancelled
+        if requested:
+            _claim_interrupt()
+        return requested
 
     def dev(op, resource, **kw):
         args = {"resource": resource}
@@ -296,7 +324,7 @@ def _dbg_snapshot(frame, offset, api_names):
     return snap
 
 
-class _DebugStop(Exception):
+class _DebugStop(Cancelled):
     """Abbruch durch den Debugger (Stopp-Befehl am Haltepunkt)."""
 
 
@@ -336,6 +364,8 @@ def _user_line(tb, offset):
 
 
 def _invoke(msg):
+    global _interrupt_started
+    _interrupt_started = False  # A reused worker must allow the next invocation to be interrupted.
     inv = msg["id"]
     variables = msg.get("vars", [])
     code, offset, names, error = _compile(msg.get("source", ""), variables)
@@ -419,6 +449,12 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
+    signal.signal(signal.SIGINT, _interrupt_signal)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, _interrupt_signal)
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stdout = sys.stderr  # print() im Nutzercode darf das Protokoll nicht stören

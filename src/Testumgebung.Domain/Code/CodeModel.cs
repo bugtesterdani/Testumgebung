@@ -237,6 +237,9 @@ public interface ICodeRuntime
 {
     /// <summary>Stop existing workers; concrete pools remain usable after an acknowledged emergency.</summary>
     void EmergencyStop() { if (this is IDisposable disposable) disposable.Dispose(); }
+    IReadOnlyList<Testumgebung.Domain.Processes.ProcessTerminationResult> EmergencyStop(TimeSpan grace) { EmergencyStop(); return []; }
+    void PrepareEmergencyStop() { }
+    void AcknowledgeEmergencyStop() { }
     /// <summary>Laufbezogene Python-Auswahl; andere Sprachen bleiben unverändert.</summary>
     ICodeRuntime WithPythonEnvironment(string? programVenv, string? variableVenv) => this;
 

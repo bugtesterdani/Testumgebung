@@ -229,3 +229,52 @@ beenden gebundene Prozesse; unabhängige Prozesse bleiben bestehen.
 
 Prozessausgabe, laufend geschriebene Logdateien und eigene Python-/C#-Meldungen können
 mit Status und Prozentwert angezeigt werden. [Anleitung und Regeln](live-log-und-fortschritt.md).
+
+## PC-weite Notabschaltung
+
+Die Notabschaltung erfasst alle von Läufen gestarteten Prozesse auf diesem PC,
+einschließlich **Unabhängig** und noch laufender Prozesse bereits abgeschlossener
+Läufe. Beim normalen Laufende und Werkerabbruch bleibt das bisherige Verhalten
+erhalten: unabhängige Prozesse laufen weiter. Neue Prozessstarts und Codeaufrufe
+sind während der Notabschaltung bis zur Quittierung gesperrt; alte Läufe bleiben
+auch danach gesperrt.
+
+Unter Windows startet der Prozesshost jedes Ziel in einer eigenen Prozessgruppe
+und einem Job-Objekt. Seine isolierte Konsole verhindert, dass die Signale andere
+Prüfprogramme oder die Konsole der Anwendung treffen. Vor dem harten Beenden werden
+`WM_CLOSE` an alle Top-Level-Fenster, `Ctrl+Break` an die Zielgruppe und `Ctrl+C`
+über deren Konsole versucht. Ein separater Signalhelfer verbindet die Konsolen
+nacheinander; die Anwendung hängt ihre eigene Konsole dabei nicht um.
+
+Die Einstellung **GnadenfristProzesse** (Standard 2 Sekunden) gilt gemeinsam für
+die Prozesse, nicht nacheinander je Prozess. Danach werden verbleibende Jobs und
+ihre Kindprozesse hart beendet. Code-Worker bekommen zusätzlich ihre
+Abbruchnachricht. Ihr harter Abschalttermin läuft bereits vor dem Senden, damit
+auch eine blockierte Eingabepipe ihn nicht verhindert. Das Abbruchzeitlimit eines
+Codebausteins verlängert oder verkürzt diese Notabschaltungsfrist nicht.
+Der erste Geräte-Abschaltversuch läuft gleichzeitig; nach dem Prozessende folgt
+der zweite Geräte-Abschaltversuch.
+
+Das Protokoll und das Abschaltergebnis enthalten je Prozess die Signalversuche
+und das Ergebnis: bereits beendet, auf Signal beendet, hart beendet oder Fehler.
+Ein nicht verfügbares Signal bedeutet nicht automatisch, dass der Prozess weiter
+läuft; entscheidend ist das bestätigte Prozessende. Programme dürfen Signale
+ignorieren. Windows bestätigt mit dem Senden auch nicht die Ausführung ihrer
+Aufräumroutine.
+
+Die Windows-Tests belegen folgende Fälle:
+
+| Prozessart | Geprüfte Wirkung |
+| --- | --- |
+| Konsolenprogramm mit Break-Handler | `Ctrl+Break` führt die Aufräumroutine aus und beendet sauber. |
+| Python-Skript mit `KeyboardInterrupt`-Behandlung | `Ctrl+C` erreicht die Behandlung und schreibt den Aufräumnachweis. Im Test ignoriert das Skript zusätzlich `SIGBREAK`, damit der ebenfalls versuchte Break es nicht vorher beendet. |
+| Fensterprogramm | `WM_CLOSE` erreicht das Fenster und beendet es sauber. |
+| Programm, das Signale ignoriert, mit Kindprozess | Nach der gemeinsamen Frist werden beide hart beendet, gebunden und unabhängig. |
+| Code-Worker mit blockiertem stdin oder endlos laufendem C#-Code | Der harte Abschalttermin bleibt wirksam. |
+
+In neuen Windows-Prozessgruppen ist `Ctrl+C` zunächst deaktiviert. Die
+mitgelieferten Worker und der Python-Prozessstarter aktivieren es ausdrücklich.
+Andere Konsolenprogramme müssen es selbst aktivieren bzw. einen passenden
+Handler registrieren. Python-Skripte, die aufräumen sollen, müssen auch den
+zusätzlich gesendeten Break berücksichtigen. Ein harter Prozessabbruch garantiert
+keine Ausführung von `finally` oder anderen Aufräumroutinen.

@@ -14,7 +14,7 @@ namespace Testumgebung.Workers;
 /// Ein isolierter Worker-Prozess mit JSON-Lines-Protokoll über stdin/stdout.
 /// Nachrichten mit einer <c>id</c> werden an den registrierten Empfänger verteilt.
 /// </summary>
-public sealed class WorkerProcess : IDisposable
+public sealed partial class WorkerProcess : IDisposable, IProcessTerminationTarget
 {
     private readonly Process _process;
     private readonly object _writeLock = new();
@@ -31,9 +31,9 @@ public sealed class WorkerProcess : IDisposable
     /// <summary>Wird ausgelöst, wenn der Prozess endet (regulär, Absturz oder Kill).</summary>
     public event Action<WorkerProcess>? Exited;
 
-    public bool IsAlive => _disposed == 0 && !_process.HasExited;
+    public bool IsAlive => Volatile.Read(ref _disposed) == 0 && !ProcessTerminationBatch.Exited(_process);
 
-    public int ProcessId => _process.Id;
+    public int ProcessId => ReadTargetId();
 
     /// <summary>Beschreibung der Laufzeit aus der „hello“-Nachricht.</summary>
     public Task<string> RuntimeInfo => _hello.Task;
@@ -43,7 +43,8 @@ public sealed class WorkerProcess : IDisposable
         get { lock (_stderr) return _stderr.ToString(); }
     }
 
-    public static WorkerProcess Start(string fileName, IEnumerable<string> arguments, IDictionary<string, string>? environment = null)
+    public static WorkerProcess Start(string fileName, IEnumerable<string> arguments, IDictionary<string, string>? environment = null,
+        string? processHost = null, Action<WorkerProcess>? onStarted = null)
     {
         var info = new ProcessStartInfo(fileName)
         {
@@ -63,10 +64,20 @@ public sealed class WorkerProcess : IDisposable
         if (environment is not null)
             foreach (var (key, value) in environment) info.Environment[key] = value;
 
-        var process = new Process { StartInfo = info, EnableRaisingEvents = true };
+        var plan = new WorkerLaunchPlan(info, processHost);
+        var process = new Process { StartInfo = plan.Start, EnableRaisingEvents = true };
         var worker = new WorkerProcess(process);
+        worker._directory = plan.Directory; worker._signalHost = plan.SignalHost; worker._name = Path.GetFileName(fileName);
         process.Exited += (_, _) => worker.OnExited();
-        if (!process.Start()) throw new InvalidOperationException($"Worker '{fileName}' konnte nicht gestartet werden.");
+        try
+        {
+            if (!process.Start()) throw new InvalidOperationException($"Worker '{fileName}' konnte nicht gestartet werden.");
+            worker._hostId = process.Id;
+            if (plan.Directory is not null) worker._job = ProcessJob.Attach(process);
+            onStarted?.Invoke(worker); // Publish before the proxy is allowed to start executable user code.
+            plan.SendStartup(process, () => worker.EmergencyStopping);
+        }
+        catch { worker.EmergencyStop(); worker.Dispose(); throw; }
         process.StandardInput.AutoFlush = true;
         _ = Task.Run(worker.ReadLoopAsync);
         process.ErrorDataReceived += (_, eventArgs) =>
@@ -100,13 +111,7 @@ public sealed class WorkerProcess : IDisposable
     /// <summary>Prozessabbruch (Timeout-Strategie für nicht kooperativen Fremdcode).</summary>
     public void Kill()
     {
-        try
-        {
-            if (!_process.HasExited) _process.Kill(entireProcessTree: true);
-        }
-        catch (InvalidOperationException)
-        {
-        }
+        EmergencyStop();
     }
 
     private async Task ReadLoopAsync()
@@ -142,16 +147,20 @@ public sealed class WorkerProcess : IDisposable
 
     private void OnExited()
     {
+        // Keep the Process handle readable until startup can report a failed target launch.
+        // Closing the job still reaps descendants of a worker that exited normally.
+        if (!EmergencyStopping) _job?.Dispose();
         _hello.TrySetException(new InvalidOperationException("Worker beendet: " + StandardError.Trim()));
         Exited?.Invoke(this);
     }
 
     public void Dispose()
     {
+        if (EmergencyStopping && Volatile.Read(ref _terminationFinished) == 0) { Volatile.Write(ref _disposeRequested, 1); return; }
         if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
         try
         {
-            if (!_process.HasExited)
+            if (!_process.HasExited && !EmergencyStopping)
             {
                 lock (_writeLock) _process.StandardInput.WriteLine("{\"t\":\"exit\"}");
                 if (!_process.WaitForExit(1000)) _process.Kill(entireProcessTree: true);
@@ -160,13 +169,19 @@ public sealed class WorkerProcess : IDisposable
         catch (Exception ex) when (ex is InvalidOperationException or IOException)
         {
         }
+        _job?.Dispose();
         _process.Dispose();
+        if (_directory is not null)
+        {
+            try { Directory.Delete(_directory, true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trace.TraceWarning(ex.Message); }
+        }
     }
 
     /// <summary>Bypass a writer held by an unresponsive worker; no cooperative protocol or writer lock.</summary>
     public void EmergencyStop()
     {
-        try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); }
+        try { if (_job is not null) _job.Terminate(); else if (!_process.HasExited) _process.Kill(entireProcessTree: true); }
         catch (InvalidOperationException) { }
     }
 }

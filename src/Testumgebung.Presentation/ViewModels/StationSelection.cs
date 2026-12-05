@@ -97,7 +97,7 @@ public sealed partial class StationViewModel
         StationName = Name,
             LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
         EmergencyStop = _coordinator?.Setup.Sicherheit.Notabschaltung ?? new(),
-        EmergencyRegistry = _coordinator?.EmergencyRuns,
+        EmergencyRegistry = _coordinator?.EmergencyRuns, ProcessCatalog = _coordinator?.Processes,
         CodeRuntime = _codeRuntime,
     };
 }

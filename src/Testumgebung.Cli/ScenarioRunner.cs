@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file
  * @brief Führt ein Prüfprogramm mit einem Szenario in der Projektsimulation aus und vergleicht mit den Erwartungen.
  */
@@ -53,7 +53,7 @@ public static class ScenarioRunner
             CodeRuntime = runtime,
             StationName = "Simulation",
             Clock = scenario.RealTime ? SystemClock.Instance : new VirtualClock(),
-            EmergencyRegistry = emergencyStations.EmergencyRuns,
+            EmergencyRegistry = emergencyStations.EmergencyRuns, ProcessCatalog = emergencyStations.Processes,
         }, runId: "Szenario");
         op.Run = run;
 
@@ -116,7 +116,8 @@ public static class ScenarioRunner
     {
         timer = null;
         if (scenario.EmergencyAfterSeconds is not { } seconds) return null;
-        var emergency = new EmergencyStop(stations, runtime.EmergencyStop, error => { lock (trace) trace.AppendLine(error.Message); });
+        var emergency = new EmergencyStop(stations, grace => runtime.EmergencyStop(grace), error => { lock (trace) trace.AppendLine(error.Message); },
+            runtime.PrepareEmergencyStop, runtime.AcknowledgeEmergencyStop);
         timer = new Thread(() =>
         {
             try

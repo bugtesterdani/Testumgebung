@@ -220,7 +220,7 @@ public sealed partial class StationViewModel
             StationName = Name,
             LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
             EmergencyStop = _coordinator?.Setup.Sicherheit.Notabschaltung ?? new(),
-            EmergencyRegistry = _coordinator?.EmergencyRuns,
+            EmergencyRegistry = _coordinator?.EmergencyRuns, ProcessCatalog = _coordinator?.Processes,
             CodeRuntime = _codeRuntime,
             PythonVenv = pythonVenv,
             ExpectedPythonFingerprint = _runPythonFingerprint,
@@ -412,7 +412,7 @@ public sealed partial class StationViewModel
             StationName = Name,
             LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
             EmergencyStop = _coordinator?.Setup.Sicherheit.Notabschaltung ?? new(),
-            EmergencyRegistry = _coordinator?.EmergencyRuns,
+            EmergencyRegistry = _coordinator?.EmergencyRuns, ProcessCatalog = _coordinator?.Processes,
             CodeRuntime = _codeRuntime,
         }, runId: $"{Name.Replace(' ', '-')}-Debug-{Guid.NewGuid():N}");
     }

@@ -47,6 +47,7 @@ public static class Program
 
     public static Task<int> Main(string[] args)
     {
+        if (args is ["--signal-processes", var input, var output]) return Task.FromResult(ConsoleSignalHost.Run(input, output));
         if (args is ["--process-proxy"]) return ExternalProcessHost.ProxyAsync();
         if (args.Length >= 5 && args[0] == "--managed-main") return ExternalProcessHost.ManagedAsync(args);
         return RunCodeWorkerAsync();
@@ -55,6 +56,7 @@ public static class Program
     // The external-program entry routes do not share the code worker's wire protocol.
     private static async Task<int> RunCodeWorkerAsync()
     {
+        Testumgebung.Workers.WindowsWorkerSignals.Register(() => { foreach (var cancellation in Running.Values) _ = cancellation.CancelAsync(); });
         Console.InputEncoding = new UTF8Encoding(false);
         var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         Out = stdout;

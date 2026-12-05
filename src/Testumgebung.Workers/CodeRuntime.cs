@@ -56,13 +56,15 @@ public sealed class CodeRuntimeOptions
 /// Kooperativer Abbruch, danach Prozessabbruch nach Timeout. Rückrufe (Variablen, Hardware, Werker)
 /// laufen über den Host, damit Ressourcenlocks sprachübergreifend gelten.
 /// </summary>
-public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRuntime, IDisposable
+public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRuntime, IDisposable
 {
     private readonly CodeRuntimeOptions _options = options ?? new CodeRuntimeOptions();
     private readonly ConcurrentDictionary<CodeLanguage, ConcurrentQueue<WorkerProcess>> _idle = new();
     private readonly ConcurrentDictionary<WorkerProcess, byte> _all = new();
     private int _disposed;
     private long _emergencyEpoch;
+    private int _emergencyBlocked;
+    private CodeRuntime? _emergencyOwner;
     private readonly object _poolGate = new();
     private readonly ConcurrentDictionary<string, CodeRuntime> _pythonEnvironments = new(StringComparer.OrdinalIgnoreCase);
 
@@ -70,6 +72,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
 
     public ICodeRuntime WithPythonEnvironment(string? programVenv, string? variableVenv)
     {
+        CheckEmergencyBlocked();
         var epoch = Volatile.Read(ref _emergencyEpoch);
         lock (_poolGate)
         {
@@ -84,9 +87,11 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                     WorkerDirectory = _options.WorkerDirectory,
                     MaxIdleWorkers = _options.MaxIdleWorkers,
                 });
+                python._emergencyOwner = this;
                 _pythonEnvironments.TryAdd(executable, python);
             }
             CheckEmergencyEpoch(epoch);
+            CheckEmergencyBlocked();
             return new PythonRunRuntime(this, python);
         }
     }
@@ -127,6 +132,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
     {
         lock (_poolGate)
         {
+            CheckEmergencyBlocked();
             CheckEmergencyEpoch(epoch);
             language = PoolKey(language);
             ObjectDisposedException.ThrowIf(_disposed == 1, this);
@@ -136,14 +142,12 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                 if (workerProcess.IsAlive) return workerProcess;
                 Forget(workerProcess);
             }
-            var worker = StartWorker(language);
+            var worker = StartWorker(language, epoch);
             if (Volatile.Read(ref _emergencyEpoch) != epoch)
             {
                 worker.EmergencyStop();
                 throw new EmergencyStopException("Notabschaltung während des Worker-Starts.");
             }
-            _all[worker] = 0;
-            worker.Exited += Forget;
             return worker;
         }
     }
@@ -152,6 +156,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
     {
         lock (_poolGate)
         {
+            if (worker.EmergencyStopping) return;
             language = PoolKey(language);
             var queue = _idle.GetOrAdd(language, _ => new ConcurrentQueue<WorkerProcess>());
             if (_disposed == 0 && worker.IsAlive && queue.Count < _options.MaxIdleWorkers) queue.Enqueue(worker);
@@ -163,9 +168,14 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
         }
     }
 
-    private void Forget(WorkerProcess worker) => _all.TryRemove(worker, out _);
+    private void Forget(WorkerProcess worker)
+    {
+        _all.TryRemove(worker, out _);
+        if (worker.EmergencyStopping && worker.TerminationFinished)
+        { _emergencyWorkers.TryRemove(worker, out _); worker.Dispose(); }
+    }
 
-    private WorkerProcess StartWorker(CodeLanguage language)
+    private WorkerProcess StartWorker(CodeLanguage language, long epoch)
     {
         switch (language)
         {
@@ -180,7 +190,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                     python = PythonProcessPath.Resolve(python);
                     try
                     {
-                        return WorkerProcess.Start(python, ["-u", script]);
+                        return LaunchWorker(python, ["-u", script], null, epoch);
                     }
                     catch (System.ComponentModel.Win32Exception ex)
                     {
@@ -189,7 +199,7 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                 }
             case CodeLanguage.Cpp or CodeLanguage.LabView:
                 {
-                    return StartNativeWorker();
+                    return StartNativeWorker(epoch);
                 }
             case CodeLanguage.CSharp:
                 {
@@ -197,15 +207,15 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
                     var dll = Path.Combine(dir, "Testumgebung.Workers.CSharp.dll");
                     var exe = Path.Combine(dir, OperatingSystem.IsWindows() ? "Testumgebung.Workers.CSharp.exe" : "Testumgebung.Workers.CSharp");
                     if (!File.Exists(dll)) throw new CodeExecutionException($"C#-Worker nicht gefunden: {dll}");
-                    if (File.Exists(exe) && OperatingSystem.IsWindows()) return WorkerProcess.Start(exe, []);
-                    return WorkerProcess.Start(DotnetHost(), ["exec", dll]);
+                    if (File.Exists(exe) && OperatingSystem.IsWindows()) return LaunchWorker(exe, [], null, epoch);
+                    return LaunchWorker(DotnetHost(), ["exec", dll], null, epoch);
                 }
             default:
                 throw new CodeExecutionException($"Sprache {language} wird nicht unterstützt.");
         }
     }
 
-    private WorkerProcess StartNativeWorker()
+    private WorkerProcess StartNativeWorker(long epoch)
     {
         var dir = Path.Combine(_options.WorkerDirectory, "native");
         var dll = Path.Combine(dir, "Testumgebung.Workers.Native.dll");
@@ -221,9 +231,19 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
         }
         if (BundledToolchain.Debugger is { } gdb) env["TESTUMGEBUNG_GDB"] = gdb;
         if (_options.CppCacheDirectory is { Length: > 0 } cache) env["TESTUMGEBUNG_CPP_CACHE"] = cache;
-        if (File.Exists(exe) && OperatingSystem.IsWindows()) return WorkerProcess.Start(exe, [], env);
-        return WorkerProcess.Start(DotnetHost(), ["exec", dll], env);
+        if (File.Exists(exe) && OperatingSystem.IsWindows()) return LaunchWorker(exe, [], env, epoch);
+        return LaunchWorker(DotnetHost(), ["exec", dll], env, epoch);
     }
+
+    private WorkerProcess LaunchWorker(string executable, string[] arguments, IDictionary<string, string>? environment, long epoch)
+        => WorkerProcess.Start(executable, arguments, environment,
+            Path.Combine(_options.WorkerDirectory, "csharp", "Testumgebung.Workers.CSharp.exe"), worker =>
+            {
+                _all[worker] = 0;
+                worker.Exited += Forget;
+                try { CheckEmergencyEpoch(epoch); CheckEmergencyBlocked(); }
+                catch { worker.EmergencyStop(); throw; }
+            });
 
     private string DotnetHost()
     {
@@ -330,6 +350,8 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
     {
         var epoch = Volatile.Read(ref _emergencyEpoch);
         cancellationToken.ThrowIfCancellationRequested();
+        if (abortTimeout != Timeout.InfiniteTimeSpan && (abortTimeout < TimeSpan.Zero || abortTimeout.TotalMilliseconds > int.MaxValue))
+            throw new ArgumentOutOfRangeException(nameof(abortTimeout));
         request = Translate(request, out var pre);
         if (pre.FirstOrDefault(diagnostic => diagnostic.IsError) is { } blocking) throw new CodeExecutionException(blocking.Message);
         var worker = Lease(request.Language, epoch);
@@ -388,6 +410,21 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
 
         using var registration = cancellationToken.Register(() =>
         {
+            if (worker.EmergencyStopping) return; // The PC-wide grace deadline now owns termination.
+            if (abortTimeout != Timeout.InfiniteTimeSpan)
+                new Thread(() =>
+                {
+                    Thread.Sleep(abortTimeout);
+                    if (tcs.Task.IsCompleted || worker.EmergencyStopping) return;
+                    try
+                    {
+                        Volatile.Write(ref killed, 1);
+                        worker.Kill();
+                        tcs.TrySetResult(new CodeResult(ResultRating.NResult, new Dictionary<string, object?>(),
+                            Message: $"Code reagierte nicht auf den Abbruch – Worker-Prozess nach {abortTimeout.TotalSeconds:0.#} s beendet.", Cancelled: true));
+                    }
+                    catch (Exception ex) { tcs.TrySetException(new CodeExecutionException("Worker-Prozess konnte nicht beendet werden.", ex.ToString())); }
+                }) { IsBackground = true, Name = "Code-Abbruchtermin" }.Start();
             try
             {
                 worker.Send(new JsonObject { ["t"] = "cancel", ["id"] = id });
@@ -395,15 +432,6 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
             catch (InvalidOperationException)
             {
             }
-            _ = Task.Delay(abortTimeout).ContinueWith(_ =>
-            {
-                if (tcs.Task.IsCompleted) return;
-                Volatile.Write(ref killed, 1);
-                worker.Kill();
-                tcs.TrySetResult(new CodeResult(ResultRating.NResult, new Dictionary<string, object?>(),
-                    Message: $"Code reagierte nicht auf den Abbruch – Worker-Prozess nach {abortTimeout.TotalSeconds:0.#} s beendet.",
-                    Cancelled: true));
-            }, TaskScheduler.Default);
         });
 
         try
@@ -665,21 +693,6 @@ public sealed class CodeRuntime(CodeRuntimeOptions? options = null) : ICodeRunti
             _all.Clear();
             _idle.Clear();
         }
-    }
-
-    public void EmergencyStop()
-    {
-        Interlocked.Increment(ref _emergencyEpoch);
-        var errors = new ConcurrentQueue<Exception>();
-        var threads = _all.Keys.Select(worker => new Thread(() =>
-        {
-            try { worker.EmergencyStop(); } catch (Exception ex) { errors.Enqueue(ex); }
-        }) { IsBackground = true, Name = "Code-Worker stoppen" }).ToArray();
-        foreach (var thread in threads) thread.Start();
-        foreach (var runtime in _pythonEnvironments.Values) runtime.EmergencyStop();
-        _idle.Clear();
-        foreach (var thread in threads) thread.Join();
-        if (!errors.IsEmpty) throw new AggregateException("Code-Worker nicht vollständig beendet.", errors);
     }
 
     private void CheckEmergencyEpoch(long epoch)

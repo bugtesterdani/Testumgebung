@@ -38,21 +38,34 @@ internal static class ExternalProcessHost
             };
             foreach (var argument in request.Arguments) start.ArgumentList.Add(argument);
             foreach (var item in request.Environment) start.Environment[item.Key] = item.Value;
-            using var process = Process.Start(start) ?? throw new InvalidOperationException("Prozessstart fehlgeschlagen.");
-            using var inputCancellation = new CancellationTokenSource();
-            // Console streams can implement async reads synchronously on Windows.
-            // Keep stdin forwarding off the thread responsible for draining output.
-            var input = Task.Run(() => ForwardInputAsync(inputStream, process.StandardInput, inputCancellation.Token));
-            var output = request.CaptureOutput ? process.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()) : Task.CompletedTask;
-            var error = request.CaptureOutput ? process.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError()) : Task.CompletedTask;
-            await process.WaitForExitAsync();
-            inputCancellation.Cancel();
-            _ = input.ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
-            await Task.WhenAll(output, error);
-            return process.ExitCode;
+            if (OperatingSystem.IsWindows())
+            {
+                WindowsProcessGroup.PrepareConsole(inputEncoding.CodePage, request.ShowWindow);
+                using var target = WindowsProcessGroup.Start(start, Path.Combine(Path.GetDirectoryName(request.ErrorFile)!, "target.pid"));
+                await target.WaitForExitAsync();
+                return target.ExitCode;
+            }
+            return await PortableProxyAsync(start, inputStream, request.CaptureOutput);
         }
         catch (Exception ex) { return ReportError(request.ErrorFile, ex); }
     }
+
+    private static async Task<int> PortableProxyAsync(ProcessStartInfo start, Stream inputStream, bool capture)
+    {
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("Prozessstart fehlgeschlagen.");
+        using var inputCancellation = new CancellationTokenSource();
+        var input = Task.Run(() => ForwardInputAsync(inputStream, process.StandardInput, inputCancellation.Token));
+        var output = CopyOutputAsync(process, capture);
+        await process.WaitForExitAsync();
+        inputCancellation.Cancel();
+        _ = input.ContinueWith(task => { _ = task.Exception; }, TaskScheduler.Default);
+        await output;
+        return process.ExitCode;
+    }
+
+    private static Task CopyOutputAsync(Process process, bool capture) => capture
+        ? Task.WhenAll(process.StandardOutput.BaseStream.CopyToAsync(Console.OpenStandardOutput()),
+            process.StandardError.BaseStream.CopyToAsync(Console.OpenStandardError())) : Task.CompletedTask;
 
     private static async Task<string> ReadStartupAsync(Stream source)
     {
@@ -95,6 +108,7 @@ internal static class ExternalProcessHost
         var errorFile = args[3];
         try
         {
+            if (OperatingSystem.IsWindows()) WindowsProcessGroup.EnableControlC();
             System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
             Console.OutputEncoding = System.Text.Encoding.GetEncoding(args[4]);
             Console.InputEncoding = System.Text.Encoding.GetEncoding(args[4]);

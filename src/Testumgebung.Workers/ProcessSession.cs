@@ -17,20 +17,30 @@ public sealed class ProcessSession : IProcessSession
     private bool _disposed;
     private readonly int _capacity;
     private readonly Action? _checkAccess;
+    private readonly ProcessCatalog _catalog;
+    private readonly string _sessionId = Guid.NewGuid().ToString("N");
+    private int _emergency;
+    private void CheckAccess() { if (Volatile.Read(ref _emergency) != 0) throw new Testumgebung.Contracts.EmergencyStopException("Notabschaltung: Prozesssitzung gesperrt."); _checkAccess?.Invoke(); }
+    public void EnterEmergency() => Volatile.Write(ref _emergency, 1);
+    public IReadOnlyList<ProcessTerminationResult> TerminateAll(TimeSpan grace)
+    { EnterEmergency(); return _catalog.Terminate(grace, _sessionId); }
     /// <summary>Bounds retained handles and active processes; smaller limits are useful for constrained hosts.</summary>
-    public ProcessSession(int capacity = 128, Action? checkAccess = null)
+    public ProcessSession(int capacity = 128, Action? checkAccess = null, ProcessCatalog? catalog = null)
     {
         if (capacity is < 1 or > 128) throw new ArgumentOutOfRangeException(nameof(capacity));
         _capacity = capacity;
         _checkAccess = checkAccess;
+        _catalog = catalog ?? ProcessCatalog.Shared;
     }
 
     public ProcessSnapshot Start(ProcessLaunch request, string owner, string workerDirectory, string? pythonExecutable, CancellationToken cancellationToken = default)
     {
-        _checkAccess?.Invoke();
+        CheckAccess();
+        var epoch = _catalog.CaptureEpoch();
         lock (_gate)
         {
-            _checkAccess?.Invoke();
+            CheckAccess();
+            _catalog.CheckEpoch(epoch);
             cancellationToken.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(_disposed, this);
             Prune();
@@ -39,43 +49,67 @@ public sealed class ProcessSession : IProcessSession
             Directory.CreateDirectory(directory);
             Process? process = null;
             ProcessJob? job = null;
+            ExternalProcessRecord? record = null;
+            var registered = false;
             try
             {
                 var command = Command(request, workerDirectory, pythonExecutable, Path.Combine(directory, "error.txt"));
-                var gated = request.Bound && OperatingSystem.IsWindows();
+                var gated = OperatingSystem.IsWindows();
                 var start = gated ? StartInfo(Worker(workerDirectory), ["--process-proxy"], request with { ShowWindow = false, Environment = new Dictionary<string, string>() })
                     : StartInfo(command.Executable, command.Arguments, request);
                 start.RedirectStandardInput = true;
                 var inputEncoding = System.Text.Encoding.GetEncoding(request.OutputEncoding);
-                start.StandardInputEncoding = gated || inputEncoding.CodePage == 65001 ? new System.Text.UTF8Encoding(false) : inputEncoding;
+                start.StandardInputEncoding = inputEncoding.CodePage == 65001 ? new System.Text.UTF8Encoding(false) : inputEncoding;
                 process = Process.Start(start) ?? throw new InvalidOperationException("Prozess konnte nicht gestartet werden.");
                 if (gated)
                 {
-                    job = ProcessJob.Attach(process);
-                    using var startupCancellation = cancellationToken.Register(job.Dispose);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    process.StandardInput.WriteLine(JsonSerializer.Serialize(command));
-                    process.StandardInput.Flush();
+                    job = ProcessJob.Attach(process, request.Bound);
                 }
-                var record = new ExternalProcessRecord(process, job, directory, owner, request);
+                record = new ExternalProcessRecord(process, job, directory, owner, request, _sessionId, gated ? Worker(workerDirectory) : "");
+                _catalog.Register(record, epoch, () => Volatile.Read(ref _emergency) == 0);
+                registered = true;
                 _records.Add(record.Handle, record);
+                _catalog.CheckEpoch(epoch);
+                CheckAccess();
+                if (gated)
+                {
+                    using var startupCancellation = cancellationToken.Register(() => { if (!EmergencyOwns(record)) job!.Terminate(); });
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var startup = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(command) + "\n");
+                    process.StandardInput.BaseStream.Write(startup);
+                    process.StandardInput.BaseStream.Flush();
+                    record.WaitForStartup(cancellationToken, () => { _catalog.CheckEpoch(epoch); CheckAccess(); });
+                }
                 return record.Snapshot();
             }
             catch
             {
-                job?.Dispose();
-                if (process is not null) { if (!process.HasExited) process.Kill(entireProcessTree: true); process.Dispose(); }
-                Directory.Delete(directory, recursive: true);
+                if (record is not null)
+                {
+                    ReleaseFailedStart(record, registered);
+                }
+                else
+                {
+                    job?.Dispose();
+                    if (process is not null) { if (!process.HasExited) process.Kill(entireProcessTree: true); process.Dispose(); }
+                    Directory.Delete(directory, recursive: true);
+                }
                 cancellationToken.ThrowIfCancellationRequested();
                 throw;
             }
         }
     }
+    internal void ReleaseFailedStart(ExternalProcessRecord record, bool registered)
+    {
+        _records.Remove(record.Handle);
+        try { if (!registered || !EmergencyOwns(record)) record.Stop(); }
+        finally { _catalog.Release(record); }
+    }
     private void Prune()
     {
         if (_records.Count < _capacity) return;
         foreach (var record in _records.Values.Where(externalProcessRecord => externalProcessRecord.Completion.IsCompleted).ToList())
-        { _records.Remove(record.Handle); record.Dispose(); }
+        { _records.Remove(record.Handle); _catalog.Release(record); }
         if (_records.Count >= _capacity) throw new InvalidOperationException($"Maximal {_capacity} laufende Prozesse je Prüflauf erlaubt.");
     }
     private static void Validate(ProcessLaunch request)
@@ -96,7 +130,7 @@ public sealed class ProcessSession : IProcessSession
             executable = request.PythonExecutable ?? python ?? CodeRuntimeOptions.ResolvePython(workers);
             // Embedded Python's _pth omits the script directory. Restore normal local
             // imports explicitly; the script path remains a separate argv value.
-            const string bootstrap = "import os,sys,runpy; path=sys.argv[1]; sys.path.insert(0,os.path.dirname(os.path.abspath(path))); sys.argv=sys.argv[1:]; runpy.run_path(path,run_name='__main__')";
+            const string bootstrap = "import os,sys,runpy\nif os.name == 'nt':\n import ctypes\n ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)\npath=sys.argv[1]; sys.path.insert(0,os.path.dirname(os.path.abspath(path))); sys.argv=sys.argv[1:]; runpy.run_path(path,run_name='__main__')";
             arguments.InsertRange(0, ["-u", "-X", "utf8", "-c", bootstrap, request.File]);
         }
         if (request.Kind is ExternalProcessKind.ManagedEntryPoint or ExternalProcessKind.ManagedMain)
@@ -141,7 +175,7 @@ public sealed class ProcessSession : IProcessSession
         try { await record.Completion.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
-            if (record.Bound) record.Stop();
+            if (record.Bound && !EmergencyOwns(record)) record.Stop();
             throw;
         }
         return record.Snapshot();
@@ -152,16 +186,16 @@ public sealed class ProcessSession : IProcessSession
         var record = Find(handle);
         using var deadline = Deadline(timeout, cancellationToken);
         try { return await record.WaitForOutputAsync(pattern, regex, stream, deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { if (record.Bound) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozessausgabe nicht innerhalb des Zeitlimits erkannt."); }
+        catch (OperationCanceledException) { if (record.Bound && !EmergencyOwns(record)) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozessausgabe nicht innerhalb des Zeitlimits erkannt."); }
     }
     /// <summary>Serializes stdin writes and optionally closes stdin after the last command.</summary>
     public async Task SendAsync(string handle, string text, bool closeInput, TimeSpan timeout, CancellationToken cancellationToken)
     {
-        _checkAccess?.Invoke();
+        CheckAccess();
         var record = Find(handle);
         using var deadline = Deadline(timeout, cancellationToken);
         try { await record.SendAsync(text, closeInput, deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { if (record.Bound) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozesseingabe nicht innerhalb des Zeitlimits gesendet."); }
+        catch (OperationCanceledException) { if (record.Bound && !EmergencyOwns(record)) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozesseingabe nicht innerhalb des Zeitlimits gesendet."); }
     }
     private static CancellationTokenSource Deadline(TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -176,11 +210,14 @@ public sealed class ProcessSession : IProcessSession
         lock (_gate)
             foreach (var record in _records.Values.Where(externalProcessRecord => externalProcessRecord.Bound && externalProcessRecord.Owner == owner).ToList()) Release(record, stop: true);
     }
+    private bool EmergencyOwns(ExternalProcessRecord record)
+        => Volatile.Read(ref _emergency) != 0 || _catalog.EmergencyBlocked || record.EmergencyStopping;
+
     private void Release(ExternalProcessRecord record, bool stop)
     {
-        if (stop) record.Stop();
+        if (stop && !EmergencyOwns(record)) record.Stop();
         _records.Remove(record.Handle);
-        record.ReleaseWhenComplete();
+        _catalog.Release(record);
     }
     public void Dispose()
     {
