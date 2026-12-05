@@ -62,7 +62,11 @@ public sealed class SafetyWatchdog : IDisposable
         while (!_stop.WaitOne(TimeSpan.FromMilliseconds(250)))
         {
             try { Check(); }
-            catch (Exception ex) { _log(ex); }
+            catch (Exception ex)
+            {
+                try { _log(ex); }
+                catch (Exception) { /* Monitoring must survive a failed logger. */ }
+            }
         }
     }
 
@@ -123,7 +127,8 @@ public sealed class SafetyWatchdog : IDisposable
     private void Fire(EmergencyCause cause, TimeSpan wait)
     {
         _fired = true;
-        _trip(new(cause, wait));
+        try { _trip(new(cause, wait)); }
+        catch (Exception) { _fired = false; throw; }
     }
 
     public void Dispose()

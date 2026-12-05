@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
 using System.Windows.Threading;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
@@ -14,6 +15,20 @@ namespace Testumgebung.Desktop.UiTests;
 
 public sealed class SafetyWatchdogTests
 {
+    [Fact]
+    public void ModalDialogContinuesAnsweringInputProbes() => Sta.Run(dispatcher =>
+    {
+        var trips = new System.Collections.Concurrent.ConcurrentQueue<Testumgebung.Presentation.SafetyWatchdogTrip>();
+        using var watchdog = new Testumgebung.Presentation.SafetyWatchdog(new WpfUiDispatcher(dispatcher),
+            () => [new("dialog", "A", false, new() { OberflaecheOhneAntwort = 1 })], trips.Enqueue);
+        var dialog = new Window { Width = 200, Height = 100, Left = -30000, Top = -30000, ShowInTaskbar = false };
+        var close = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = TimeSpan.FromSeconds(2) };
+        close.Tick += (_, _) => { close.Stop(); dialog.Close(); };
+        watchdog.Start(); close.Start();
+        try { dialog.ShowDialog(); Assert.Empty(trips); }
+        finally { close.Stop(); dialog.Close(); }
+    });
+
     [Fact]
     public void NormalPriorityFloodStarvesInputButNotWatchdogAndBannerShowsCause() => Sta.Run(dispatcher =>
     {

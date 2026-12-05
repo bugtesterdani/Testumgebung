@@ -144,6 +144,21 @@ public sealed class SafetyWatchdogTests
     }
 
     [Fact]
+    public void MonitoringRetriesFailedShutdownAndSurvivesFailedLogging()
+    {
+        using var fired = new ManualResetEventSlim();
+        var attempts = 0;
+        using var watchdog = new SafetyWatchdog(new Dispatcher(), () => [Running(abort: 30)], _ =>
+        {
+            if (Interlocked.Increment(ref attempts) == 1) throw new IOException("Transient shutdown failure");
+            fired.Set();
+        }, log: _ => throw new IOException("Logging failed"));
+        watchdog.Start();
+        Assert.True(fired.Wait(TimeSpan.FromSeconds(3)));
+        Assert.Equal(2, Volatile.Read(ref attempts));
+    }
+
+    [Fact]
     public void DedicatedThreadRunsAndDisposeStopsIt()
     {
         var clock = new Clock();

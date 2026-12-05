@@ -26,10 +26,15 @@ public sealed class SafetyDiagnosisWriter(string directory, Action<Exception> lo
                 if (write is not null) write(path, json);
                 else { Directory.CreateDirectory(directory); File.WriteAllText(path, json); }
             }
-            catch (Exception ex) { log(ex); }
+            catch (Exception ex) { TryLog(ex); }
         }) { IsBackground = true, Name = "Notabschaltungsdiagnose" };
         worker.Start();
         if (!worker.Join(budget ?? TimeSpan.FromSeconds(1)))
-            log(new TimeoutException("Zeitlimit beim Schreiben der Notabschaltungsdiagnose."));
+            TryLog(new TimeoutException("Zeitlimit beim Schreiben der Notabschaltungsdiagnose."));
+    }
+    private void TryLog(Exception error)
+    {
+        try { log(error); }
+        catch (Exception) { /* A logging failure must never crash the emergency worker. */ }
     }
 }

@@ -63,6 +63,14 @@ public sealed class SafetyDiagnosisTests
     }
 
     [Fact]
+    public void FailedLoggerDoesNotEscapeWriterThread()
+    {
+        var writer = new SafetyDiagnosisWriter("diagnose", _ => throw new IOException("Logger"),
+            (_, _) => throw new IOException("Writer"));
+        writer.Write(Diagnosis());
+    }
+
+    [Fact]
     public void WriterCreatesUniqueFilesInRequestedDirectory()
     {
         var directory = Path.Combine(Path.GetTempPath(), "watchdog-" + Guid.NewGuid().ToString("N"));

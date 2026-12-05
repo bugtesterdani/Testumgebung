@@ -36,6 +36,8 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
     public Action CancelDeviceAccesses { get; set; } = () => { };
     /// <summary>Optional diagnosis, invoked only after both physical shutdown attempts, with its own deadline.</summary>
     public Action<EmergencyCause>? AfterShutdown { get; set; }
+    /// <summary>Queue watchdog/diagnostic failures through the application's fault logger without blocking monitoring.</summary>
+    public void LogSafetyError(Exception error) => QueueLog(error);
 
     public bool Trigger(EmergencyCause cause)
     {

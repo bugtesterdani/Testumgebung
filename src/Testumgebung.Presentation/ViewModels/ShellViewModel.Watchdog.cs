@@ -13,7 +13,7 @@ public sealed partial class ShellViewModel
     {
         if (_watchdog is not null) throw new InvalidOperationException("Watchdog läuft bereits.");
         var writer = new SafetyDiagnosisWriter(diagnosisDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "diagnose"), TraceEmergency);
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "diagnose"), Emergency.LogSafetyError);
         Volatile.Write(ref _watchdogStations, Stations.ToArray());
         Emergency.AfterShutdown = cause =>
         {
@@ -32,9 +32,9 @@ public sealed partial class ShellViewModel
                     Volatile.Write(ref _watchdogDiagnosis, new(trip.Cause, trip.ProbeWait,
                         typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "unbekannt", entries, Coordinator.Journal.Open));
                 }
-                catch (Exception ex) { TraceEmergency(ex); }
+                catch (Exception ex) { Emergency.LogSafetyError(ex); }
                 finally { Emergency.Trigger(trip.Cause); }
-            }, log: TraceEmergency);
+            }, log: Emergency.LogSafetyError);
         _watchdog.Start();
     }
 
