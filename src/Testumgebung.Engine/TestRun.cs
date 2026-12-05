@@ -21,6 +21,7 @@ public sealed class TestRunOptions
     public EmergencyRunRegistry? EmergencyRegistry { get; init; }
     public Testumgebung.Workers.ProcessCatalog? ProcessCatalog { get; init; }
     public IClock Clock { get; init; } = SystemClock.Instance;
+    public TimeProvider SafetyTimeProvider { get; init; } = TimeProvider.System;
 
     /// <summary>Gemeinsame Ressourcenvermittlung aller Prüfplätze. Ohne Angabe: eigene Instanz.</summary>
     public IResourceManager? Resources { get; init; }
@@ -204,6 +205,7 @@ public sealed partial class TestRun
     /// <summary>Werkerabbruch (nummeriertes Ereignis). Wirkung siehe <see cref="AbortCoordinator"/>.</summary>
     public void RequestAbort()
     {
+        ReportOperatorAbort();
         var (number, effect, _) = _abort.RequestAbort();
         Emit(new OperatorAbortRequested(number, effect) { Time = Clock.Now, RunId = RunId });
     }
@@ -450,6 +452,7 @@ public sealed partial class TestRun
     {
         if (phase.IsCancelled || DutExitPending(phase)) return null;
 
+        if (!phase.IsExit) RecordRegularStepStart();
         Emit(new StepStarted { Time = Clock.Now, RunId = RunId, NodeId = step.Id, Path = path, Iteration = iteration });
         PushFrame(new ExecutionFrame(step.Id, step.Name, path, iteration, phase.IsExit, false, null));
         StepOutcome outcome;
@@ -973,7 +976,11 @@ public sealed partial class TestRun
 
     private void PushFrame(ExecutionFrame frame)
     {
-        lock (_gate) _stack.Add(frame with { Branch = ExecutionBranch.Value ?? "" });
+        lock (_gate)
+        {
+            _stack.Add(frame with { Branch = ExecutionBranch.Value ?? "" });
+            PublishSafetyStack();
+        }
         PublishState();
     }
 
@@ -983,6 +990,7 @@ public sealed partial class TestRun
         {
             var index = _stack.FindLastIndex(frame => frame.NodeId == nodeId && frame.Branch == (ExecutionBranch.Value ?? ""));
             if (index >= 0) _stack.RemoveAt(index);
+            PublishSafetyStack();
         }
         PublishState();
     }
@@ -993,6 +1001,7 @@ public sealed partial class TestRun
         {
             var index = _stack.FindLastIndex(frame => frame.NodeId == nodeId && frame.Branch == (ExecutionBranch.Value ?? ""));
             if (index >= 0) _stack[index] = _stack[index] with { Iteration = iteration };
+            PublishSafetyStack();
         }
     }
 

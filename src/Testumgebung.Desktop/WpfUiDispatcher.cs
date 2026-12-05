@@ -7,6 +7,7 @@ namespace Testumgebung.Desktop;
 public sealed class WpfUiDispatcher(Dispatcher dispatcher) : IUiDispatcher
 {
     public void Post(Action action) => dispatcher.BeginInvoke(DispatcherPriority.Normal, action);
+    public void PostInput(Action action) => dispatcher.BeginInvoke(DispatcherPriority.Input, action);
     public void PostBackground(Action action) => dispatcher.BeginInvoke(DispatcherPriority.Background, action);
     public void PostBackground(Action action, TimeSpan delay)
     {

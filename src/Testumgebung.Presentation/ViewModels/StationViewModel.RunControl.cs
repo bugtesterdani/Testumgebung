@@ -420,6 +420,7 @@ public sealed partial class StationViewModel
     /// <summary>Werkerabbruch. Erneuter Abbruch beendet nur die aktuelle Exit-Gruppe.</summary>
     public void RequestAbort()
     {
+        _run?.ReportOperatorAbort();
         // Werkerabbruch beendet auch den Auswahl-/Auftragsablauf (Abschnitt 5)
         if (Selection.IsActive) Selection.End(IsRunning ? "Werkerabbruch – Auswahl-/Auftragsablauf beendet." : "Auswahl-/Auftragsablauf beendet.");
         if (!IsRunning) return;

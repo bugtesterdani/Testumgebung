@@ -35,6 +35,12 @@ public sealed class HardwareAccessJournal(IResourceManager resources, IClock? cl
     private readonly IClock _clock = clock ?? SystemClock.Instance;
     private long _sequence;
     private long _count;
+    private IReadOnlyList<HardwareAccess> _open = Array.Empty<HardwareAccess>();
+    /// <summary>Immutable open-access snapshot; never waits for a journal writer.</summary>
+    public IReadOnlyList<HardwareAccess> Open => Volatile.Read(ref _open);
+    private void PublishOpen() => Volatile.Write(ref _open, Array.AsReadOnly(_active.Values.SelectMany(list => list)
+        .Select(access => new HardwareAccess(access.Sequence, access.Start, null, access.RunId, access.Station,
+            access.Resource, access.Key, access.Operation, access.Locked, access.Conflict)).ToArray()));
 
     private sealed class Active(long sequence, string runId, string station, string resource, string key, string op, bool locked, DateTimeOffset start)
     {
@@ -79,6 +85,7 @@ public sealed class HardwareAccessJournal(IResourceManager resources, IClock? cl
             else if (locked && !resources.IsHeldBy(binding.Key, runId))
                 access.Conflict = "ohne eigene Reservierung";
             list.Add(access);
+            PublishOpen();
         }
         return new Ending(this, access);
     }
@@ -98,6 +105,7 @@ public sealed class HardwareAccessJournal(IResourceManager resources, IClock? cl
             entry = new HardwareAccess(access.Sequence, access.Start, _clock.Now, access.RunId, access.Station, access.Resource,
                 access.Key, access.Operation, access.Locked, access.Conflict);
             _recent.AddFirst(entry);
+            PublishOpen();
             while (_recent.Count > capacity) _recent.RemoveLast();
         }
         Interlocked.Increment(ref _count);

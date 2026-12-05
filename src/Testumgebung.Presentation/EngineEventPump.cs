@@ -14,6 +14,9 @@ public sealed class EngineEventPump(IUiDispatcher dispatcher, Action<EngineEvent
     private readonly Queue<object> _pending = new();
     private int _scheduled;
     private int _disposed;
+    private int _pendingCount;
+    /// <summary>Thread-safe diagnostic count, including the coalesced UI batch.</summary>
+    public int Backlog => _queue.Count + Volatile.Read(ref _pendingCount);
     /// <summary>Rückstau des aktuell angezeigten Stapels; nur im UI-Handler auswerten.</summary>
     public bool IsBacklogged { get; private set; }
     /// <summary>Im UI-Kontext: alle Ereignisse und Folgeanzeigen sind abgearbeitet.</summary>
@@ -46,6 +49,7 @@ public sealed class EngineEventPump(IUiDispatcher dispatcher, Action<EngineEvent
             do
             {
                 if (!_pending.TryDequeue(out var item)) break;
+                Interlocked.Decrement(ref _pendingCount);
                 if (item is EngineEvent engineEvent) handle(engineEvent);
                 else ((Action)item)();
             } while (Volatile.Read(ref _disposed) == 0 && _clock.GetElapsedTime(started) < Budget);
@@ -64,7 +68,11 @@ public sealed class EngineEventPump(IUiDispatcher dispatcher, Action<EngineEvent
         var count = 0;
         while (count++ < MaxEvents && _clock.GetElapsedTime(started) < Budget / 2 && _queue.TryDequeue(out var item))
             batch.Add(item);
-        foreach (var item in batch.Items()) _pending.Enqueue(item);
+        foreach (var item in batch.Items())
+        {
+            _pending.Enqueue(item);
+            Interlocked.Increment(ref _pendingCount);
+        }
     }
     /// <summary>Eine ersetzte Laufanzeige erhält keine verspäteten Ereignisse des vorherigen Laufs.</summary>
     public void Dispose()

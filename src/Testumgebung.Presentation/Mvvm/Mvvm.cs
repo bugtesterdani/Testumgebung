@@ -55,6 +55,8 @@ public sealed class RelayCommand(Action<object?> execute, Func<object?, bool>? c
 public interface IUiDispatcher
 {
     void Post(Action action);
+    /// <summary>Prüfsignal mit derselben Priorität wie Benutzereingaben.</summary>
+    void PostInput(Action action) => Post(action);
     /// <summary>Anzeigeaktualisierung unterhalb der Eingabepriorität; einfache Hosts führen sofort aus.</summary>
     void PostBackground(Action action) => Post(action);
     /// <summary>Folgeauftrag nach einer kurzen Anzeigepause. Hosts ohne Ereignisschleife brauchen keine Pause.</summary>
