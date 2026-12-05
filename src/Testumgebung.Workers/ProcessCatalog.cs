@@ -10,6 +10,7 @@ public sealed class ProcessCatalog
     public static ProcessCatalog Shared { get; } = new();
     private readonly ConcurrentDictionary<string, ExternalProcessRecord> _records = new();
     private readonly ConcurrentDictionary<string, byte> _released = new();
+    private readonly object _registrationGate = new();
     private Timer? _sweeper;
     private int _blocked, _terminations;
     private long _epoch;
@@ -23,13 +24,23 @@ public sealed class ProcessCatalog
     {
         if (EmergencyBlocked || epoch != Volatile.Read(ref _epoch)) throw new EmergencyStopException("Notabschaltung während des Prozessstarts.");
     }
-    public void Fence() { Volatile.Write(ref _blocked, 1); Interlocked.Increment(ref _epoch); }
-    public void Acknowledge() => Volatile.Write(ref _blocked, 0);
+    public void Fence() { lock (_registrationGate) { Volatile.Write(ref _blocked, 1); Interlocked.Increment(ref _epoch); } }
+    public void Acknowledge() { lock (_registrationGate) Volatile.Write(ref _blocked, 0); }
 
-    internal void Register(ExternalProcessRecord record) => _records[record.Handle] = record;
+    internal void Register(ExternalProcessRecord record, long epoch, Func<bool> sessionAllowsRegistration)
+    {
+        lock (_registrationGate)
+        {
+            CheckEpoch(epoch);
+            if (!sessionAllowsRegistration()) throw new EmergencyStopException("Notabschaltung während der Prozessregistrierung.");
+            _records[record.Handle] = record;
+        }
+    }
 
     internal void Release(ExternalProcessRecord record)
     {
+        // Failed starts can be rejected before registration; retain them for cleanup after Stop.
+        _records.TryAdd(record.Handle, record);
         _released[record.Handle] = 0;
         _ = record.Completion.ContinueWith(task =>
         {
@@ -63,7 +74,9 @@ public sealed class ProcessCatalog
         Interlocked.Increment(ref _terminations);
         try
         {
-            var targets = _records.Values.Where(record => session is null || record.SessionId == session).Cast<IProcessTerminationTarget>().ToArray();
+            IProcessTerminationTarget[] targets;
+            lock (_registrationGate)
+                targets = _records.Values.Where(record => session is null || record.SessionId == session).Cast<IProcessTerminationTarget>().ToArray();
             return new ProcessTerminationBatch(targets, grace, false).Run();
         }
         finally { Interlocked.Decrement(ref _terminations); Sweep(); }

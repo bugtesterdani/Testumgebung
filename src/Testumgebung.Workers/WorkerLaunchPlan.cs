@@ -30,7 +30,8 @@ internal sealed class WorkerLaunchPlan
     public void SendStartup(Process process, Func<bool> stopping)
     {
         if (Directory is null) return;
-        var executable = ResolveExecutable(_target.FileName);
+        _target.Environment.TryGetValue("PATH", out var searchPath);
+        var executable = ProcessExecutablePath.Resolve(_target.FileName, searchPath);
         var command = new
         {
             Executable = executable, Arguments = _target.ArgumentList.ToArray(),
@@ -50,15 +51,4 @@ internal sealed class WorkerLaunchPlan
         }
     }
 
-    private static string ResolveExecutable(string executable)
-    {
-        if (Path.IsPathFullyQualified(executable)) return executable;
-        if (File.Exists(executable)) return Path.GetFullPath(executable);
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-        {
-            var candidate = Path.Combine(directory.Trim('"'), Path.HasExtension(executable) ? executable : executable + ".exe");
-            if (File.Exists(candidate)) return Path.GetFullPath(candidate);
-        }
-        return executable; // CreateProcess returns the actual startup error.
-    }
 }

@@ -50,6 +50,7 @@ public sealed class ProcessSession : IProcessSession
             Process? process = null;
             ProcessJob? job = null;
             ExternalProcessRecord? record = null;
+            var registered = false;
             try
             {
                 var command = Command(request, workerDirectory, pythonExecutable, Path.Combine(directory, "error.txt"));
@@ -65,7 +66,8 @@ public sealed class ProcessSession : IProcessSession
                     job = ProcessJob.Attach(process, request.Bound);
                 }
                 record = new ExternalProcessRecord(process, job, directory, owner, request, _sessionId, gated ? Worker(workerDirectory) : "");
-                _catalog.Register(record);
+                _catalog.Register(record, epoch, () => Volatile.Read(ref _emergency) == 0);
+                registered = true;
                 _records.Add(record.Handle, record);
                 _catalog.CheckEpoch(epoch);
                 CheckAccess();
@@ -84,9 +86,7 @@ public sealed class ProcessSession : IProcessSession
             {
                 if (record is not null)
                 {
-                    _records.Remove(record.Handle);
-                    if (!EmergencyOwns(record)) record.Stop();
-                    _catalog.Release(record);
+                    ReleaseFailedStart(record, registered);
                 }
                 else
                 {
@@ -98,6 +98,12 @@ public sealed class ProcessSession : IProcessSession
                 throw;
             }
         }
+    }
+    internal void ReleaseFailedStart(ExternalProcessRecord record, bool registered)
+    {
+        _records.Remove(record.Handle);
+        try { if (!registered || !EmergencyOwns(record)) record.Stop(); }
+        finally { _catalog.Release(record); }
     }
     private void Prune()
     {

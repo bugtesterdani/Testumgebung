@@ -29,6 +29,8 @@ internal static class WindowsProcessGroup
 
     public static Process Start(ProcessStartInfo start, string pidFile)
     {
+        start.Environment.TryGetValue("PATH", out var searchPath);
+        var executable = Testumgebung.Workers.ProcessExecutablePath.Resolve(start.FileName, searchPath);
         using var input = Inherit(GetStdHandle(-10));
         using var output = Inherit(GetStdHandle(-11));
         using var error = Inherit(GetStdHandle(-12));
@@ -38,14 +40,14 @@ internal static class WindowsProcessGroup
         info.Startup.Size = Marshal.SizeOf<StartupInfoEx>();
         info.Startup.Flags = 0x100; // STARTF_USESTDHANDLES
         info.Startup.Input = handles[0]; info.Startup.Output = handles[1]; info.Startup.Error = handles[2];
-        var command = new StringBuilder(string.Join(" ", new[] { start.FileName }.Concat(start.ArgumentList).Select(Quote)));
+        var command = new StringBuilder(string.Join(" ", new[] { executable }.Concat(start.ArgumentList).Select(Quote)));
         var environment = string.Join('\0', start.Environment.Where(item => item.Value is not null)
             .OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase).Select(item => item.Key + "=" + item.Value)) + "\0\0";
         var block = Marshal.StringToHGlobalUni(environment);
         try
         {
             // Suspended until the parent can identify the process; job membership is inherited from the proxy.
-            if (!CreateProcess(start.FileName, command, IntPtr.Zero, IntPtr.Zero, true,
+            if (!CreateProcess(executable, command, IntPtr.Zero, IntPtr.Zero, true,
                 0x200 | 0x400 | 0x80000 | 4, block, start.WorkingDirectory, ref info, out var created))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Prozessgruppe starten: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
             using var processHandle = new SafeFileHandle(created.Process, true);

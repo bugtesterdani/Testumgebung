@@ -19,9 +19,7 @@ public sealed class WorkerEmergencyTests
     {
         var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", "process", "ProcessProbe.exe");
         var supplied = input switch { "absolute" => fixture, "relative" => Path.GetRelativePath(Environment.CurrentDirectory, fixture), _ => input };
-        var method = typeof(WorkerProcess).Assembly.GetType("Testumgebung.Workers.WorkerLaunchPlan")!
-            .GetMethod("ResolveExecutable", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        var result = (string)method.Invoke(null, [supplied])!;
+        var result = ProcessExecutablePath.Resolve(supplied, Environment.GetEnvironmentVariable("PATH"));
         if (input.StartsWith("missing", StringComparison.Ordinal)) Assert.Equal(input, result);
         else if (input.StartsWith("cmd", StringComparison.Ordinal)) { Assert.True(Path.IsPathFullyQualified(result)); Assert.True(File.Exists(result)); Assert.Equal("cmd.exe", Path.GetFileName(result)); }
         else Assert.Equal(fixture, result);
