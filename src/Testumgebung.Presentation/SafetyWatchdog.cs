@@ -4,7 +4,15 @@ using Testumgebung.Presentation.Mvvm;
 namespace Testumgebung.Presentation;
 
 public sealed record SafetyRunSnapshot(string RunId, string Station, bool Paused, EmergencyStopOptions Options,
-    TimeSpan? AbortElapsed = null, TimeSpan? LastRegularStartAfterAbort = null);
+    TimeSpan? AbortElapsed = null, TimeSpan? LastRegularStartAfterAbort = null)
+{
+    public static SafetyRunSnapshot FromRun(Testumgebung.Engine.TestRun run)
+    {
+        var progress = run.RegularProgress;
+        return new(run.RunId, run.Options.StationName, run.Options.Debugger?.IsSafetyPaused == true,
+            run.Options.EmergencyStop, run.OperatorAbortElapsed, progress.AfterAbort);
+    }
+}
 
 public sealed record SafetyWatchdogTrip(EmergencyCause Cause, TimeSpan ProbeWait);
 
@@ -24,12 +32,10 @@ public sealed class SafetyWatchdog : IDisposable
     private readonly TimeProvider _clock;
     private readonly IReadOnlyList<ISafetyWatchdogRule> _rules;
     private readonly ManualResetEvent _stop = new(false);
-    private readonly Dictionary<string, PauseTime> _pauses = new();
     private Thread? _thread;
-    private long _nextProbe, _pendingProbe, _answeredProbe, _probeStarted, _previousTick;
-    private bool _fired, _hasPreviousTick;
+    private long _nextProbe, _pendingProbe, _answeredProbe, _probeStarted;
+    private bool _fired;
     private int _disposed;
-    private sealed record PauseTime(TimeSpan Duration, bool Paused);
 
     public SafetyWatchdog(IUiDispatcher dispatcher, Func<IReadOnlyList<SafetyRunSnapshot>> readRuns,
         Action<SafetyWatchdogTrip> trip, TimeProvider? timeProvider = null,
@@ -65,18 +71,7 @@ public sealed class SafetyWatchdog : IDisposable
     {
         if (Volatile.Read(ref _disposed) != 0) return;
         var now = _clock.GetTimestamp();
-        var delta = _hasPreviousTick ? _clock.GetElapsedTime(_previousTick, now) : TimeSpan.Zero;
-        _previousTick = now;
-        _hasPreviousTick = true;
         var runs = _readRuns();
-        foreach (var id in _pauses.Keys.Except(runs.Select(run => run.RunId)).ToArray()) _pauses.Remove(id);
-        foreach (var run in runs)
-        {
-            _pauses.TryGetValue(run.RunId, out var previous);
-            var duration = previous?.Duration ?? TimeSpan.Zero;
-            if (run.AbortElapsed is not null && (run.Paused || previous?.Paused == true)) duration += delta;
-            _pauses[run.RunId] = new(duration, run.Paused);
-        }
         var active = runs.Where(run => !run.Paused).ToArray();
         if (active.Length == 0)
         {
@@ -96,10 +91,9 @@ public sealed class SafetyWatchdog : IDisposable
         foreach (var run in runs)
         {
             if (run.AbortElapsed is not { } elapsed) continue;
-            var paused = _pauses[run.RunId].Duration;
             var lateStep = run.LastRegularStartAfterAbort is { } start &&
-                start - paused > TimeSpan.FromSeconds(run.Options.KarenzNachAbbruch);
-            if (!lateStep && elapsed - paused < TimeSpan.FromSeconds(run.Options.AbbruchHoechstdauer)) continue;
+                start > TimeSpan.FromSeconds(run.Options.KarenzNachAbbruch);
+            if (!lateStep && elapsed < TimeSpan.FromSeconds(run.Options.AbbruchHoechstdauer)) continue;
             var message = lateStep ? "Regulärer Schritt nach Werkerabbruch und Karenz gestartet." : "Werkerabbruch ohne Wirkung.";
             Fire(new(EmergencyTrigger.Watchdog, _clock.GetUtcNow(), run.Station, message), ProbeWait());
             return true;

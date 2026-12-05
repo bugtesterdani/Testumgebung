@@ -58,7 +58,7 @@ public sealed record CodeLinePause(
 /// <summary>
 /// Haltepunkte und Steuerung eines pausierten Laufs. Haltepunkte liegen ausschließlich vor der Bewertungsrückgabe.
 /// </summary>
-public sealed class DebugController
+public sealed partial class DebugController
 {
     private readonly ConcurrentDictionary<string, BreakpointState> _breakpoints = new(StringComparer.Ordinal);
     private readonly object _gate = new();
@@ -76,6 +76,7 @@ public sealed class DebugController
         set
         {
             _run = value;
+            Volatile.Write(ref _safetyPause, new(0, 0, TimeSpan.Zero));
             foreach (var state in _breakpoints.Values.Concat(_codeRules.Values)) state.Reset();
         }
     }
@@ -351,6 +352,7 @@ public sealed class DebugController
             _codeStep = false; // beim Anhalten zurücksetzen; die nächste Aktion entscheidet neu
             _codeWaiting = tcs;
             Volatile.Write(ref _codeCurrent, pause);
+            ChangeSafetyPause(1);
         }
         CodeLinePaused?.Invoke(pause);
         using var reg = abortToken.Register(() => tcs.TrySetResult("stop"));
@@ -361,6 +363,7 @@ public sealed class DebugController
             _codeStep = step;
             _codeWaiting = null;
             Volatile.Write(ref _codeCurrent, null);
+            ChangeSafetyPause(-1);
         }
         if (Run is { } run)
             run.Emit(new DevelopmentEvent("", "Code-Haltepunkt", $"{nodeName}:{codeDebugEvent.Line} → {command}") { Time = run.Clock.Now, RunId = run.RunId });
@@ -426,6 +429,7 @@ public sealed class DebugController
         {
             _waiting = tcs;
             Volatile.Write(ref _current, info);
+            ChangeSafetyPause(1);
             _contextScope = contextScope;
         }
         return tcs;
@@ -442,6 +446,7 @@ public sealed class DebugController
         {
             _waiting = null;
             Volatile.Write(ref _current, null);
+            ChangeSafetyPause(-1);
             _contextScope = null;
         }
         return command;

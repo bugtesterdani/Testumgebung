@@ -1,26 +1,35 @@
 namespace Testumgebung.Engine;
 
 /// <summary>Immutable progress, independent of engine locks and UI event delivery.</summary>
-public sealed record RegularStepProgress(long Count, long Timestamp);
+public sealed record RegularStepProgress(long Count, long Timestamp, TimeSpan? AfterAbort = null);
 
 public sealed partial class TestRun
 {
     private RegularStepProgress _regularProgress = new(0, 0);
     private IReadOnlyList<ExecutionFrame> _safetyStack = Array.Empty<ExecutionFrame>();
-    private long _operatorAbortTimestamp;
-    private int _operatorAbortReported;
+    private sealed record AbortReport(long Timestamp, TimeSpan Paused);
+    private AbortReport? _operatorAbort;
     public RegularStepProgress RegularProgress => Volatile.Read(ref _regularProgress);
     public long RegularStepStarts => RegularProgress.Count;
     public IReadOnlyList<ExecutionFrame> SafetyStack => Volatile.Read(ref _safetyStack);
-    public bool HasOperatorAbort => Volatile.Read(ref _operatorAbortReported) == 1;
-    public long OperatorAbortTimestamp => Interlocked.Read(ref _operatorAbortTimestamp);
+    public bool HasOperatorAbort => Volatile.Read(ref _operatorAbort) is not null;
+    public long OperatorAbortTimestamp => Volatile.Read(ref _operatorAbort)?.Timestamp ?? 0;
+    private TimeSpan PausedDuration => Options.Debugger?.SafetyPauseDuration ?? TimeSpan.Zero;
+    public TimeSpan? OperatorAbortElapsed
+    {
+        get
+        {
+            var abort = Volatile.Read(ref _operatorAbort);
+            return abort is null ? null : Options.SafetyTimeProvider.GetElapsedTime(abort.Timestamp) - (PausedDuration - abort.Paused);
+        }
+    }
 
     /// <summary>Report before abort-related UI work; repeated clicks retain the first deadline.</summary>
     public void ReportOperatorAbort()
     {
-        if (Interlocked.CompareExchange(ref _operatorAbortReported, -1, 0) != 0) return;
-        Interlocked.Exchange(ref _operatorAbortTimestamp, Options.SafetyTimeProvider.GetTimestamp());
-        Volatile.Write(ref _operatorAbortReported, 1);
+        if (Volatile.Read(ref _operatorAbort) is not null) return;
+        var report = new AbortReport(Options.SafetyTimeProvider.GetTimestamp(), PausedDuration);
+        Interlocked.CompareExchange(ref _operatorAbort, report, null);
     }
 
     private void RecordRegularStepStart()
@@ -29,7 +38,9 @@ public sealed partial class TestRun
         do
         {
             previous = RegularProgress;
-            next = new(previous.Count + 1, Options.SafetyTimeProvider.GetTimestamp());
+            var elapsed = OperatorAbortElapsed;
+            next = new(previous.Count + 1, Math.Max(previous.Timestamp, Options.SafetyTimeProvider.GetTimestamp()),
+                previous.AfterAbort is { } old && (elapsed is null || old > elapsed) ? old : elapsed);
         } while (!ReferenceEquals(Interlocked.CompareExchange(ref _regularProgress, next, previous), previous));
     }
 

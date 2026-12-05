@@ -35,8 +35,43 @@ laufende Abschaltaufrufe behalten zusätzlich ihre Gerätesperre.
 Im Entwicklungsmodus (`--development`) und bei einer Simulationskonfiguration
 steht „Notabschaltung auslösen“ bereit. Der CLI-Szenarioschlüssel
 `emergencyAfterSeconds` löst denselben Ablauf nach verstrichener Echtzeit aus.
-Automatische Oberflächenüberwachung und ESC-Anbindung sind nachfolgende
-Erweiterungen; dieser Stand stellt deren zentrale Notabschaltung bereit.
+Die Desktop-Anwendung überwacht während aktiver Prüfungen automatisch, ob Eingaben
+noch verarbeitet werden und ein Werkerabbruch wirkt (siehe unten). Die ESC-Anbindung
+ist eine nachfolgende Erweiterung.
+
+## Automatischer Sicherheits-Watchdog
+
+Ein eigener Hintergrundthread überwacht alle laufenden Prüfplätze einschließlich
+gezielter Debug-Ausführungen. Er benötigt weder die Oberfläche noch einen freien
+Threadpool-Thread. Etwa alle 500 ms fordert er eine Antwort mit derselben Priorität
+wie Maus- und Tastatureingaben an. Bleibt diese Antwort länger als
+`Sicherheit.Notabschaltung.OberflaecheOhneAntwort` aus (Standard: 5 s), löst er sofort
+und ohne Rückfrage die PC-weite Notabschaltung aus.
+
+Ein Werkerabbruch wird unmittelbar am Lauf erfasst, bevor die Abbruchanzeige
+aktualisiert wird. Startet nach `KarenzNachAbbruch` (Standard: 3 s) noch ein regulärer
+Schritt, wird ebenfalls notabgeschaltet. Exit-Schritte zählen dabei nicht mit.
+Ist der Lauf nach `AbbruchHoechstdauer` (Standard: 30 s) weiterhin aktiv, wird auch
+ohne weitere Schrittstarts abgeschaltet. Die Werte stammen aus den beim Laufstart
+übernommenen Sicherheitseinstellungen; erneute Klicks verlängern die Frist nicht.
+
+Im Leerlauf und während Debug-Pausen erfolgt keine Auslösung. Debug-Pausen zählen
+nicht zur Abbruchfrist. Andere gleichzeitig laufende Plätze bleiben überwacht.
+Normale Werkerdialoge und modale Fenster beantworten die Prüfsignale über ihre
+Nachrichtenschleife und gelten deshalb nicht als blockierte Oberfläche.
+
+Nach den Abschaltversuchen wird unter `%LOCALAPPDATA%\Testumgebung\diagnose` eine
+Datei `notabschaltung-{Zeit}-{Kennung}.json` geschrieben. Sie enthält Ursache,
+Wartezeit des Eingabe-Prüfsignals, Anwendungs- und Programmversion, Rückstau der
+Anzeige je Platz, Ausführungsstack samt aktuellem Schritt und die zum Auslösezeitpunkt
+offenen Gerätezugriffe mit Gerät, Operation und Beginn. Das Schreiben hat ein eigenes
+Zeitbudget von 1 s; ein Schreibfehler wird protokolliert und verhindert die
+Notabschaltung nicht. Sobald die Oberfläche wieder reagiert, zeigt das bestehende
+Notabschaltungsbanner die Ursache. Die begründete Quittierung bleibt PC-weit nötig.
+
+Schritt-Zeitlimits und maximale Einschaltdauern sind noch nicht Bestandteil dieser
+Erkennung. Weitere Auslöser können über `ISafetyWatchdogRule` ergänzt werden; diese
+Regeln müssen ohne blockierende Zugriffe auf bereits veröffentlichte Zustände arbeiten.
 
 ## Speicherung und ältere Ergebnisse
 

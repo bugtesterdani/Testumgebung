@@ -49,7 +49,17 @@ try
     if (sentinel.Wait(100)) throw new Exception("Fixture pool was not exhausted");
     var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
     bool stopped;
-    if (args.Contains("pc", StringComparer.Ordinal))
+    if (args.Contains("watchdog", StringComparer.Ordinal))
+    {
+        var emergency = new EmergencyStop(coordinator, () => { }, errors.Enqueue);
+        using var fired = new ManualResetEventSlim();
+        using var watchdog = new SafetyWatchdog(new UnansweredInput(),
+            () => [new("fixture", "Fixture", false, new() { OberflaecheOhneAntwort = 1 })],
+            trip => { emergency.Trigger(trip.Cause); fired.Set(); }, log: errors.Enqueue);
+        watchdog.Start();
+        stopped = fired.Wait(TimeSpan.FromSeconds(4)) && emergency.Completion!.Wait(TimeSpan.FromSeconds(16));
+    }
+    else if (args.Contains("pc", StringComparer.Ordinal))
     {
         var emergency = new EmergencyStop(coordinator, () => { }, errors.Enqueue);
         emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, "Fixture", "Threadpool blockiert"));
@@ -71,3 +81,9 @@ try
 }
 catch (Exception error) { Console.Error.WriteLine(error); return 1; }
 finally { release.Set(); server.Stop(); }
+
+sealed class UnansweredInput : Testumgebung.Presentation.Mvvm.IUiDispatcher
+{
+    public void Post(Action action) { }
+    public void PostInput(Action action) { }
+}

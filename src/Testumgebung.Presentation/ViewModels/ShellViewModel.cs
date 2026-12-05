@@ -366,6 +366,7 @@ public sealed partial class ShellViewModel : ObservableObject
             if (at >= 0 && at != index && index < Stations.Count) Stations.Move(at, index);
         }
         if (!Stations.Contains(_selectedStation)) SelectedStation = Stations.First();
+        Volatile.Write(ref _watchdogStations, Stations.ToArray());
         foreach (var station in Stations)
         {
             station.RaiseStartState();

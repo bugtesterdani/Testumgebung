@@ -1,0 +1,35 @@
+using System.Text.Json;
+using Testumgebung.Contracts;
+using Testumgebung.Engine;
+using Testumgebung.Hardware;
+
+namespace Testumgebung.Presentation;
+
+public sealed record SafetyStationDiagnosis(string Station, string RunId, string Program, string ProgramVersion,
+    int EventBacklog, IReadOnlyList<ExecutionFrame> Stack, ExecutionFrame? CurrentStep);
+public sealed record SafetyDiagnosis(EmergencyCause Cause, TimeSpan ProbeWait, string ApplicationVersion,
+    IReadOnlyList<SafetyStationDiagnosis> Stations, IReadOnlyList<HardwareAccess> OpenAccesses);
+
+/// <summary>Called after device shutdown. A slow or broken destination cannot hold the emergency thread indefinitely.</summary>
+public sealed class SafetyDiagnosisWriter(string directory, Action<Exception> log,
+    Action<string, string>? write = null, TimeSpan? budget = null)
+{
+    public void Write(SafetyDiagnosis diagnosis)
+    {
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                var name = $"notabschaltung-{diagnosis.Cause.Time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
+                var path = Path.Combine(directory, name);
+                var json = JsonSerializer.Serialize(diagnosis, new JsonSerializerOptions { WriteIndented = true });
+                if (write is not null) write(path, json);
+                else { Directory.CreateDirectory(directory); File.WriteAllText(path, json); }
+            }
+            catch (Exception ex) { log(ex); }
+        }) { IsBackground = true, Name = "Notabschaltungsdiagnose" };
+        worker.Start();
+        if (!worker.Join(budget ?? TimeSpan.FromSeconds(1)))
+            log(new TimeoutException("Zeitlimit beim Schreiben der Notabschaltungsdiagnose."));
+    }
+}

@@ -1,0 +1,50 @@
+using Testumgebung.Engine;
+
+namespace Testumgebung.Presentation.ViewModels;
+
+public sealed partial class ShellViewModel
+{
+    private SafetyWatchdog? _watchdog;
+    private SafetyDiagnosis? _watchdogDiagnosis;
+    private StationViewModel[] _watchdogStations = [];
+
+    /// <summary>Desktop starts exactly one monitor after constructing the application shell.</summary>
+    public void StartSafetyWatchdog(string? diagnosisDirectory = null)
+    {
+        if (_watchdog is not null) throw new InvalidOperationException("Watchdog läuft bereits.");
+        var writer = new SafetyDiagnosisWriter(diagnosisDirectory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "diagnose"), TraceEmergency);
+        Volatile.Write(ref _watchdogStations, Stations.ToArray());
+        Emergency.AfterShutdown = cause =>
+        {
+            var diagnosis = Volatile.Read(ref _watchdogDiagnosis);
+            if (diagnosis is not null && ReferenceEquals(diagnosis.Cause, cause)) writer.Write(diagnosis);
+        };
+        _watchdog = new SafetyWatchdog(_ui,
+            () => Coordinator.EmergencyRuns.Snapshot().Where(run => run.IsExecuting).Select(SafetyRunSnapshot.FromRun).ToArray(),
+            trip =>
+            {
+                try
+                {
+                    // Capture before the emergency fence detaches runs and clears their UI pumps.
+                    var runs = Coordinator.EmergencyRuns.Snapshot().Where(run => run.IsExecuting).ToArray();
+                    var entries = runs.Select(run => Diagnose(run, Volatile.Read(ref _watchdogStations))).ToArray();
+                    Volatile.Write(ref _watchdogDiagnosis, new(trip.Cause, trip.ProbeWait,
+                        typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "unbekannt", entries, Coordinator.Journal.Open));
+                }
+                catch (Exception ex) { TraceEmergency(ex); }
+                finally { Emergency.Trigger(trip.Cause); }
+            }, log: TraceEmergency);
+        _watchdog.Start();
+    }
+
+    private static SafetyStationDiagnosis Diagnose(TestRun run, IReadOnlyList<StationViewModel> stations)
+    {
+        var stack = run.SafetyStack;
+        return new(run.Options.StationName, run.RunId, run.Definition.Name, run.Definition.Version,
+            stations.FirstOrDefault(station => station.Name == run.Options.StationName)?.SafetyEventBacklog ?? 0,
+            stack, stack.LastOrDefault(frame => !frame.IsGroup));
+    }
+
+    public void StopSafetyWatchdog() => _watchdog?.Dispose();
+}
