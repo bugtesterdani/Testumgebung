@@ -85,10 +85,13 @@ public sealed class EscapeKeyTests
     private static void Key(UIElement target, Key key = System.Windows.Input.Key.Escape)
     {
         var source = PresentationSource.FromVisual(target)!;
-        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-        target.RaiseEvent(args);
-        args.RoutedEvent = Keyboard.KeyDownEvent;
-        target.RaiseEvent(args);
+        var timestamp = Environment.TickCount;
+        var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, timestamp, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        target.RaiseEvent(preview);
+        if (preview.Handled) return;
+        // KeyboardDevice.PostProcessInput creates a NEW event object for the bubbling stage.
+        var bubble = new KeyEventArgs(Keyboard.PrimaryDevice, source, timestamp, key) { RoutedEvent = Keyboard.KeyDownEvent };
+        target.RaiseEvent(bubble);
     }
     private static void Until(Dispatcher dispatcher, Func<bool> done)
     {
@@ -101,17 +104,23 @@ public sealed class EscapeKeyTests
         Assert.True(done());
     }
 
-    [Fact]
-    public void ChildHandledEscapeHasPriorityAndUnconsumedEscapeAborts() => Sta.Run(dispatcher =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChildHandledEscapeHasPriorityAndUnconsumedEscapeAborts(bool preview) => Sta.Run(dispatcher =>
     {
         var box = new TextBox(); var window = Sta.ShowHost(box); var aborts = 0;
         using var behavior = new EscapeAbortBehavior(window, () => () => aborts++, () => true);
         KeyEventHandler handled = (_, args) => args.Handled = true;
         try
         {
-            box.KeyDown += handled; Key(box); Sta.Flush(dispatcher); Assert.Equal(0, aborts);
-            box.KeyDown -= handled; Key(box); Sta.Flush(dispatcher); Assert.Equal(1, aborts);
+            if (preview) box.PreviewKeyDown += handled; else box.KeyDown += handled;
+            Key(box); Sta.Flush(dispatcher); Assert.Equal(0, aborts);
+            if (preview) box.PreviewKeyDown -= handled; else box.KeyDown -= handled;
+            Key(box); Sta.Flush(dispatcher); Assert.Equal(1, aborts);
             Key(box, System.Windows.Input.Key.F2); Sta.Flush(dispatcher); Assert.Equal(1, aborts);
+            window.KeyDown += handled; Key(box); Sta.Flush(dispatcher); Assert.Equal(1, aborts);
+            window.KeyDown -= handled;
         }
         finally { window.Close(); }
     });

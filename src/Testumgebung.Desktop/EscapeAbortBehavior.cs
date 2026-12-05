@@ -16,22 +16,33 @@ public sealed class EscapeAbortBehavior : IDisposable
     private readonly Func<Action?> _captureAbort;
     private readonly Func<bool> _foreground;
     private bool _disposed;
+    private sealed record PendingEscape(int Timestamp, Action Abort);
+    private PendingEscape? _pending;
     public EscapeAbortBehavior(Window window, Func<Action?> captureAbort, Func<bool>? foreground = null)
     {
         _window = window;
         _captureAbort = captureAbort;
         _foreground = foreground ?? (() => window.IsActive && EscapeKeyHook.IsApplicationForeground);
         window.PreviewKeyDown += Preview;
+        window.AddHandler(Keyboard.KeyDownEvent, (KeyEventHandler)Bubble, true);
         window.Closed += Closed;
     }
     private void Preview(object sender, KeyEventArgs args)
     {
+        _pending = null;
         if (args.Key != Key.Escape || args.Handled || args.IsRepeat || !_window.IsEnabled || !_foreground() || HasOpenPopup(_window)) return;
         var abort = _captureAbort();
-        if (abort is null) return;
+        if (abort is not null) _pending = new(args.Timestamp, abort);
+    }
+    private void Bubble(object sender, KeyEventArgs args)
+    {
+        var pending = _pending;
+        _pending = null;
+        if (args.Key != Key.Escape || args.Handled || args.IsRepeat || pending is null || pending.Timestamp != args.Timestamp) return;
+        // WPF creates a separate KeyEventArgs for KeyDown. Observe its handled state, not the preview object.
         _window.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
-            if (!_disposed && !args.Handled && _window.IsEnabled && _foreground() && !HasOpenPopup(_window)) abort();
+            if (!_disposed && !args.Handled && _window.IsEnabled && _foreground() && !HasOpenPopup(_window)) pending.Abort();
         }));
     }
     private static bool HasOpenPopup(Window window)
@@ -65,7 +76,9 @@ public sealed class EscapeAbortBehavior : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _pending = null;
         _window.PreviewKeyDown -= Preview;
+        _window.RemoveHandler(Keyboard.KeyDownEvent, (KeyEventHandler)Bubble);
         _window.Closed -= Closed;
     }
 }
