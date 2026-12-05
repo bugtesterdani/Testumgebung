@@ -15,6 +15,15 @@ internal static class ConsoleSignalHost
         var replies = new List<ConsoleSignalReply>();
         var consoles = new Dictionary<int, bool>();
         var breaks = new Dictionary<int, bool>();
+        var publishedConfirmations = 0;
+        void Checkpoint()
+        {
+            CompleteSharedSignals(requests, breaks, consoles, replies);
+            var confirmations = replies.Count(reply => reply.Sent);
+            if (confirmations == publishedConfirmations) return;
+            PublishReplies(output, replies);
+            publishedConfirmations = confirmations;
+        }
         foreach (var request in requests)
         {
             try
@@ -22,13 +31,22 @@ internal static class ConsoleSignalHost
                 using var process = Process.GetProcessById(request.ProcessId);
                 if (process.StartTime.ToUniversalTime().Ticks != request.StartedUtcTicks || process.HasExited) continue;
                 CloseWindows(request.ProcessId, replies);
-                SendConsole(request, consoles, breaks, replies);
+                Checkpoint();
+                SendConsole(request, consoles, breaks, replies, Checkpoint);
             }
             catch (Exception ex) { replies.Add(new(request.ProcessId, "Konsole", false, ex.Message)); }
         }
         CompleteSharedSignals(requests, breaks, consoles, replies);
-        File.WriteAllText(output, JsonSerializer.Serialize(replies));
+        PublishReplies(output, replies);
         return 0;
+    }
+
+    private static void PublishReplies(string output, List<ConsoleSignalReply> replies)
+    {
+        // A killed helper must leave the preceding complete snapshot readable.
+        var temporary = output + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(replies));
+        File.Move(temporary, output, true);
     }
 
     private static void CompleteSharedSignals(ConsoleSignalRequest[] requests, Dictionary<int, bool> groups,
@@ -51,7 +69,8 @@ internal static class ConsoleSignalHost
         }
     }
 
-    private static void SendConsole(ConsoleSignalRequest request, Dictionary<int, bool> consoles, Dictionary<int, bool> breaks, List<ConsoleSignalReply> replies)
+    private static void SendConsole(ConsoleSignalRequest request, Dictionary<int, bool> consoles, Dictionary<int, bool> breaks,
+        List<ConsoleSignalReply> replies, Action checkpoint)
     {
         FreeConsole();
         if (!AttachConsole((uint)request.ProcessId))
@@ -61,10 +80,12 @@ internal static class ConsoleSignalHost
             SetConsoleCtrlHandler(IntPtr.Zero, true);
             var group = SendBreak(request.GroupId, breaks);
             replies.Add(new(request.ProcessId, "Ctrl+Break", group, Error(group)));
+            checkpoint();
             if (request.ProcessId != request.GroupId)
             {
                 var ownGroup = SendBreak(request.ProcessId, breaks);
                 replies.Add(new(request.ProcessId, "Ctrl+Break (eigene Gruppe)", ownGroup, Error(ownGroup)));
+                checkpoint();
             }
             if (!consoles.TryGetValue(request.ProcessId, out var controlC))
             {
@@ -74,6 +95,7 @@ internal static class ConsoleSignalHost
                 for (var i = 0; i < count; i++) consoles[(int)members[i]] = controlC;
             }
             replies.Add(new(request.ProcessId, "Ctrl+C", controlC, controlC ? "An die isolierte Konsole gesendet; Verarbeitung abhängig vom Zielprogramm." : Error(false)));
+            checkpoint();
         }
         finally { FreeConsole(); }
     }

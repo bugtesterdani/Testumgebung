@@ -8,6 +8,7 @@ public static class Program
     public static async Task<int> Main(string[] args)
     {
         if (args[0] == "interrupt") return InterruptProbe.Run(args.Skip(1).ToArray());
+        if (args[0] == "--signal-processes") return await SignalHelperProbe.Run(args);
         if (args[0] == "blocked-worker")
         {
             Console.WriteLine("{\"t\":\"hello\",\"runtime\":\"blocked fixture\"}"); Console.Out.Flush();

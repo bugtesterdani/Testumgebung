@@ -24,12 +24,14 @@ internal static class ProcessSignalSender
             using var helper = Process.Start(start) ?? throw new InvalidOperationException("Signalhelfer konnte nicht gestartet werden.");
             if (!helper.WaitForExit((int)Math.Clamp((budget - elapsed.Elapsed).TotalMilliseconds, 0, int.MaxValue)))
             {
-                helper.Kill(true);
+                try { helper.Kill(true); }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception && helper.HasExited) { }
                 helper.WaitForExit(500);
-                throw new TimeoutException("Unterbrechungssignale: Zeitlimit des isolierten Signalhelfers.");
+                return WithFailure(ReadPublishedReplies(output), requests, "Unterbrechungssignale: Zeitlimit des isolierten Signalhelfers.");
             }
-            if (helper.ExitCode != 0) throw new InvalidOperationException("Signalhelfer beendet mit Exitcode " + helper.ExitCode);
-            return JsonSerializer.Deserialize<ConsoleSignalReply[]>(File.ReadAllText(output)) ?? [];
+            var replies = ReadPublishedReplies(output);
+            if (helper.ExitCode != 0) return WithFailure(replies, requests, "Signalhelfer beendet mit Exitcode " + helper.ExitCode);
+            return replies ?? throw new InvalidDataException("Signalhelfer hat kein gültiges Ergebnis geliefert.");
         }
         catch (Exception ex) { return requests.Select(request => new ConsoleSignalReply(request.ProcessId, "Unterbrechungssignale", false, ex.Message)).ToArray(); }
         finally
@@ -39,4 +41,14 @@ internal static class ProcessSignalSender
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Trace.TraceWarning("Signalhelfer-Dateien: " + ex.Message); }
         }
     }
+
+    private static ConsoleSignalReply[]? ReadPublishedReplies(string output)
+    {
+        try { return File.Exists(output) ? JsonSerializer.Deserialize<ConsoleSignalReply[]>(File.ReadAllText(output)) : null; }
+        catch (Exception ex) when (ex is IOException or JsonException) { Trace.TraceWarning("Signalergebnis lesen: " + ex.Message); return null; }
+    }
+
+    private static IReadOnlyList<ConsoleSignalReply> WithFailure(IReadOnlyList<ConsoleSignalReply>? published,
+        IReadOnlyList<ConsoleSignalRequest> requests, string failure)
+        => [.. published ?? [], .. requests.Select(request => new ConsoleSignalReply(request.ProcessId, "Unterbrechungssignale", false, failure))];
 }
