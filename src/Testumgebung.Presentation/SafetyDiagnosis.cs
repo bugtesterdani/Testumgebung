@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Testumgebung.Contracts;
 using Testumgebung.Engine;
 using Testumgebung.Hardware;
@@ -22,7 +23,8 @@ public sealed class SafetyDiagnosisWriter(string directory, Action<Exception> lo
             {
                 var name = $"notabschaltung-{diagnosis.Cause.Time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
                 var path = Path.Combine(directory, name);
-                var json = JsonSerializer.Serialize(diagnosis, new JsonSerializerOptions { WriteIndented = true });
+                var json = JsonSerializer.Serialize(diagnosis, new JsonSerializerOptions
+                    { WriteIndented = true, Converters = { new JsonStringEnumConverter() } });
                 if (write is not null) write(path, json);
                 else { Directory.CreateDirectory(directory); File.WriteAllText(path, json); }
             }

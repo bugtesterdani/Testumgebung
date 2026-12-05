@@ -29,6 +29,7 @@ public sealed class SafetyDiagnosisTests
         using var document = JsonDocument.Parse(json!);
         var root = document.RootElement;
         Assert.Equal("Oberfläche blockiert", root.GetProperty("Cause").GetProperty("Message").GetString());
+        Assert.Equal("Watchdog", root.GetProperty("Cause").GetProperty("Trigger").GetString());
         Assert.Equal(123, root.GetProperty("Stations")[0].GetProperty("EventBacklog").GetInt32());
         Assert.Equal("measure", root.GetProperty("Stations")[0].GetProperty("Stack")[0].GetProperty("NodeId").GetString());
         Assert.Equal("READ?", root.GetProperty("OpenAccesses")[0].GetProperty("Operation").GetString());
