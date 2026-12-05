@@ -77,6 +77,7 @@ public sealed class DebugViewModel : ObservableObject
     private readonly StationViewModel _station;
     private readonly IUiDispatcher _ui;
     private EngineEventPump? _targetedEvents;
+    internal int SafetyEventBacklog => _targetedEvents?.Backlog ?? 0;
     private int _targetedRuns;
     private readonly Func<string> _user;
     private readonly Dictionary<string, StepCompleted> _lastStep = new(StringComparer.Ordinal);

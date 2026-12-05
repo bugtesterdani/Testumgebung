@@ -200,8 +200,10 @@ public static class TestSelector
         var run = new TestRun(project.Definition, new TestRunOptions
         {
             Clock = baseOptions.Clock,
+            SafetyTimeProvider = baseOptions.SafetyTimeProvider,
             Resources = baseOptions.Resources,
             Hardware = baseOptions.Hardware,
+            AccessJournal = baseOptions.AccessJournal,
             Operator = baseOptions.Operator,
             StationName = baseOptions.StationName,
             CodeRuntime = baseOptions.CodeRuntime,

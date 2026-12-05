@@ -34,6 +34,10 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
     public event Action? Changed;
     public Action StopHardwareHeartbeat { get; set; } = () => { };
     public Action CancelDeviceAccesses { get; set; } = () => { };
+    /// <summary>Optional diagnosis, invoked only after both physical shutdown attempts, with its own deadline.</summary>
+    public Action<EmergencyCause>? AfterShutdown { get; set; }
+    /// <summary>Queue watchdog/diagnostic failures through the application's fault logger without blocking monitoring.</summary>
+    public void LogSafetyError(Exception error) => QueueLog(error);
 
     public bool Trigger(EmergencyCause cause)
     {
@@ -108,6 +112,8 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
             problems.AddRange(SafeRound(runs, Remaining(watch, budget), options));
         }
         catch (Exception ex) { problems.Add("Notabschaltung: " + ex.Message); }
+        if (AfterShutdown is { } afterShutdown)
+            Attempt("Notabschaltungsdiagnose", () => afterShutdown(cause), TimeSpan.FromSeconds(1.2), []);
         var result = new EmergencyStopResult(cause, options, problems.ToArray(), first) { Processes = processResults.ToArray() };
         Volatile.Write(ref _result, result);
         foreach (var problem in problems) QueueLog(new InvalidOperationException(problem));

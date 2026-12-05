@@ -1,0 +1,42 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Testumgebung.Contracts;
+using Testumgebung.Engine;
+using Testumgebung.Hardware;
+
+namespace Testumgebung.Presentation;
+
+public sealed record SafetyStationDiagnosis(string Station, string RunId, string Program, string ProgramVersion,
+    int EventBacklog, IReadOnlyList<ExecutionFrame> Stack, ExecutionFrame? CurrentStep);
+public sealed record SafetyDiagnosis(EmergencyCause Cause, TimeSpan ProbeWait, string ApplicationVersion,
+    IReadOnlyList<SafetyStationDiagnosis> Stations, IReadOnlyList<HardwareAccess> OpenAccesses);
+
+/// <summary>Called after device shutdown. A slow or broken destination cannot hold the emergency thread indefinitely.</summary>
+public sealed class SafetyDiagnosisWriter(string directory, Action<Exception> log,
+    Action<string, string>? write = null, TimeSpan? budget = null)
+{
+    public void Write(SafetyDiagnosis diagnosis)
+    {
+        var worker = new Thread(() =>
+        {
+            try
+            {
+                var name = $"notabschaltung-{diagnosis.Cause.Time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
+                var path = Path.Combine(directory, name);
+                var json = JsonSerializer.Serialize(diagnosis, new JsonSerializerOptions
+                    { WriteIndented = true, Converters = { new JsonStringEnumConverter() } });
+                if (write is not null) write(path, json);
+                else { Directory.CreateDirectory(directory); File.WriteAllText(path, json); }
+            }
+            catch (Exception ex) { TryLog(ex); }
+        }) { IsBackground = true, Name = "Notabschaltungsdiagnose" };
+        worker.Start();
+        if (!worker.Join(budget ?? TimeSpan.FromSeconds(1)))
+            TryLog(new TimeoutException("Zeitlimit beim Schreiben der Notabschaltungsdiagnose."));
+    }
+    private void TryLog(Exception error)
+    {
+        try { log(error); }
+        catch (Exception) { /* A logging failure must never crash the emergency worker. */ }
+    }
+}

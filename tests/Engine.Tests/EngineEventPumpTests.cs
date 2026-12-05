@@ -15,6 +15,22 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class EngineEventPumpTests
 {
+    [Fact]
+    public void DiagnosticBacklogIncludesQueuedAndPendingEventsAndClearsOnDispose()
+    {
+        var dispatcher = new Dispatcher();
+        var clock = new Clock();
+        using var pump = new Testumgebung.Presentation.EngineEventPump(dispatcher, _ => clock.Ticks += TimeSpan.TicksPerSecond, clock);
+        pump.Enqueue(Log("first")); pump.Enqueue(Log("second"));
+        Assert.Equal(2, pump.Backlog);
+        dispatcher.One();
+        Assert.Equal(1, pump.Backlog);
+        dispatcher.All();
+        Assert.Equal(0, pump.Backlog);
+        pump.Enqueue(Log());
+        pump.Dispose();
+        Assert.Equal(0, pump.Backlog);
+    }
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
     private static LiveOutputReported Live(string text, string node = "n", string channel = "out", bool reset = false, double? percent = null, string? status = null)
         => new(new(text, percent, status, channel, reset)) { Time = Now, RunId = "run", NodeId = node, Path = node };
