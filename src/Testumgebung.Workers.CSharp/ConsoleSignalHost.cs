@@ -26,8 +26,29 @@ internal static class ConsoleSignalHost
             }
             catch (Exception ex) { replies.Add(new(request.ProcessId, "Konsole", false, ex.Message)); }
         }
+        CompleteSharedSignals(requests, breaks, consoles, replies);
         File.WriteAllText(output, JsonSerializer.Serialize(replies));
         return 0;
+    }
+
+    private static void CompleteSharedSignals(ConsoleSignalRequest[] requests, Dictionary<int, bool> groups,
+        Dictionary<int, bool> consoles, List<ConsoleSignalReply> replies)
+    {
+        // A group/console signal can terminate a later request before its PID lookup.
+        // Keep the confirmed delivery even when that subsequent lookup no longer succeeds.
+        AddConfirmedSignals(requests, groups, "Ctrl+Break", "An die Prozessgruppe bereits gesendet.", replies);
+        AddConfirmedSignals(requests, consoles, "Ctrl+C", "An die gemeinsame Konsole bereits gesendet.", replies);
+    }
+
+    private static void AddConfirmedSignals(ConsoleSignalRequest[] requests, Dictionary<int, bool> confirmed,
+        string signal, string detail, List<ConsoleSignalReply> replies)
+    {
+        foreach (var request in requests)
+        {
+            if (!confirmed.TryGetValue(request.ProcessId, out var sent) || !sent) continue;
+            if (replies.Any(reply => reply.ProcessId == request.ProcessId && reply.Signal == signal && reply.Sent)) continue;
+            replies.Add(new(request.ProcessId, signal, true, detail));
+        }
     }
 
     private static void SendConsole(ConsoleSignalRequest request, Dictionary<int, bool> consoles, Dictionary<int, bool> breaks, List<ConsoleSignalReply> replies)
