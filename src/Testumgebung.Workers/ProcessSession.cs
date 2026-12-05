@@ -71,7 +71,7 @@ public sealed class ProcessSession : IProcessSession
                 CheckAccess();
                 if (gated)
                 {
-                    using var startupCancellation = cancellationToken.Register(job!.Terminate);
+                    using var startupCancellation = cancellationToken.Register(() => { if (!EmergencyOwns(record)) job!.Terminate(); });
                     cancellationToken.ThrowIfCancellationRequested();
                     var startup = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(command) + "\n");
                     process.StandardInput.BaseStream.Write(startup);
@@ -85,7 +85,8 @@ public sealed class ProcessSession : IProcessSession
                 if (record is not null)
                 {
                     _records.Remove(record.Handle);
-                    record.Stop(); _catalog.Release(record);
+                    if (!EmergencyOwns(record)) record.Stop();
+                    _catalog.Release(record);
                 }
                 else
                 {
@@ -168,7 +169,7 @@ public sealed class ProcessSession : IProcessSession
         try { await record.Completion.WaitAsync(timeout, cancellationToken).ConfigureAwait(false); }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
         {
-            if (record.Bound) record.Stop();
+            if (record.Bound && !EmergencyOwns(record)) record.Stop();
             throw;
         }
         return record.Snapshot();
@@ -179,7 +180,7 @@ public sealed class ProcessSession : IProcessSession
         var record = Find(handle);
         using var deadline = Deadline(timeout, cancellationToken);
         try { return await record.WaitForOutputAsync(pattern, regex, stream, deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { if (record.Bound) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozessausgabe nicht innerhalb des Zeitlimits erkannt."); }
+        catch (OperationCanceledException) { if (record.Bound && !EmergencyOwns(record)) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozessausgabe nicht innerhalb des Zeitlimits erkannt."); }
     }
     /// <summary>Serializes stdin writes and optionally closes stdin after the last command.</summary>
     public async Task SendAsync(string handle, string text, bool closeInput, TimeSpan timeout, CancellationToken cancellationToken)
@@ -188,7 +189,7 @@ public sealed class ProcessSession : IProcessSession
         var record = Find(handle);
         using var deadline = Deadline(timeout, cancellationToken);
         try { await record.SendAsync(text, closeInput, deadline.Token).ConfigureAwait(false); }
-        catch (OperationCanceledException) { if (record.Bound) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozesseingabe nicht innerhalb des Zeitlimits gesendet."); }
+        catch (OperationCanceledException) { if (record.Bound && !EmergencyOwns(record)) record.Stop(); cancellationToken.ThrowIfCancellationRequested(); throw new TimeoutException("Prozesseingabe nicht innerhalb des Zeitlimits gesendet."); }
     }
     private static CancellationTokenSource Deadline(TimeSpan timeout, CancellationToken cancellationToken)
     {
@@ -203,9 +204,12 @@ public sealed class ProcessSession : IProcessSession
         lock (_gate)
             foreach (var record in _records.Values.Where(externalProcessRecord => externalProcessRecord.Bound && externalProcessRecord.Owner == owner).ToList()) Release(record, stop: true);
     }
+    private bool EmergencyOwns(ExternalProcessRecord record)
+        => Volatile.Read(ref _emergency) != 0 || _catalog.EmergencyBlocked || record.EmergencyStopping;
+
     private void Release(ExternalProcessRecord record, bool stop)
     {
-        if (stop && Volatile.Read(ref _emergency) == 0 && !_catalog.EmergencyBlocked && !record.EmergencyStopping) record.Stop();
+        if (stop && !EmergencyOwns(record)) record.Stop();
         _records.Remove(record.Handle);
         _catalog.Release(record);
     }
