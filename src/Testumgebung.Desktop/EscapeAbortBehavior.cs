@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
@@ -37,7 +38,8 @@ public sealed class EscapeAbortBehavior : IDisposable
     {
         for (var node = Mouse.Captured as DependencyObject; node is not null; node = Parent(node))
             if (IsOpenPopup(node)) return true;
-        return Descendants(window).Any(IsOpenPopup);
+        return Descendants(window).Any(IsOpenPopup) || PresentationSource.CurrentSources.OfType<HwndSource>().Any(source =>
+            source.Dispatcher.CheckAccess() && source.RootVisual is FrameworkElement { IsVisible: true } root && root.GetType().Name == "PopupRoot");
     }
     private static bool IsOpenPopup(DependencyObject node) => node is Popup { IsOpen: true } or
         ComboBox { IsDropDownOpen: true } or ContextMenu { IsOpen: true } or MenuItem { IsSubmenuOpen: true } or

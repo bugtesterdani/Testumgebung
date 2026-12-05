@@ -119,18 +119,20 @@ public sealed class EscapeKeyTests
     [InlineData("combo")]
     [InlineData("popup")]
     [InlineData("context")]
+    [InlineData("detached")]
     public void PopupOpenAtPreviewSuppressesAbortEvenWhenEscapeClosesIt(string kind) => Sta.Run(dispatcher =>
     {
         var box = new TextBox(); var combo = new ComboBox { ItemsSource = new[] { "A", "B" } };
         var popup = new Popup { Child = new Border { Width = 20, Height = 20 }, PlacementTarget = box, StaysOpen = true };
         var context = new ContextMenu { ItemsSource = new[] { "Eintrag" } }; box.ContextMenu = context;
-        var panel = new StackPanel(); panel.Children.Add(box); panel.Children.Add(combo); panel.Children.Add(popup);
+        var panel = new StackPanel(); panel.Children.Add(box); panel.Children.Add(combo);
+        if (kind != "detached") panel.Children.Add(popup);
         var window = Sta.ShowHost(panel); var aborts = 0;
         using var behavior = new EscapeAbortBehavior(window, () => () => aborts++, () => true);
         try
         {
             if (kind == "combo") combo.IsDropDownOpen = true;
-            if (kind == "popup") popup.IsOpen = true;
+            if (kind is "popup" or "detached") popup.IsOpen = true;
             if (kind == "context") { context.PlacementTarget = box; context.IsOpen = true; }
             box.KeyDown += (_, _) => { combo.IsDropDownOpen = false; popup.IsOpen = false; context.IsOpen = false; };
             Key(box); Sta.Flush(dispatcher);
