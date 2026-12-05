@@ -32,15 +32,23 @@ _cancelled = set()
 _replies = queue.Queue()
 _requests = queue.Queue()
 _write_lock = threading.Lock()
-_signal_seen = False
+_interrupt_started = False
+
+
+def _claim_interrupt():
+    global _interrupt_started
+    # Signals execute on the main thread; another thread's cancellation must not mask them.
+    if threading.current_thread() is not threading.main_thread():
+        return False
+    if _interrupt_started:
+        return False
+    _interrupt_started = True
+    return True
 
 
 def _interrupt_signal(signum, frame):
-    global _signal_seen
-    if _signal_seen:
-        return
-    _signal_seen = True  # Do not interrupt a cleanup/finally block a second time.
-    raise KeyboardInterrupt
+    if _claim_interrupt():
+        raise KeyboardInterrupt
 
 
 def send(message):
@@ -73,6 +81,12 @@ def _reader():
 
 class Cancelled(Exception):
     """Kooperativer Abbruch (Werkerabbruch)."""
+
+    def __init__(self, *args):
+        # Claim before unwinding into user finally blocks; the reader's pending
+        # cancellation alone must not suppress signals for noncooperative code.
+        _claim_interrupt()
+        super().__init__(*args)
 
 
 class HostError(Exception):
@@ -177,7 +191,10 @@ def _api(ctx):
             time.sleep(min(0.05, max(0.0, end - time.time())))
 
     def cancelled():
-        return ctx.id in _cancelled
+        requested = ctx.id in _cancelled
+        if requested:
+            _claim_interrupt()
+        return requested
 
     def dev(op, resource, **kw):
         args = {"resource": resource}
@@ -307,7 +324,7 @@ def _dbg_snapshot(frame, offset, api_names):
     return snap
 
 
-class _DebugStop(Exception):
+class _DebugStop(Cancelled):
     """Abbruch durch den Debugger (Stopp-Befehl am Haltepunkt)."""
 
 
@@ -347,6 +364,8 @@ def _user_line(tb, offset):
 
 
 def _invoke(msg):
+    global _interrupt_started
+    _interrupt_started = False  # A reused worker must allow the next invocation to be interrupted.
     inv = msg["id"]
     variables = msg.get("vars", [])
     code, offset, names, error = _compile(msg.get("source", ""), variables)
