@@ -73,6 +73,14 @@ public sealed class EscapeKeyHook : IEscapeKeySource, IDisposable
         {
             var hook = Interlocked.Exchange(ref _hook, 0);
             if (hook != 0) UnhookWindowsHookEx(hook);
+            // Deliver any already-sent native callbacks while this CLR thread is still attached.
+            // No new hook callbacks can be scheduled after UnhookWindowsHookEx.
+            for (var count = 0; count < 64 && PeekMessage(out var pending, 0, 0, 0, 1); count++)
+            {
+                if (pending.Message == 0x12) continue;
+                TranslateMessage(ref pending);
+                DispatchMessage(ref pending);
+            }
             _ready.Set();
         }
     }
