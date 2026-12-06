@@ -113,6 +113,7 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
 
     public override async Task SafeStateAsync(CancellationToken cancellationToken)
     {
+        _sessions.RetryPending();
         if (Options.Text("Sicherer Zustand") is not { } frames) return;
         foreach (var text in frames.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
@@ -143,8 +144,8 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
 
     public override void Dispose()
     {
-        _backend.Dispose();
-        base.Dispose();
+        try { _sessions.DisposeCurrent(connection => connection.Backend.Dispose()); }
+        finally { base.Dispose(); }
     }
 }
 
@@ -318,8 +319,9 @@ public sealed class PlinBackend(string resource) : ILinBackend, IPreemptibleAdap
         if (!_open) return;
         var disconnected = _api.LIN_DisconnectClient(_client, _hw);
         var removed = _api.LIN_RemoveClient(_client);
+        if (verify) Check(removed, "Client entfernen");
         _open = false;
-        if (verify) { Check(removed, "Client entfernen"); Check(disconnected, "Kanal trennen"); }
+        if (verify) Check(disconnected, "Kanal trennen");
     }
 
     public void Dispose() => Close();

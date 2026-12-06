@@ -254,8 +254,8 @@ public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurable
 
     public override void Dispose()
     {
-        _transport.Dispose();
-        base.Dispose();
+        try { _sessions.DisposeCurrent(connection => connection.Transport.Dispose()); }
+        finally { base.Dispose(); }
     }
 }
 
@@ -608,7 +608,7 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapt
 
     public override void Dispose()
     {
-        _transport.Dispose();
-        base.Dispose();
+        try { _sessions.DisposeCurrent(connection => connection.Transport.Dispose()); }
+        finally { base.Dispose(); }
     }
 }

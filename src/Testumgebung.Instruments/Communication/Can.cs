@@ -209,6 +209,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
 
     public override async Task SafeStateAsync(CancellationToken cancellationToken)
     {
+        _sessions.RetryPending();
         if (Options.Text("Sicherer Zustand") is not { } frames) return;
         foreach (var text in frames.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
@@ -242,19 +243,18 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
 
     public override void Dispose()
     {
-        _reader?.Cancel();
-        try
-        {
-            _readerTask?.Wait(TimeSpan.FromSeconds(1));
-        }
-        catch (AggregateException)
-        {
-            // Leser endet mit dem Schließen
-        }
-        _backend.Dispose();
-        _reader?.Dispose();
-        base.Dispose();
+        try { _sessions.DisposeCurrent(DisposeConnection); }
+        finally { base.Dispose(); }
     }
+    private static void DisposeConnection(Connection connection)
+    {
+        connection.Reader?.Cancel();
+        try { connection.ReaderTask?.Wait(TimeSpan.FromSeconds(1)); }
+        catch (AggregateException) { }
+        connection.Backend.Dispose();
+        connection.Reader?.Dispose();
+    }
+
 }
 
 // ---------------------------------------------------------------------- virtueller Bus (Tests, Vorführung)
@@ -457,8 +457,8 @@ public sealed class PcanBackend(string resource) : ICanBackend, IPreemptibleAdap
     {
         if (!_open) return;
         var status = _api.CAN_Uninitialize(_handle);
-        _open = false;
         if (verify) Check(status, "Kanal schließen");
+        _open = false;
     }
 
     public void Dispose() => Close();
@@ -646,8 +646,9 @@ public sealed class KvaserBackend(string resource) : ICanBackend, IPreemptibleAd
         if (_handle < 0) return;
         var stopped = _api.canBusOff(_handle);
         var closed = _api.canClose(_handle);
+        if (verify) Check(closed, "Kanal schließen");
         _handle = -1;
-        if (verify) { Check(closed, "Kanal schließen"); Check(stopped, "Bus aus"); }
+        if (verify) Check(stopped, "Bus aus");
     }
 
     public void Dispose() => Close();
@@ -880,22 +881,29 @@ public sealed class VectorXlBackend(string resource) : ICanBackend, IPreemptible
     public void Close() => CloseCore(false);
     private void CloseCore(bool verify)
     {
-        short stopped = 0, closed = 0, driver = 0;
+        short stopped = 0;
         if (_port >= 0)
         {
             stopped = _api.xlDeactivateChannel(_port, _mask);
-            closed = _api.xlClosePort(_port);
+            var closed = _api.xlClosePort(_port);
+            if (verify) Check(closed, "Port schließen");
             _port = -1;
         }
         lock (DriverGate)
         {
             if (_driverOpen)
             {
+                var references = DriverCounts.GetOrCreateValue(_api);
+                if (references.Count == 1)
+                {
+                    var status = _api.xlCloseDriver();
+                    if (verify) Check(status, "Treiber schließen");
+                }
+                references.Count--;
                 _driverOpen = false;
-                if (--DriverCounts.GetOrCreateValue(_api).Count == 0) driver = _api.xlCloseDriver();
             }
         }
-        if (verify) { Check(closed, "Port schließen"); Check(stopped, "Kanal deaktivieren"); Check(driver, "Treiber schließen"); }
+        if (verify) Check(stopped, "Kanal deaktivieren");
     }
 
     public void Dispose() => Close();

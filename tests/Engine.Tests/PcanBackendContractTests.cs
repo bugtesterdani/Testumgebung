@@ -36,7 +36,7 @@ public sealed class PcanBackendContractTests
                 Assert.Equal(2, api.Opens); Assert.Equal(1, api.Closes);
             }
         }
-        finally { release.Set(); sessions.DisposeCurrent(backend => backend.Dispose()); }
+        finally { release.Set(); api.CloseError = 0; sessions.DisposeCurrent(backend => backend.Dispose()); }
     }
     [Theory]
     [InlineData(false)]
@@ -50,6 +50,8 @@ public sealed class PcanBackendContractTests
         if (failed) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
         else backend.Preempt("Fixture");
         Assert.Equal(1, api.Closes);
+        api.CloseError = 0; backend.Preempt("Retry");
+        Assert.Equal(failed ? 2 : 1, api.Closes);
     }
 
     private sealed class Api : PcanBackend.IPcanApi

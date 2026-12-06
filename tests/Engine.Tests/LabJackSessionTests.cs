@@ -6,6 +6,81 @@ namespace Testumgebung.Engine.Tests;
 public sealed class LabJackSessionTests
 {
     [Theory]
+    [InlineData("U6")]
+    [InlineData("U12")]
+    public async Task Unsupported_preemption_keeps_idle_device_safe_outputs_on_the_existing_session(string model)
+    {
+        var ud = new Ud(); var u12 = new U12(); var opens = 0;
+        var options = Options(("Sichere Ausgänge", "DAC0=0"), ("AO-Paar-Startwerte", "DAC0=0;DAC1=2"));
+        using var driver = new DaqIoDevice(DaqModels.LabJack, model, "123456", options, () =>
+        {
+            opens++;
+            return model == "U12" ? new U12IoSession("123456", options, u12)
+                : new UdIoSession(DaqModels.Get(DaqModels.LabJack, model), "USB", "123456", options, ud);
+        });
+        await driver.WriteAsync("DAC0", 3, default);
+        Assert.Throws<InstrumentException>(() => driver.Preempt("Unsupported"));
+        using (HardwareExecution.EnterEmergency()) await driver.SafeStateAsync(default);
+        Assert.Equal(1, opens);
+        if (model == "U12") Assert.Equal((0d, 2d), u12.Outputs.Last());
+        else Assert.Equal((20, 0, 0d), ud.Puts.Last());
+        Assert.Equal(0, ud.Released);
+        var coordinator = new Testumgebung.Persistence.Stations.StationCoordinator(new(), new Testumgebung.Hardware.ResourceManager());
+        SafeStateIsolationTests.Field<Dictionary<string, Testumgebung.Contracts.IHardwareAdapter>>(coordinator.Pool, "_devices").Add("legacy", driver);
+        var emergency = new Testumgebung.Presentation.EmergencyStop(coordinator, () => { }, _ => { });
+        emergency.Trigger(new(Testumgebung.Contracts.EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "Legacy safe-state fallback"));
+        var result = await emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Empty(result.FirstAttemptProblems);
+        Assert.Single(result.Problems);
+        Assert.Contains("kein gerätespezifisches Unterbrechen", result.Problems[0]);
+        Assert.Equal(1, opens); Assert.Equal(0, ud.Released);
+    }
+
+    [Theory]
+    [InlineData("U6")]
+    [InlineData("U12")]
+    public async Task Unsupported_device_keeps_original_gate_and_times_out_until_old_access_returns(string model)
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var ud = new Ud { BeforeGet = operation => { if (operation == 10) { entered.Set(); release.Wait(); } } };
+        var u12 = new U12 { BeforeRead = () => { entered.Set(); release.Wait(); } };
+        var options = Options(("Sichere Ausgänge", "DAC0=0"), ("AO-Paar-Startwerte", "DAC0=0;DAC1=2"));
+        using var driver = new DaqIoDevice(DaqModels.LabJack, model, "gate-" + model, options, () => model == "U12"
+            ? new U12IoSession("123456", options, u12)
+            : new UdIoSession(DaqModels.Get(DaqModels.LabJack, model), "USB", "123456", options, ud));
+        var reading = driver.ReadAsync("AIN0", default);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            Assert.Throws<InstrumentException>(() => driver.Preempt("Unsupported"));
+            using (HardwareExecution.EnterEmergency())
+            using (var deadline = new CancellationTokenSource(50))
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => driver.SafeStateAsync(deadline.Token));
+            Assert.Empty(u12.Outputs); Assert.DoesNotContain(ud.Puts, call => call.Item1 == 20);
+            release.Set(); await reading.WaitAsync(TimeSpan.FromSeconds(2));
+            using (HardwareExecution.EnterEmergency()) await driver.SafeStateAsync(default);
+            if (model == "U12") Assert.Equal((0d, 2d), u12.Outputs.Last());
+            else Assert.Equal((20, 0, 0d), ud.Puts.Last());
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public async Task Failed_ljm_release_is_retried_before_safe_outputs_reopen()
+    {
+        var api = new Ljm { FailClose = true }; var opens = 0;
+        using var driver = new DaqIoDevice(DaqModels.LabJack, "T7", "retry-ljm", Options(("Sichere Ausgänge", "DAC0=0")),
+            () => { opens++; return new LjmIoSession(DaqModels.Get(DaqModels.LabJack, "T7"), "USB", "123456", Options(), api); });
+        await driver.WriteAsync("DAC0", 3, default);
+        Assert.Throws<InstrumentException>(() => driver.Preempt("Fixture"));
+        using (HardwareExecution.EnterEmergency()) await Assert.ThrowsAsync<InstrumentException>(() => driver.SafeStateAsync(default));
+        Assert.Equal(1, opens); Assert.Equal(2, api.Closed);
+        api.FailClose = false;
+        using (HardwareExecution.EnterEmergency()) await driver.SafeStateAsync(default);
+        Assert.Equal(3, api.Closed); Assert.Equal(2, opens);
+        Assert.Equal(("DAC0", 0d), api.Writes.Last());
+    }
+    [Theory]
     [InlineData("T4", "USB", 4, "USB")]
     [InlineData("T7-Pro", "WLAN", 7, "WIFI")]
     [InlineData("T8", "Ethernet", 8, "ETHERNET")]
@@ -103,29 +178,32 @@ public sealed class LabJackSessionTests
     }
     private sealed class Ljm : ILjmApi
     {
+        public bool FailClose;
         public int Type = 7; public string Connection = ""; public int Closed;
         public List<(string,double)> Writes = [];
         public int Open(string model,string connection,string resource) { Connection=connection; return 1; }
         public int DeviceType(int handle) => Type;
         public double Read(int handle,string channel) => 3.2;
         public void Write(int handle,string channel,double value) => Writes.Add((channel,value));
-        public void Close(int handle) => Closed++;
+        public void Close(int handle) { Closed++; if (FailClose) throw new InstrumentException("LJM close failed"); }
     }
     private sealed class Ud : IUdApi
     {
+        public Action<int>? BeforeGet;
         public bool Hv; public int Type,Connection,Released;
         public List<(int,int)> Gets=[]; public List<(int,int,double)> Puts=[];
         public int Open(int type,int connection,string resource) { Type=type;Connection=connection;return 1; }
-        public double Get(int handle,int operation,int channel) { Gets.Add((operation,channel));return operation==1000 ? Hv ? 1 : 0 : 2; }
+        public double Get(int handle,int operation,int channel) { BeforeGet?.Invoke(operation); Gets.Add((operation,channel));return operation==1000 ? Hv ? 1 : 0 : 2; }
         public void Put(int handle,int operation,int channel,double value)=>Puts.Add((operation,channel,value));
         public void Release()=>Released++;
     }
     private sealed class U12 : IU12Api
     {
+        public Action? BeforeRead;
         public bool Found=true; public (int,bool) Digital;
         public List<(double,double)> Outputs=[];
         public float Firmware(ref int identifier)=>Found ? 1.22f : 0;
-        public double AnalogIn(ref int identifier,int channel)=>1.2;
+        public double AnalogIn(ref int identifier,int channel) { BeforeRead?.Invoke(); return 1.2; }
         public double DigitalIn(ref int identifier,int channel,bool dPort) { Digital=(channel,dPort);return 1; }
         public void AnalogOut(ref int identifier,double first,double second)=>Outputs.Add((first,second));
         public void DigitalOut(ref int identifier,int channel,bool dPort,bool state)=>Digital=(channel,dPort);

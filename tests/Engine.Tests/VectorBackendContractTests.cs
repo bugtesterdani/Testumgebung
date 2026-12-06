@@ -17,7 +17,10 @@ public sealed class VectorBackendContractTests
         backend.Open(new(500000, false, 2000000, null, false)); api.Fail = failure;
         if (failure.Length > 0) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
         else backend.Preempt("Fixture");
-        Assert.Equal(1, api.PortsClosed); Assert.Equal(1, api.Closes);
+        Assert.Equal(1, api.PortsClosed); Assert.Equal(failure == "close" ? 0 : 1, api.Closes);
+        api.Fail = null; backend.Preempt("Retry");
+        Assert.Equal(failure == "close" ? 2 : 1, api.PortsClosed);
+        Assert.Equal(failure == "driverclose" ? 2 : 1, api.Closes);
     }
 
     private sealed class Api : VectorXlBackend.IVectorApi

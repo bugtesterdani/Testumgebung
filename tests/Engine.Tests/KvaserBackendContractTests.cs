@@ -18,6 +18,8 @@ public sealed class KvaserBackendContractTests
         if (failure.Length > 0) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
         else backend.Preempt("Fixture");
         Assert.Equal(1, api.BusOffs); Assert.Equal(1, api.Closes);
+        api.Fail = null; backend.Preempt("Retry");
+        Assert.Equal(failure == "close" ? 2 : 1, api.Closes);
     }
 
     private sealed class Api : KvaserBackend.IKvaserApi

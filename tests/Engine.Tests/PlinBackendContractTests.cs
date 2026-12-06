@@ -18,6 +18,8 @@ public sealed class PlinBackendContractTests
         if (failure.Length > 0) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
         else backend.Preempt("Fixture");
         Assert.Equal(1, api.Disconnected); Assert.Equal(1, api.Removed);
+        api.Fail = null; backend.Preempt("Retry");
+        Assert.Equal(failure == "remove" ? 2 : 1, api.Removed);
     }
 
     private sealed class Api : PlinBackend.IPlinApi

@@ -15,7 +15,13 @@ public interface IDaqIoSession : IDisposable
 public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
 {
     private readonly PreemptibleSession<IDaqIoSession> _sessions;
-    public void Preempt(string reason) => _sessions.Preempt(reason);
+    private readonly bool _nativePreemption;
+    private bool CanPreempt => _nativePreemption && (_sessions.Existing is not { } session || session is IPreemptibleAdapter);
+    public void Preempt(string reason)
+    {
+        if (!CanPreempt) throw new InstrumentException("Dieser DAQ-Treiber unterstützt kein gerätespezifisches Unterbrechen; der sichere Zustand wird mit der bestehenden Zugriffssperre und dem bisherigen Zeitbudget versucht.");
+        _sessions.Preempt(reason);
+    }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _gate;
     private readonly Func<IDaqIoSession> _open;
@@ -25,6 +31,7 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
     public DaqIoDevice(string adapter, string model, string resource, InstrumentOptions options, Func<IDaqIoSession>? open = null)
     {
         var profile = DaqModels.Get(adapter, model);
+        _nativePreemption = adapter == DaqModels.Simulation || profile.Sdk is DaqSdk.Ljm or DaqSdk.UniversalLibrary;
         var connection = adapter == DaqModels.Simulation ? "Simulation" : DaqModels.Connection(profile, options);
         if (string.IsNullOrWhiteSpace(resource) || resource.Equals("ANY", StringComparison.OrdinalIgnoreCase))
             throw new InstrumentException("DAQ-Gerät eindeutig über Seriennummer, Geräte-ID oder Netzwerkadresse auswählen; ANY ist für Prüfplätze nicht erlaubt.");
@@ -80,6 +87,7 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
     }, cancellationToken);
     public async Task SafeStateAsync(CancellationToken cancellationToken)
     {
+        _sessions.RetryPending();
         // Opening or probing a device must not set outputs. Only explicitly configured safe outputs are changed.
         var errors = new List<Exception>();
         foreach (var pair in DaqSettings.Map(_options, "Sichere Ausgänge"))
@@ -102,7 +110,7 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
     private T Locked<T>(Func<T> operation, CancellationToken token)
     {
         using var access = _sessions.Enter();
-        var global = !HardwareExecution.IsEmergency;
+        var global = !HardwareExecution.IsEmergency || !CanPreempt;
         if (global && !_gate.Wait(TimeSpan.FromSeconds(5), token))
             throw new TimeoutException($"{Name}: Zeitlimit beim Warten auf den Gerätezugriff (5 s).");
         try { return LockedSession(operation, token); }
@@ -118,7 +126,7 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
     }
     public void Dispose()
     {
-        Locked(() => { if (!_disposed) { _disposed = true; _sessions.DisposeCurrent(session => session.Dispose()); } return true; }, default);
+        Locked(() => { _disposed = true; _sessions.DisposeCurrent(session => session.Dispose()); return true; }, default);
     }
 }
 

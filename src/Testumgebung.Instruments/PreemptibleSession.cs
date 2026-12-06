@@ -1,4 +1,5 @@
-using Testumgebung.Contracts;
+using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 
 namespace Testumgebung.Instruments;
 
@@ -6,6 +7,7 @@ namespace Testumgebung.Instruments;
 internal sealed class PreemptibleSession<T>(Func<T> open, Action<T, string> interrupt, bool requiresClosed = false) where T : class
 {
     private int _closing;
+    private readonly ConcurrentDictionary<Generation, string> _pending = new();
     private sealed class Generation
     {
         internal readonly SemaphoreSlim Gate = new(1, 1);
@@ -19,6 +21,7 @@ internal sealed class PreemptibleSession<T>(Func<T> open, Action<T, string> inte
     private readonly AsyncLocal<Generation?> _operation = new();
     private Generation Current => _operation.Value ?? Volatile.Read(ref _current);
     internal SemaphoreSlim Gate => Current.Gate;
+    internal T? Existing => Volatile.Read(ref _current.Resource);
     internal IDisposable Enter()
     {
         var previous = _operation.Value;
@@ -74,21 +77,60 @@ internal sealed class PreemptibleSession<T>(Func<T> open, Action<T, string> inte
     }
     internal void Preempt(string reason)
     {
+        var previous = _pending.ToArray();
         Interlocked.Increment(ref _closing);
         var old = Interlocked.Exchange(ref _current, new Generation());
+        _pending[old] = reason;
         Interlocked.Exchange(ref old.Interrupted, 1);
         Interlocked.Exchange(ref old.Closing, 1);
-        if (Volatile.Read(ref old.Opening) == 0) CompleteClose(old, reason);
+        var errors = new List<Exception>();
+        TryClose(old, reason, errors);
+        foreach (var pending in previous) TryClose(pending.Key, pending.Value, errors);
+        ThrowFailures(errors);
+    }
+    internal void RetryPending()
+    {
+        var errors = new List<Exception>();
+        foreach (var pending in _pending.ToArray()) TryClose(pending.Key, pending.Value, errors);
+        if (errors.Count == 0 && !_pending.IsEmpty)
+            errors.Add(new InstrumentException("Gerätefreigabe noch nicht bestätigt; nativer Verbindungsaufbau oder Freigabe läuft."));
+        ThrowFailures(errors);
+    }
+    private void TryClose(Generation generation, string reason, List<Exception> errors)
+    {
+        if (Volatile.Read(ref generation.Opening) != 0) return;
+        try { CompleteClose(generation, reason); }
+        catch (Exception ex) { errors.Add(ex); }
     }
     private void CompleteClose(Generation generation, string reason)
     {
         if (Interlocked.CompareExchange(ref generation.Closing, 2, 1) != 1) return;
-        if (Interlocked.Exchange(ref generation.Resource, null) is { } resource) interrupt(resource, reason);
-        Interlocked.Decrement(ref _closing);
+        try
+        {
+            if (Volatile.Read(ref generation.Resource) is { } resource) interrupt(resource, reason);
+            Volatile.Write(ref generation.Resource, null);
+            Volatile.Write(ref generation.Closing, 3);
+            _pending.TryRemove(generation, out _);
+            Interlocked.Decrement(ref _closing);
+        }
+        catch { Volatile.Write(ref generation.Closing, 1); throw; }
     }
     internal void DisposeCurrent(Action<T> dispose)
     {
-        if (Volatile.Read(ref _current.Resource) is { } resource) dispose(resource);
+        var errors = new List<Exception>();
+        try { RetryPending(); } catch (Exception ex) { errors.Add(ex); }
+        var current = Volatile.Read(ref _current);
+        if (Volatile.Read(ref current.Resource) is { } resource)
+        {
+            try { dispose(resource); Volatile.Write(ref current.Resource, null); }
+            catch (Exception ex) { errors.Add(ex); }
+        }
+        ThrowFailures(errors);
+    }
+    private static void ThrowFailures(List<Exception> errors)
+    {
+        if (errors.Count == 1) ExceptionDispatchInfo.Capture(errors[0]).Throw();
+        if (errors.Count > 1) throw new InstrumentException("Nicht alle Gerätesitzungen konnten freigegeben werden: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
     }
     private sealed class Scope(Action restore) : IDisposable { public void Dispose() => restore(); }
 }
