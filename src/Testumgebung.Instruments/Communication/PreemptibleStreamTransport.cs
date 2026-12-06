@@ -10,7 +10,9 @@ internal sealed class PreemptibleStreamTransport(IStreamTransport inner) : IStre
     public bool IsOpen => !_interrupted && inner.IsOpen;
     private void Check()
     {
-        if (_interrupted) throw new CommunicationException("Transport durch Notabschaltung unterbrochen.");
+        if (!_interrupted) return;
+        inner.Close();
+        throw new CommunicationException("Transport durch Notabschaltung unterbrochen.");
     }
     public async Task OpenAsync(CancellationToken token)
     { Check(); await inner.OpenAsync(token).ConfigureAwait(false); Check(); }

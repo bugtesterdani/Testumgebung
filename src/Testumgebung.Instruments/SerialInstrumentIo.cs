@@ -14,7 +14,9 @@ public sealed class SerialInstrumentIo : IInstrumentIo, Testumgebung.Contracts.I
     private volatile bool _interrupted;
     private void CheckAccess()
     {
-        if (_interrupted) throw new InstrumentException("Serieller Zugriff durch Notabschaltung unterbrochen.");
+        if (!_interrupted) return;
+        _transport.Close();
+        throw new InstrumentException("Serieller Zugriff durch Notabschaltung unterbrochen.");
     }
     public void Preempt(string reason) { _interrupted = true; _transport.Close(); }
     private readonly IStreamTransport _transport;

@@ -39,7 +39,6 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
     private sealed class Connection(ILinBackend backend) { internal ILinBackend Backend = backend; internal bool Open; }
     private readonly PreemptibleSession<Connection> _sessions;
     private ILinBackend _backend => _sessions.Value.Backend;
-    private bool _open { get => _sessions.Value.Open; set => _sessions.Value.Open = value; }
     protected override IDisposable BeginOperation() => _sessions.Enter();
     protected override SemaphoreSlim OperationGate => _sessions.Gate;
     protected override void CheckOperation() => _sessions.Check();
@@ -58,7 +57,11 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
             _ => throw new InstrumentException($"Unbekannter LIN-Adapter „{adapter}“."),
         };
         backend ??= Open();
-        _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, _) => connection.Backend.Close(), requiresClosed: true);
+        _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, reason) =>
+        {
+            if (connection.Backend is IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
+            else connection.Backend.Close();
+        }, requiresClosed: true);
     }
 
     public override string Name => $"{Adapter} {_backend.Description}";
@@ -68,17 +71,20 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
 
     private void EnsureOpen()
     {
-        if (_open) return;
+        var connection = _sessions.Value;
+        if (connection.Open) return;
         try
         {
-            _backend.Open(_baud);
+            connection.Backend.Open(_baud);
+            connection.Open = true;
+            _sessions.Check();
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             throw new CommunicationException($"{Adapter}: Treiber nicht installiert ({ex.Message}).", ex);
         }
-        _open = true;
-        Trace("=", $"geöffnet {_backend.Description}, {_baud} Bd");
+        catch (InstrumentException) { connection.Backend.Close(); throw; }
+        Trace("=", $"geöffnet {connection.Backend.Description}, {_baud} Bd");
     }
 
     public Task<byte[]> RequestAsync(string channel, byte frameId, int length, LinChecksum checksum, TimeSpan timeout, CancellationToken cancellationToken)
@@ -121,6 +127,7 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
 
     public override Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken)
     {
+        using var access = _sessions.Enter();
         var details = new List<string>();
         try
         {
@@ -207,7 +214,7 @@ public sealed class VirtualLinBackend : ILinBackend
 /// PEAK-System PLIN-API (PLinApi.dll, im PLIN-Treiberpaket). Ressource: Hardware-Handle „1“, „2“ … (Reihenfolge laut
 /// LIN_GetAvailableHardware). Master-Betrieb; Frames werden vor jedem Zugriff als Publisher bzw. Subscriber eingetragen.
 /// </summary>
-public sealed class PlinBackend(string resource) : ILinBackend
+public sealed class PlinBackend(string resource) : ILinBackend, IPreemptibleAdapter
 {
     private bool _open;
     private readonly IPlinApi _api = new PlinApi();
@@ -306,12 +313,15 @@ public sealed class PlinBackend(string resource) : ILinBackend
         throw new CommunicationException($"PLIN {what}: {text}");
     }
 
-    public void Close()
+    public void Preempt(string reason) => CloseCore(true);
+    public void Close() => CloseCore(false);
+    private void CloseCore(bool verify)
     {
         if (!_open) return;
-        _api.LIN_DisconnectClient(_client, _hw);
-        _api.LIN_RemoveClient(_client);
+        var disconnected = _api.LIN_DisconnectClient(_client, _hw);
+        var removed = _api.LIN_RemoveClient(_client);
         _open = false;
+        if (verify) { Check(removed, "Client entfernen"); Check(disconnected, "Kanal trennen"); }
     }
 
     public void Dispose() => Close();

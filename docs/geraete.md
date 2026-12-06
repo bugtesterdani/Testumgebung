@@ -28,6 +28,7 @@ Alte Transaktionen behalten ihre bisherige Sitzung und Sperre. Eine spät eintre
 Zugriff übernommen; weitere Befehle dieser Transaktion dürfen die neue Verbindung nicht benutzen. Der Fence des abgehängten
 Laufs bleibt auch nach Quittierung bestehen. Die sicheren Ausgänge werden im Notfall über eine neue Sitzung mit eigener Sperre
 gesetzt. Exklusive CAN-/LIN- und DAQ-Sitzungen werden erst nach bestätigter Rückkehr des Schließversuchs erneut geöffnet.
+Bei der CAN-/LIN-Preemption werden auch die nativen Freigabestatus geprüft; ein negativer Herstellerstatus hält die neue Sitzung gesperrt.
 Eine fehlgeschlagene Unterbrechung gilt niemals als Bestätigung des sicheren Zustands; dafür muss der Abschaltaufruf selbst
 erfolgreich zurückkehren. Ohne Unterstützung bleibt es beim begrenzten Abschaltversuch und gegebenenfalls „nicht bestätigt“.
 

@@ -41,7 +41,14 @@ public interface IInstrumentIo : IDisposable
 /// </summary>
 public sealed class TcpSocketIo : IInstrumentIo, Testumgebung.Contracts.IPreemptibleAdapter
 {
-    public void Preempt(string reason) => Drop();
+    private volatile bool _preempted;
+    public void Preempt(string reason) { _preempted = true; Drop(); }
+    private void CheckIo()
+    {
+        if (!_preempted) return;
+        Drop();
+        throw new InstrumentException("Socket-Zugriff durch Notabschaltung unterbrochen.");
+    }
     private readonly string _host;
     private readonly int _port;
     private TcpClient? _client;
@@ -59,6 +66,7 @@ public sealed class TcpSocketIo : IInstrumentIo, Testumgebung.Contracts.IPreempt
 
     private async Task<NetworkStream> StreamAsync(TimeSpan timeout, CancellationToken ct)
     {
+        CheckIo();
         if (_stream is not null) return _stream;
         var client = new TcpClient { NoDelay = true };
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -78,6 +86,7 @@ public sealed class TcpSocketIo : IInstrumentIo, Testumgebung.Contracts.IPreempt
             client.Dispose();
             throw new InstrumentException($"Verbindung zu {_host}:{_port} fehlgeschlagen: {ex.Message}", ex);
         }
+        if (_preempted) { client.Dispose(); CheckIo(); }
         _client = client;
         _stream = client.GetStream();
         return _stream;
@@ -86,6 +95,7 @@ public sealed class TcpSocketIo : IInstrumentIo, Testumgebung.Contracts.IPreempt
     public async Task WriteAsync(byte[] data, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var stream = await StreamAsync(timeout, cancellationToken).ConfigureAwait(false);
+        CheckIo();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);
         try
@@ -108,6 +118,7 @@ public sealed class TcpSocketIo : IInstrumentIo, Testumgebung.Contracts.IPreempt
     public async Task<IoChunk> ReadAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
         var stream = await StreamAsync(timeout, cancellationToken).ConfigureAwait(false);
+        CheckIo();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);
         int count;
@@ -136,6 +147,7 @@ public sealed class TcpSocketIo : IInstrumentIo, Testumgebung.Contracts.IPreempt
             Drop();
             throw new InstrumentException($"{Resource}: Verbindung vom Gerät geschlossen.");
         }
+        CheckIo();
         return new IoChunk(_buffer[..count], false);
     }
 

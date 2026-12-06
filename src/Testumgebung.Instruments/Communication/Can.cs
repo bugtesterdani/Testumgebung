@@ -94,11 +94,12 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
             _ => throw new InstrumentException($"Unbekannter CAN-Adapter „{adapter}“."),
         };
         backend ??= Open();
-        _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, _) =>
+        _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, reason) =>
         {
             connection.Reader?.Cancel();
             _signal.Release();
-            connection.Backend.Close();
+            if (connection.Backend is IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
+            else connection.Backend.Close();
         }, requiresClosed: true);
     }
 
@@ -109,28 +110,36 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
 
     private void EnsureOpen()
     {
-        lock (_sessions.Value.OpenGate)
+        var connection = _sessions.Value;
+        lock (connection.OpenGate)
         {
-            if (_readerTask is { IsCompleted: false }) return;
-            if (_readerError is { } error)
+            _sessions.Check();
+            if (connection.ReaderTask is { IsCompleted: false }) return;
+            if (connection.Error is { } error)
             {
-                _readerError = null;
+                connection.Error = null;
                 Trace("!", "Leser neu gestartet nach: " + error);
             }
             try
             {
-                _backend.Open(_settings);
+                connection.Backend.Open(_settings);
+                _sessions.Check();
+                Trace("=", $"geöffnet {connection.Backend.Description}, {_settings}");
+                connection.Reader = new CancellationTokenSource();
+                var token = connection.Reader.Token;
+                connection.ReaderTask = Task.Factory.StartNew(() => ReadLoop(connection, token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                 _sessions.Check();
             }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
             {
                 throw new CommunicationException($"{Adapter}: Treiber nicht installiert ({ex.Message}).", ex);
             }
-            Trace("=", $"geöffnet {_backend.Description}, {_settings}");
-            _reader = new CancellationTokenSource();
-            var token = _reader.Token;
-            var connection = _sessions.Value;
-            _readerTask = Task.Factory.StartNew(() => ReadLoop(connection, token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            catch (InstrumentException)
+            {
+                connection.Reader?.Cancel();
+                connection.Backend.Close();
+                throw;
+            }
         }
     }
 
@@ -225,6 +234,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
 
     public override Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken)
     {
+        using var access = _sessions.Enter();
         var details = new List<string>();
         try
         {
@@ -313,7 +323,7 @@ public sealed class VirtualCanBackend(string bus) : ICanBackend
 /// PEAK-System PCAN-Basic (PCANBasic.dll, im PEAK-Treiberpaket). Ressource: PCAN_USBBUS1…16, PCAN_PCIBUS1…16, PCAN_LANBUS1…16
 /// oder Handle (0x51). Klassisch über Bitratencode, FD über Bitraten-Zeichenkette (Option „FD-Parameter“ überschreibt).
 /// </summary>
-public sealed class PcanBackend(string resource) : ICanBackend
+public sealed class PcanBackend(string resource) : ICanBackend, IPreemptibleAdapter
 {
     private const uint ErrOk = 0;
     private const uint ErrQrcvEmpty = 0x20;
@@ -454,11 +464,14 @@ public sealed class PcanBackend(string resource) : ICanBackend
         if (status != ErrOk) throw new CommunicationException($"PCAN {what} ({resource}): {Text(status)}");
     }
 
-    public void Close()
+    public void Preempt(string reason) => CloseCore(true);
+    public void Close() => CloseCore(false);
+    private void CloseCore(bool verify)
     {
         if (!_open) return;
-        _api.CAN_Uninitialize(_handle);
+        var status = _api.CAN_Uninitialize(_handle);
         _open = false;
+        if (verify) Check(status, "Kanal schließen");
     }
 
     public void Dispose() => Close();
@@ -536,7 +549,7 @@ public sealed class PcanBackend(string resource) : ICanBackend
 // ---------------------------------------------------------------------- Kvaser CANlib
 
 /// <summary>Kvaser CANlib (canlib32.dll, Kvaser Drivers for Windows). Ressource: Kanalnummer „0“, „1“ …; Option „Virtuell“ für virtuelle Kanäle.</summary>
-public sealed class KvaserBackend(string resource) : ICanBackend
+public sealed class KvaserBackend(string resource) : ICanBackend, IPreemptibleAdapter
 {
     private const int canOK = 0, canERR_NOMSG = -2;
     private const int OpenAcceptVirtual = 0x20, OpenCanFd = 0x400;
@@ -639,12 +652,15 @@ public sealed class KvaserBackend(string resource) : ICanBackend
         throw new CommunicationException($"Kvaser {what} (Kanal {_channel}): {sb} ({status})");
     }
 
-    public void Close()
+    public void Preempt(string reason) => CloseCore(true);
+    public void Close() => CloseCore(false);
+    private void CloseCore(bool verify)
     {
         if (_handle < 0) return;
-        _api.canBusOff(_handle);
-        _api.canClose(_handle);
+        var stopped = _api.canBusOff(_handle);
+        var closed = _api.canClose(_handle);
         _handle = -1;
+        if (verify) { Check(closed, "Kanal schließen"); Check(stopped, "Bus aus"); }
     }
 
     public void Dispose() => Close();
@@ -707,7 +723,7 @@ public sealed class KvaserBackend(string resource) : ICanBackend
 /// „Vector Hardware Config“ als „Testumgebung:0“ (Anwendungsname:Kanal), „0“ (Anwendung „Testumgebung“) oder „virtuell:0“
 /// (virtueller Vector-Kanal). Klassisches CAN und CAN FD (über xlCanTransmitEx/xlCanReceive mit XLcanTxEvent/XLcanRxEvent).
 /// </summary>
-public sealed class VectorXlBackend(string resource) : ICanBackend
+public sealed class VectorXlBackend(string resource) : ICanBackend, IPreemptibleAdapter
 {
     private const short XlSuccess = 0, XlErrQueueIsEmpty = 10;
     private const uint BusTypeCan = 1, InterfaceVersion = 3, InterfaceVersionFd = 4, ActivateResetClock = 8;
@@ -873,20 +889,26 @@ public sealed class VectorXlBackend(string resource) : ICanBackend
         throw new CommunicationException($"Vector XL {what} ({Description}): {text}");
     }
 
-    public void Close()
+    public void Preempt(string reason) => CloseCore(true);
+    public void Close() => CloseCore(false);
+    private void CloseCore(bool verify)
     {
+        short stopped = 0, closed = 0, driver = 0;
         if (_port >= 0)
         {
-            _api.xlDeactivateChannel(_port, _mask);
-            _api.xlClosePort(_port);
+            stopped = _api.xlDeactivateChannel(_port, _mask);
+            closed = _api.xlClosePort(_port);
             _port = -1;
         }
         lock (DriverGate)
         {
-            if (!_driverOpen) return;
-            _driverOpen = false;
-            if (--DriverCounts.GetOrCreateValue(_api).Count == 0) _api.xlCloseDriver();
+            if (_driverOpen)
+            {
+                _driverOpen = false;
+                if (--DriverCounts.GetOrCreateValue(_api).Count == 0) driver = _api.xlCloseDriver();
+            }
         }
+        if (verify) { Check(closed, "Port schließen"); Check(stopped, "Kanal deaktivieren"); Check(driver, "Treiber schließen"); }
     }
 
     public void Dispose() => Close();

@@ -14,6 +14,39 @@ namespace Testumgebung.Engine.Tests;
 public sealed class DevicePreemptionTests
 {
     [Fact]
+    public async Task Transport_open_finishing_after_preemption_is_closed_before_any_write()
+    {
+        using var inner = new BlockedTransport { BlockOpen = true };
+        using var transport = new PreemptibleStreamTransport(inner);
+        var opening = transport.OpenAsync(default);
+        await inner.OpenEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        transport.Preempt("Fixture");
+        inner.OpenRelease.TrySetResult();
+        await Assert.ThrowsAsync<CommunicationException>(() => opening.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(inner.Closed); Assert.Equal(2, inner.Closes);
+        await Assert.ThrowsAsync<CommunicationException>(() => transport.WriteAsync(new byte[] { 1 }, default));
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Late_bus_open_is_closed_again_instead_of_starting_an_old_reader(bool can)
+    {
+        using var backend = new LateOpenBus();
+        using IInstrumentDriver driver = can
+            ? new CanDevice(CanDevice.VirtualAdapter, "late-open", new(), backend)
+            : new LinDevice(LinDevice.VirtualAdapter, "late-open", new(), backend);
+        var probe = Task.Run(() => driver.ProbeAsync(default));
+        try
+        {
+            Assert.True(backend.Entered.Wait(TimeSpan.FromSeconds(2)));
+            ((IPreemptibleAdapter)driver).Preempt("Fixture");
+            backend.Release.Set();
+            await Assert.ThrowsAsync<InstrumentException>(() => probe.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.False(backend.Opened); Assert.Equal(2, backend.Closes);
+        }
+        finally { backend.Release.Set(); }
+    }
+    [Fact]
     public async Task Modbus_preemption_drops_silent_socket_and_safe_state_uses_new_connection()
     {
         var backend = new SimulatedModbusDut("HR0=5");
@@ -69,6 +102,10 @@ public sealed class DevicePreemptionTests
         try
         {
             Assert.True(first.Entered.Wait(TimeSpan.FromSeconds(2)));
+            using (HardwareExecution.EnterEmergency())
+            using (var deadline = new CancellationTokenSource(50))
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => driver.SafeStateAsync(deadline.Token));
+            Assert.Equal(5, first.Output);
             driver.Preempt("Fixture");
             using (HardwareExecution.EnterEmergency()) await driver.SafeStateAsync(default);
             Assert.Equal(0, second.Output); Assert.True(first.Closed); Assert.False(old.IsCompleted);
@@ -76,6 +113,16 @@ public sealed class DevicePreemptionTests
             await Assert.ThrowsAsync<InstrumentException>(() => old.WaitAsync(TimeSpan.FromSeconds(2)));
         }
         finally { first.Release.Set(); }
+    }
+
+    [Fact]
+    public async Task Simulated_daq_preemption_requires_no_native_handle_and_keeps_safe_state_available()
+    {
+        using var driver = new DaqIoDevice(DaqModels.Simulation, "T7", "preempt-simulation", DaqIoTests.Options(("Sichere Ausgänge", "DAC0=0")));
+        await driver.WriteAsync("DAC0", 3, default);
+        driver.Preempt("Fixture");
+        using (HardwareExecution.EnterEmergency()) await driver.SafeStateAsync(default);
+        Assert.NotEmpty(driver.Channels);
     }
 
     [Fact]
@@ -273,13 +320,21 @@ public sealed class DevicePreemptionTests
         public string Description => "Fixture";
         public bool IsOpen => !Closed;
         public bool Closed;
+        public bool BlockOpen;
+        public int Closes;
+        public readonly TaskCompletionSource OpenEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource OpenRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly TaskCompletionSource<int> _reply = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task OpenAsync(CancellationToken token) => Task.CompletedTask;
+        public async Task OpenAsync(CancellationToken token)
+        {
+            if (!BlockOpen) return;
+            OpenEntered.TrySetResult(); await OpenRelease.Task; Closed = false;
+        }
         public Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken token) => Task.CompletedTask;
         public Task<int> ReadAsync(Memory<byte> buffer, TimeSpan timeout, CancellationToken token) { Entered.TrySetResult(); return _reply.Task; }
         public void DiscardInput() { }
-        public void Close() { Closed = true; _reply.TrySetException(new CommunicationException("Empfang unterbrochen")); }
+        public void Close() { Closes++; Closed = true; _reply.TrySetException(new CommunicationException("Empfang unterbrochen")); }
         public void Dispose() => Close();
     }
     private sealed class Probe(Action interrupt) : IHardwareAdapter, ISafeStateAdapter, IPreemptibleAdapter
@@ -316,5 +371,21 @@ public sealed class DevicePreemptionTests
         public void Write(string channel, double value) => Output = value;
         public void Preempt(string reason) => Closed = true;
         public void Dispose() { Release.Set(); }
+    }
+    private sealed class LateOpenBus : ICanBackend, ILinBackend
+    {
+        public readonly ManualResetEventSlim Entered = new(), Release = new();
+        public bool Opened;
+        public int Closes;
+        public string Description => "Fixture";
+        public string Status() => "Fixture";
+        public void Open(CanBusSettings settings) => Open(19200);
+        public void Open(int baudrate) { Entered.Set(); Release.Wait(); Opened = true; }
+        public void Send(CanFrame frame) { }
+        public CanFrame? Read(int timeoutMs) => null;
+        public byte[]? Request(byte id, int length, LinChecksum checksum, int timeoutMs) => null;
+        public void Publish(byte id, byte[] data, LinChecksum checksum) { }
+        public void Close() { Interlocked.Increment(ref Closes); Opened = false; }
+        public void Dispose() => Release.Set();
     }
 }

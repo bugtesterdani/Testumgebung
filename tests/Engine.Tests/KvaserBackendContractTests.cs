@@ -6,6 +6,20 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class KvaserBackendContractTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("off")]
+    [InlineData("close")]
+    public void Preemption_attempts_bus_off_and_close_and_checks_both(string failure)
+    {
+        var api = new Api(); using var backend = new KvaserBackend("0", api);
+        backend.Preempt("idle"); Assert.Equal(0, api.Closes);
+        backend.Open(new(500000, false, 2000000, null, false)); api.Fail = failure;
+        if (failure.Length > 0) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
+        else backend.Preempt("Fixture");
+        Assert.Equal(1, api.BusOffs); Assert.Equal(1, api.Closes);
+    }
+
     private sealed class Api : KvaserBackend.IKvaserApi
     {
         public string? Fail;
@@ -26,8 +40,8 @@ public sealed class KvaserBackendContractTests
         public int canSetBusParams(int handle, int freq, uint tseg1, uint tseg2, uint sjw, uint noSamp, uint syncmode) { Nominal = freq; return Status("nominal"); }
         public int canSetBusParamsFd(int handle, int freqBrs, uint tseg1Brs, uint tseg2Brs, uint sjwBrs) { DataRate = freqBrs; return Status("data"); }
         public int canBusOn(int handle) => Status("on");
-        public int canBusOff(int handle) { BusOffs++; return 0; }
-        public int canClose(int handle) { Closes++; return 0; }
+        public int canBusOff(int handle) { BusOffs++; return Status("off"); }
+        public int canClose(int handle) { Closes++; return Status("close"); }
         public int canWrite(int handle, int id, byte[] msg, uint dlc, uint flag) { WrittenData = msg.Take((int)dlc).ToArray(); WrittenFlags = flag; return Status("write"); }
         public int canReadWait(int handle, out int id, byte[] msg, out uint dlc, out uint flag, out uint time, uint timeout)
         {

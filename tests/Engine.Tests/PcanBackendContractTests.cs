@@ -6,9 +6,24 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class PcanBackendContractTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Preemption_reports_native_close_failure(bool failed)
+    {
+        var api = new Api(); using var backend = new PcanBackend("PCAN_USBBUS1", api);
+        backend.Preempt("idle"); Assert.Equal(0, api.Closes);
+        backend.Open(new(500000, false, 2000000, null, false));
+        api.CloseError = failed ? 1u : 0u;
+        if (failed) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
+        else backend.Preempt("Fixture");
+        Assert.Equal(1, api.Closes);
+    }
+
     private sealed class Api : PcanBackend.IPcanApi
     {
         public uint Error { get; set; }
+        public uint CloseError;
         public uint ReadStatus { get; set; }
         public uint TextStatus { get; set; }
         public byte Type { get; set; }
@@ -20,7 +35,7 @@ public sealed class PcanBackendContractTests
         public string? FdParameters;
         public uint CAN_Initialize(ushort channel, ushort btr0Btr1, byte hwType, uint ioPort, ushort interrupt) { Opens++; return Error; }
         public uint CAN_InitializeFD(ushort channel, string bitrateFd) { Opens++; FdParameters = bitrateFd; return Error; }
-        public uint CAN_Uninitialize(ushort channel) { Closes++; return 0; }
+        public uint CAN_Uninitialize(ushort channel) { Closes++; return CloseError; }
         public uint CAN_GetStatus(ushort channel) => Error;
         public uint CAN_Read(ushort channel, out PcanBackend.Native.Msg message, out PcanBackend.Native.Timestamp timestamp)
         {

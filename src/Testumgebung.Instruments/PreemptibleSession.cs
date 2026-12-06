@@ -22,7 +22,7 @@ internal sealed class PreemptibleSession<T>(Func<T> open, Action<T, string> inte
     internal IDisposable Enter()
     {
         var previous = _operation.Value;
-        _operation.Value = Volatile.Read(ref _current);
+        _operation.Value = previous ?? Volatile.Read(ref _current);
         return new Scope(() => _operation.Value = previous);
     }
     internal void Check()

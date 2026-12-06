@@ -222,10 +222,13 @@ public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurable
 
     public override async Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken)
     {
+        using var access = _sessions.Enter();
+        var transport = _transport;
         var details = new List<string>();
         try
         {
-            await _transport.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await transport.OpenAsync(cancellationToken).ConfigureAwait(false);
+            _sessions.Check();
             details.Add("Geöffnet: " + _transport.Description);
             if (Options.Text("Prüfbefehl") is { } command)
             {
@@ -245,7 +248,7 @@ public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurable
         }
         finally
         {
-            if (Adapter == SerialAdapter) _transport.Close(); // COM-Port nicht blockieren
+            if (Adapter == SerialAdapter) transport.Close(); // COM-Port nicht blockieren
         }
     }
 
@@ -576,10 +579,13 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapt
 
     public override async Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken)
     {
+        using var access = _sessions.Enter();
+        var transport = _transport;
         var details = new List<string>();
         try
         {
-            await _transport.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await transport.OpenAsync(cancellationToken).ConfigureAwait(false);
+            _sessions.Check();
             details.Add("Geöffnet: " + _transport.Description + (_rtu ? $", Rahmenpause {_frameGap.TotalMilliseconds:0.#} ms" : ""));
             if (Options.Text("Prüfadresse") is { } point)
             {
@@ -596,7 +602,7 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapt
         }
         finally
         {
-            if (Adapter == RtuAdapter) _transport.Close();
+            if (Adapter == RtuAdapter) transport.Close();
         }
     }
 

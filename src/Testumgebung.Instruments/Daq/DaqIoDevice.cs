@@ -15,8 +15,7 @@ public interface IDaqIoSession : IDisposable
 public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
 {
     private readonly PreemptibleSession<IDaqIoSession> _sessions;
-    private volatile bool _preempted;
-    public void Preempt(string reason) { _preempted = true; _sessions.Preempt(reason); }
+    public void Preempt(string reason) => _sessions.Preempt(reason);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _gate;
     private readonly Func<IDaqIoSession> _open;
@@ -103,7 +102,15 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
     private T Locked<T>(Func<T> operation, CancellationToken token)
     {
         using var access = _sessions.Enter();
-        var gate = HardwareExecution.IsEmergency && _preempted ? _sessions.Gate : _gate;
+        var global = !HardwareExecution.IsEmergency;
+        if (global && !_gate.Wait(TimeSpan.FromSeconds(5), token))
+            throw new TimeoutException($"{Name}: Zeitlimit beim Warten auf den Gerätezugriff (5 s).");
+        try { return LockedSession(operation, token); }
+        finally { if (global) _gate.Release(); }
+    }
+    private T LockedSession<T>(Func<T> operation, CancellationToken token)
+    {
+        var gate = _sessions.Gate;
         if (!gate.Wait(TimeSpan.FromSeconds(5), token))
             throw new TimeoutException($"{Name}: Zeitlimit beim Warten auf den Gerätezugriff (5 s).");
         try { token.ThrowIfCancellationRequested(); _sessions.Check(); var value = operation(); _sessions.Check(); token.ThrowIfCancellationRequested(); return value; }
