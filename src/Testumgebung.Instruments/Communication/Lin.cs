@@ -31,26 +31,34 @@ public interface ILinBackend : IDisposable
 /// LIN-Master (PEAK PLIN-USB/PLIN-PCIe oder virtueller Bus). Optionen: Baud=19200, Sicherer Zustand (Frames „0x10 00 00“, getrennt
 /// durch „|“), beim virtuellen Bus Antworten=„0x21=01 02 03 04;0x22=@0x10“ (Slave-Antworten bzw. Echo des zuletzt gesendeten Frames).
 /// </summary>
-public sealed class LinDevice : CommDevice, ILinAdapter
+public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
 {
     public const string PlinAdapter = "LIN – PEAK PLIN-API";
     public const string VirtualAdapter = "LIN – virtueller Bus (ohne Hardware)";
 
-    private readonly ILinBackend _backend;
+    private sealed class Connection(ILinBackend backend) { internal ILinBackend Backend = backend; internal bool Open; }
+    private readonly PreemptibleSession<Connection> _sessions;
+    private ILinBackend _backend => _sessions.Value.Backend;
+    private bool _open { get => _sessions.Value.Open; set => _sessions.Value.Open = value; }
+    protected override IDisposable BeginOperation() => _sessions.Enter();
+    protected override SemaphoreSlim OperationGate => _sessions.Gate;
+    protected override void CheckOperation() => _sessions.Check();
+    public void Preempt(string reason) => _sessions.Preempt(reason);
     private readonly int _baud;
-    private bool _open;
 
     public LinDevice(string adapter, string resource, InstrumentOptions options, ILinBackend? backend = null)
         : base(adapter, adapter == PlinAdapter ? "PLIN-API" : "virtuell", resource, options)
     {
         _baud = (int)(options.Number("Baud") ?? 19200);
         if (_baud is < 1000 or > 20000) throw new InstrumentException($"LIN-Baudrate {_baud}: 1000–20000.");
-        _backend = backend ?? adapter switch
+        ILinBackend Open() => adapter switch
         {
             PlinAdapter => new PlinBackend(resource),
             VirtualAdapter => new VirtualLinBackend(options.Text("Antworten") ?? ""),
             _ => throw new InstrumentException($"Unbekannter LIN-Adapter „{adapter}“."),
         };
+        backend ??= Open();
+        _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, _) => connection.Backend.Close(), requiresClosed: true);
     }
 
     public override string Name => $"{Adapter} {_backend.Description}";
@@ -201,6 +209,7 @@ public sealed class VirtualLinBackend : ILinBackend
 /// </summary>
 public sealed class PlinBackend(string resource) : ILinBackend
 {
+    private bool _open;
     private readonly IPlinApi _api = new PlinApi();
 
     internal PlinBackend(string resource, IPlinApi api) : this(resource) => _api = api;
@@ -215,7 +224,6 @@ public sealed class PlinBackend(string resource) : ILinBackend
         ? index : throw new InstrumentException($"PLIN-Kanal „{resource}“: Hardware 1, 2, …");
     private byte _client;
     private ushort _hw;
-    private bool _open;
 
     public string Description => $"PLIN {_index}{(_open ? $" (Handle {_hw})" : "")}";
 

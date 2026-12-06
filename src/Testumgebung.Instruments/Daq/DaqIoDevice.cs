@@ -12,14 +12,16 @@ public interface IDaqIoSession : IDisposable
 }
 
 /// <summary>Shared scalar driver contract, serialized per device identity, with lazy native loading and explicit safe outputs.</summary>
-public sealed class DaqIoDevice : IInstrumentDriver
+public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
 {
+    private readonly PreemptibleSession<IDaqIoSession> _sessions;
+    private volatile bool _preempted;
+    public void Preempt(string reason) { _preempted = true; _sessions.Preempt(reason); }
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _gate;
     private readonly Func<IDaqIoSession> _open;
     private readonly InstrumentOptions _options;
     private readonly List<string> _log = [];
-    private IDaqIoSession? _session;
     private bool _disposed;
     public DaqIoDevice(string adapter, string model, string resource, InstrumentOptions options, Func<IDaqIoSession>? open = null)
     {
@@ -30,6 +32,11 @@ public sealed class DaqIoDevice : IInstrumentDriver
         Adapter = adapter; Model = profile.Name; Resource = resource; _options = options;
         _gate = Gates.GetOrAdd(adapter + "|" + resource.Trim(), _ => new(1, 1));
         _open = open ?? (() => adapter == DaqModels.Simulation ? new SimulatedDaqIoSession(profile, options) : DaqSessionFactory.Open(profile, connection, resource, options));
+        _sessions = new(_open, (session, reason) =>
+        {
+            if (session is IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
+            else throw new InstrumentException("Dieser DAQ-Treiber unterstützt kein gerätespezifisches Unterbrechen.");
+        }, requiresClosed: true);
     }
     public string Adapter { get; }
     public string Model { get; }
@@ -40,7 +47,7 @@ public sealed class DaqIoDevice : IInstrumentDriver
     private IDaqIoSession Session()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        return _session ??= _open();
+        return _sessions.Value;
     }
     private InstrumentChannel Channel(string name, ChannelAccess? access = null)
     {
@@ -95,14 +102,16 @@ public sealed class DaqIoDevice : IInstrumentDriver
     }, token);
     private T Locked<T>(Func<T> operation, CancellationToken token)
     {
-        if (!_gate.Wait(TimeSpan.FromSeconds(5), token))
+        using var access = _sessions.Enter();
+        var gate = HardwareExecution.IsEmergency && _preempted ? _sessions.Gate : _gate;
+        if (!gate.Wait(TimeSpan.FromSeconds(5), token))
             throw new TimeoutException($"{Name}: Zeitlimit beim Warten auf den Gerätezugriff (5 s).");
-        try { token.ThrowIfCancellationRequested(); var value = operation(); token.ThrowIfCancellationRequested(); return value; }
-        finally { _gate.Release(); }
+        try { token.ThrowIfCancellationRequested(); _sessions.Check(); var value = operation(); _sessions.Check(); token.ThrowIfCancellationRequested(); return value; }
+        finally { gate.Release(); }
     }
     public void Dispose()
     {
-        Locked(() => { if (!_disposed) { _disposed = true; _session?.Dispose(); _session = null; } return true; }, default);
+        Locked(() => { if (!_disposed) { _disposed = true; _sessions.DisposeCurrent(session => session.Dispose()); } return true; }, default);
     }
 }
 

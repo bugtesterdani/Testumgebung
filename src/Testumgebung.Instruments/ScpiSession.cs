@@ -28,16 +28,49 @@ public sealed record InstrumentIdentity(string Manufacturer, string Model, strin
 /// Abbruch oder Zeitlimit während einer Antwort: Transport zurücksetzen (Device Clear bzw. neue Verbindung),
 /// damit eine verspätete Antwort nie dem nächsten Befehl zugeordnet wird.
 /// </summary>
-public sealed class ScpiSession : IDisposable
+public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptibleAdapter
 {
     private readonly Func<IInstrumentIo> _connect;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private sealed class Connection
+    {
+        internal readonly SemaphoreSlim Gate = new(1, 1);
+        internal IInstrumentIo? Io;
+        internal bool Dirty;
+        internal int Interrupted;
+    }
+    private Connection _connection = new();
+    private readonly AsyncLocal<Connection?> _transaction = new();
+    private Connection Current => _transaction.Value ?? Volatile.Read(ref _connection);
+    private readonly SemaphoreSlim _gate;
     private readonly ConcurrentQueue<string> _log = new();
-    private IInstrumentIo? _io;
-    private bool _dirty;
+    private IInstrumentIo? _io { get => Current.Io; set => Current.Io = value; }
+    private bool _dirty { get => Current.Dirty; set => Current.Dirty = value; }
+
+    private IDisposable BeginTransaction()
+    {
+        var previous = _transaction.Value;
+        _transaction.Value = Volatile.Read(ref _connection);
+        return new TransactionScope(() => _transaction.Value = previous);
+    }
+    private sealed class TransactionScope(Action restore) : IDisposable { public void Dispose() => restore(); }
+    private void CheckConnection()
+    {
+        if (Volatile.Read(ref Current.Interrupted) != 0 || !ReferenceEquals(Current, Volatile.Read(ref _connection)))
+            throw new InstrumentException("Gerätezugriff durch Notabschaltung unterbrochen.");
+    }
+
+    public void Preempt(string reason)
+    {
+        var old = Interlocked.Exchange(ref _connection, new Connection());
+        Interlocked.Exchange(ref old.Interrupted, 1);
+        var io = Volatile.Read(ref old.Io);
+        if (io is Testumgebung.Contracts.IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
+        else io?.Dispose();
+    }
 
     public ScpiSession(Func<IInstrumentIo> connect, TimeSpan? timeout = null)
     {
+        _gate = _connection.Gate;
         _connect = connect;
         Timeout = timeout ?? TimeSpan.FromSeconds(5);
     }
@@ -72,14 +105,24 @@ public sealed class ScpiSession : IDisposable
         Logged?.Invoke(line);
     }
 
-    private IInstrumentIo Io => _io ??= _connect();
+    private IInstrumentIo Io
+    {
+        get
+        {
+            CheckConnection();
+            var io = _io ??= _connect();
+            if (Volatile.Read(ref Current.Interrupted) != 0) { io.Dispose(); CheckConnection(); }
+            return io;
+        }
+    }
 
     /// <summary>Befehl senden; bei <see cref="CheckErrors"/> anschließend Fehlerwarteschlange lesen.</summary>
     public async Task WriteAsync(string command, CancellationToken ct = default)
     {
         // Eine SCPI-Transaktion umfasst auch ihre Antwort bzw. Fehlerabfrage.
         // Sonst könnten parallele Aufrufer die Antwort des jeweils anderen lesen.
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await PrepareAsync(ct).ConfigureAwait(false);
@@ -88,7 +131,7 @@ public sealed class ScpiSession : IDisposable
         }
         finally
         {
-            _gate.Release();
+            Current.Gate.Release();
         }
     }
 
@@ -101,7 +144,8 @@ public sealed class ScpiSession : IDisposable
         header.CopyTo(message, 0);
         block.CopyTo(message, header.Length);
         message[^1] = (byte)'\n';
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await PrepareAsync(ct).ConfigureAwait(false);
@@ -111,14 +155,15 @@ public sealed class ScpiSession : IDisposable
         }
         finally
         {
-            _gate.Release();
+            Current.Gate.Release();
         }
     }
 
     /// <summary>Abfrage mit Textantwort (ohne Zeilenende).</summary>
     public async Task<string> QueryAsync(string command, CancellationToken ct = default, TimeSpan? timeout = null)
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await PrepareAsync(ct).ConfigureAwait(false);
@@ -127,14 +172,15 @@ public sealed class ScpiSession : IDisposable
         }
         finally
         {
-            _gate.Release();
+            Current.Gate.Release();
         }
     }
 
     internal async Task<string> ExecuteCustomAsync(
         IReadOnlyList<CustomCommand> commands, bool readReply, CancellationToken ct, List<Exception>? failures = null, CustomInputDiscardOptions? discardInput = null)
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (commands.Count > 0) await DiscardCustomInputAsync(discardInput, ct, failures).ConfigureAwait(false);
@@ -157,7 +203,7 @@ public sealed class ScpiSession : IDisposable
         }
         finally
         {
-            _gate.Release();
+            Current.Gate.Release();
         }
     }
 
@@ -200,7 +246,8 @@ public sealed class ScpiSession : IDisposable
     /// <summary>Abfrage mit IEEE-488.2-Block (definite length) – liefert die Nutzdaten.</summary>
     public async Task<byte[]> QueryBlockAsync(string command, CancellationToken ct = default, TimeSpan? timeout = null)
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await PrepareAsync(ct).ConfigureAwait(false);
@@ -212,7 +259,7 @@ public sealed class ScpiSession : IDisposable
         }
         finally
         {
-            _gate.Release();
+            Current.Gate.Release();
         }
     }
 
@@ -220,7 +267,8 @@ public sealed class ScpiSession : IDisposable
     public async Task QueryBlockStreamAsync(string command, Action<int> begin, Action<ReadOnlyMemory<byte>> append,
         CancellationToken ct = default, TimeSpan? timeout = null)
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await PrepareAsync(ct).ConfigureAwait(false);
@@ -231,6 +279,7 @@ public sealed class ScpiSession : IDisposable
             while (true)
             {
                 var chunk = await Io.ReadAsync(timeout ?? Timeout, ct).ConfigureAwait(false);
+                CheckConnection();
                 var offset = 0;
                 ReadStreamingHeader(chunk.Data, header, ref offset, ref length, ref remaining, begin);
                 if (length is not null)
@@ -250,7 +299,7 @@ public sealed class ScpiSession : IDisposable
             _dirty = true;
             throw;
         }
-        finally { _gate.Release(); }
+        finally { Current.Gate.Release(); }
     }
 
     private static void ReadStreamingHeader(byte[] data, List<byte> header, ref int offset, ref int? length, ref int remaining, Action<int> begin)
@@ -276,7 +325,8 @@ public sealed class ScpiSession : IDisposable
     /// <summary>Fehlerwarteschlange vollständig lesen (+0 = keine Fehler).</summary>
     public async Task<IReadOnlyList<string>> ReadErrorsAsync(CancellationToken ct = default)
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await PrepareAsync(ct).ConfigureAwait(false);
@@ -284,7 +334,7 @@ public sealed class ScpiSession : IDisposable
         }
         finally
         {
-            _gate.Release();
+            Current.Gate.Release();
         }
     }
 
@@ -298,7 +348,8 @@ public sealed class ScpiSession : IDisposable
     /// <summary>Verbindung neu aufbauen bzw. Device Clear (nach Abbruch/Zeitlimit automatisch).</summary>
     public async Task ResetIoAsync(CancellationToken ct = default)
     {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        using var transaction = BeginTransaction();
+        await Current.Gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_io is not null) await _io.ClearAsync(ct).ConfigureAwait(false);
@@ -306,12 +357,13 @@ public sealed class ScpiSession : IDisposable
         }
         finally
         {
-            _gate.Release();
+            Current.Gate.Release();
         }
     }
 
     private async Task PrepareAsync(CancellationToken ct)
     {
+        CheckConnection();
         if (!_dirty) return;
         Note("· Device Clear nach Abbruch/Zeitlimit");
         await Io.ClearAsync(ct).ConfigureAwait(false);
@@ -332,6 +384,7 @@ public sealed class ScpiSession : IDisposable
         try
         {
             await io().ConfigureAwait(false);
+            CheckConnection();
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException or InstrumentException)
         {
@@ -349,6 +402,7 @@ public sealed class ScpiSession : IDisposable
             while (true)
             {
                 var chunk = await Io.ReadAsync(timeout, ct).ConfigureAwait(false);
+                CheckConnection();
                 buffer.AddRange(chunk.Data);
                 if (Complete(buffer, chunk.End)) return [.. buffer];
             }

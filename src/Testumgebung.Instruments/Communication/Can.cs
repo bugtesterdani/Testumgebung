@@ -52,27 +52,40 @@ public interface ICanBackend : IDisposable
 /// Rahmen ab dem letzten Verwerfen. Optionen siehe <see cref="CanBusSettings"/> und „Sicherer Zustand“ (Rahmen „0x100 00 00“,
 /// getrennt durch „|“).
 /// </summary>
-public sealed class CanDevice : CommDevice, ICanAdapter
+public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
 {
     public const string PcanAdapter = "CAN – PEAK PCAN-Basic";
     public const string KvaserAdapter = "CAN – Kvaser CANlib";
     public const string VirtualAdapter = "CAN – virtueller Bus (ohne Hardware)";
     public const string VectorAdapter = "CAN – Vector XL Driver Library";
 
-    private readonly ICanBackend _backend;
+    private sealed class Connection(ICanBackend backend)
+    {
+        internal readonly ICanBackend Backend = backend;
+        internal CancellationTokenSource? Reader;
+        internal Task? ReaderTask;
+        internal string? Error;
+        internal readonly object OpenGate = new();
+    }
+    private readonly PreemptibleSession<Connection> _sessions;
+    private ICanBackend _backend => _sessions.Value.Backend;
+    private CancellationTokenSource? _reader { get => _sessions.Value.Reader; set => _sessions.Value.Reader = value; }
+    private Task? _readerTask { get => _sessions.Value.ReaderTask; set => _sessions.Value.ReaderTask = value; }
+    private string? _readerError { get => _sessions.Value.Error; set => _sessions.Value.Error = value; }
+    protected override IDisposable BeginOperation() => _sessions.Enter();
+    protected override SemaphoreSlim OperationGate => _sessions.Gate;
+    protected override void CheckOperation() => _sessions.Check();
+    public void Preempt(string reason) => _sessions.Preempt(reason);
     private readonly CanBusSettings _settings;
     private readonly List<CanFrame> _buffer = [];
     private readonly SemaphoreSlim _signal = new(0);
     private readonly object _bufferGate = new();
-    private CancellationTokenSource? _reader;
-    private Task? _readerTask;
-    private string? _readerError;
 
     public CanDevice(string adapter, string resource, InstrumentOptions options, ICanBackend? backend = null)
         : base(adapter, adapter switch { PcanAdapter => "PCAN-Basic", KvaserAdapter => "CANlib", VectorAdapter => "XL API", _ => "virtuell" }, resource, options)
     {
         _settings = CanBusSettings.From(options);
-        _backend = backend ?? adapter switch
+        ICanBackend Open() => adapter switch
         {
             PcanAdapter => new PcanBackend(resource),
             KvaserAdapter => new KvaserBackend(resource),
@@ -80,6 +93,13 @@ public sealed class CanDevice : CommDevice, ICanAdapter
             VirtualAdapter => new VirtualCanBackend(resource),
             _ => throw new InstrumentException($"Unbekannter CAN-Adapter „{adapter}“."),
         };
+        backend ??= Open();
+        _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, _) =>
+        {
+            connection.Reader?.Cancel();
+            _signal.Release();
+            connection.Backend.Close();
+        }, requiresClosed: true);
     }
 
     public override string Name => $"{Adapter} {_backend.Description}";
@@ -89,7 +109,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter
 
     private void EnsureOpen()
     {
-        lock (_bufferGate)
+        lock (_sessions.Value.OpenGate)
         {
             if (_readerTask is { IsCompleted: false }) return;
             if (_readerError is { } error)
@@ -100,6 +120,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter
             try
             {
                 _backend.Open(_settings);
+                _sessions.Check();
             }
             catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
             {
@@ -108,17 +129,19 @@ public sealed class CanDevice : CommDevice, ICanAdapter
             Trace("=", $"geöffnet {_backend.Description}, {_settings}");
             _reader = new CancellationTokenSource();
             var token = _reader.Token;
-            _readerTask = Task.Factory.StartNew(() => ReadLoop(token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var connection = _sessions.Value;
+            _readerTask = Task.Factory.StartNew(() => ReadLoop(connection, token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         }
     }
 
-    private void ReadLoop(CancellationToken token)
+    private void ReadLoop(Connection connection, CancellationToken token)
     {
         try
         {
             while (!token.IsCancellationRequested)
             {
-                if (_backend.Read(50) is not { } frame) continue;
+                if (connection.Backend.Read(50) is not { } frame) continue;
+                if (token.IsCancellationRequested) return;
                 lock (_bufferGate)
                 {
                     _buffer.Add(frame with { Time = DateTimeOffset.Now });
@@ -129,7 +152,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter
         }
         catch (Exception ex) when (ex is CommunicationException or InvalidOperationException or ObjectDisposedException)
         {
-            _readerError = ex.Message;
+            connection.Error = ex.Message;
             Trace("!", ex.Message);
             _signal.Release();
         }
@@ -139,9 +162,12 @@ public sealed class CanDevice : CommDevice, ICanAdapter
     {
         if (frame.Validate() is { } error) throw new CommunicationException(error);
         if (frame.Fd && !_settings.Fd) throw new CommunicationException($"{Adapter}: CAN-FD-Rahmen, aber Option „FD“ ist nicht gesetzt.");
+        using var access = _sessions.Enter();
+        cancellationToken.ThrowIfCancellationRequested();
         EnsureOpen();
         Trace("→", frame.ToString());
         _backend.Send(frame);
+        _sessions.Check();
         return Task.CompletedTask;
     }
 
@@ -150,11 +176,14 @@ public sealed class CanDevice : CommDevice, ICanAdapter
 
     public async Task<CanFrame> ReceiveAnyAsync(string channel, IReadOnlyList<CanFilter> filters, TimeSpan timeout, CancellationToken cancellationToken)
     {
+        using var access = _sessions.Enter();
         EnsureOpen();
         var filter = filters[0];
         var deadline = DateTime.UtcNow + timeout;
         while (true)
         {
+            _sessions.Check();
+            cancellationToken.ThrowIfCancellationRequested();
             lock (_bufferGate)
             {
                 var index = _buffer.FindIndex(canFrame => filters.Any(canFilter => canFilter.Matches(canFrame)));

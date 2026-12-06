@@ -13,8 +13,17 @@ namespace Testumgebung.Instruments;
 /// <c>L1:VOLT</c>, <c>L2:FREQ</c>, …; ohne Präfix oder mit <c>ALLE:</c> wird auf alle drei Phasen gewirkt (Schreiben an alle,
 /// Lesen von L1). Ressource: drei durch „;“ getrennte Adressen; Phasenlage über Optionen informativ.
 /// </summary>
-public sealed class ThreePhaseAcSource : IInstrumentDriver
+public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter
 {
+    public void Preempt(string reason)
+    {
+        var attempts = _phases.OfType<IPreemptibleAdapter>().Select(phase => HardwareExecution.StartEmergency(() =>
+        {
+            phase.Preempt(reason);
+            return Task.CompletedTask;
+        })).ToArray();
+        Task.WhenAll(attempts).WaitAsync(TimeSpan.FromMilliseconds(850)).GetAwaiter().GetResult();
+    }
     public const string AdapterName = "Dreiphasige AC-Quelle (3× einphasig)";
     public static readonly string[] Phases = ["L1", "L2", "L3"];
 

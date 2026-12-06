@@ -20,8 +20,9 @@ public interface IUlApi
 }
 
 /// <summary>Discovers channels from UL; whole-port direction changes require explicit configuration.</summary>
-public sealed class UlIoSession : IDaqIoSession
+public sealed class UlIoSession : IDaqIoSession, Testumgebung.Contracts.IPreemptibleAdapter
 {
+    public void Preempt(string reason) => Dispose();
     private readonly IUlApi _api;
     private readonly int _board;
     private readonly InstrumentOptions _options;

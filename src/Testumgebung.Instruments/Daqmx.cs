@@ -319,8 +319,9 @@ public sealed class NativeDaqmxApi : IDaqmxApi
 /// Optionen: „Anschluss“ (RSE/NRSE/DIFF/Standard), „Bereich“ (±V), „Starttrigger“, „Kurvenkanäle“ (L1=Dev1/ao0;…),
 /// „Sichere Ausgänge“ (Dev1/port0/line0=0;…).
 /// </summary>
-public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveformOutputAdapter
+public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveformOutputAdapter, IPreemptibleAdapter
 {
+    public void Preempt(string reason) => ((IPreemptibleAdapter)_api).Preempt(reason);
     public const string AdapterName = "NI-DAQmx";
     public const string OutputChannel = "AO";
     public static readonly string[] Models = ["USB-6001", "USB-6002", "USB-6003", "USB-6211", "USB-6212", "USB-6343", "USB-6363", "PCIe-6321", "cDAQ-9174 + NI 9215/9225/9227/9263/9401"];
@@ -339,7 +340,7 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
 
     public DaqmxDevice(string resource, IDaqmxApi? api = null, InstrumentOptions? options = null, string model = "")
     {
-        _api = api ?? NativeDaqmxApi.Instance;
+        _api = new PreemptibleDaqmxApi(api ?? NativeDaqmxApi.Instance);
         _options = options ?? new InstrumentOptions();
         Resource = resource;
         _devices = resource.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

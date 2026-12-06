@@ -17,6 +17,9 @@ public abstract class CommDevice : IInstrumentDriver
 {
     private readonly ConcurrentQueue<string> _log = new();
     protected readonly SemaphoreSlim Gate = new(1, 1);
+    protected virtual IDisposable? BeginOperation() => null;
+    protected virtual SemaphoreSlim OperationGate => Gate;
+    protected virtual void CheckOperation() { }
 
     protected CommDevice(string adapter, string model, string resource, InstrumentOptions options)
     {
@@ -66,14 +69,19 @@ public abstract class CommDevice : IInstrumentDriver
 
     protected async Task<T> LockedAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
-        await Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        using var operation = BeginOperation();
+        var gate = OperationGate;
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await action().ConfigureAwait(false);
+            CheckOperation();
+            var result = await action().ConfigureAwait(false);
+            CheckOperation();
+            return result;
         }
         finally
         {
-            Gate.Release();
+            gate.Release();
         }
     }
 
@@ -89,29 +97,46 @@ public abstract class CommDevice : IInstrumentDriver
 /// (seriell); Verbindungszeit (TCP); Lokaler Port (UDP); Prüfbefehl und Zeilenende für „Gerät testen“; Sicherer Zustand
 /// (Befehle, getrennt durch „|“, z. B. OUTP OFF\n).
 /// </summary>
-public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurableConnection
+public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurableConnection, IPreemptibleAdapter
 {
     public const string SerialAdapter = "Seriell (RS-232/RS-485)";
     public const string TcpAdapter = "TCP-Client";
     public const string UdpAdapter = "UDP";
     public const string TelnetAdapter = "Telnet";
 
-    private IStreamTransport _transport;
-    private StreamReceiver _receiver;
+    private sealed class Connection
+    {
+        internal IStreamTransport Transport;
+        internal StreamReceiver Receiver;
+        internal Connection(IStreamTransport transport)
+        {
+            Transport = new PreemptibleStreamTransport(transport);
+            Receiver = new(Transport);
+        }
+    }
+    private readonly PreemptibleSession<Connection> _sessions;
+    private IStreamTransport _transport { get => _sessions.Value.Transport; set => _sessions.Value.Transport = value; }
+    private StreamReceiver _receiver { get => _sessions.Value.Receiver; set => _sessions.Value.Receiver = value; }
+    protected override IDisposable BeginOperation() => _sessions.Enter();
+    protected override SemaphoreSlim OperationGate => _sessions.Gate;
+    protected override void CheckOperation() => _sessions.Check();
+    public void Preempt(string reason) => _sessions.Preempt(reason);
     private string _configuration = "";
 
     public StreamDevice(string adapter, string resource, InstrumentOptions options, IStreamTransport? transport = null)
         : base(adapter, adapter switch { SerialAdapter => "RS-232/RS-485", TcpAdapter => "TCP", _ => "UDP" }, resource, options)
     {
-        _transport = transport ?? adapter switch
+        IStreamTransport Open() => Adapter switch
         {
-            SerialAdapter => new SerialTransport(SerialSettings.From(resource, options)),
-            TcpAdapter => Tcp(resource, options),
-            TelnetAdapter => new TelnetTransport(Tcp(resource, options)),
-            UdpAdapter => Udp(resource, options),
+            SerialAdapter => new SerialTransport(SerialSettings.From(Resource, Options)),
+            TcpAdapter => Tcp(Resource, Options),
+            TelnetAdapter => new TelnetTransport(Tcp(Resource, Options)),
+            UdpAdapter => Udp(Resource, Options),
             _ => throw new InstrumentException($"Unbekannter Kommunikationsadapter „{adapter}“."),
         };
-        _receiver = new StreamReceiver(_transport);
+        transport ??= Open();
+        _sessions = new(() => new Connection(Interlocked.Exchange(ref transport, null) ?? Open()),
+            (connection, reason) => ((IPreemptibleAdapter)connection.Transport).Preempt(reason));
     }
 
     public Task ConfigureAsync(string endpoint, IReadOnlyDictionary<string, string> options, CancellationToken cancellationToken)
@@ -130,8 +155,8 @@ public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurable
                 _ => throw new CommunicationException("Adapter unterstützt keinen Zielwechsel."),
             };
             _transport.Dispose();
-            _transport = transport;
-            _receiver = new StreamReceiver(transport);
+            _transport = new PreemptibleStreamTransport(transport);
+            _receiver = new StreamReceiver(_transport);
             Options = updated;
             Resource = endpoint;
             _configuration = signature;
@@ -237,13 +262,19 @@ public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurable
 /// (Standard-Unit-ID), Wiederholungen, Rahmenpause [ms], Wortfolge (hoch/niedrig), RTU über TCP, Sicherer Zustand
 /// („HR10=0;C1=0“).
 /// </summary>
-public sealed class ModbusDevice : CommDevice, IModbusAdapter
+public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapter
 {
     public const string RtuAdapter = "Modbus RTU";
     public const string TcpAdapter = "Modbus TCP";
 
-    private readonly IStreamTransport _transport;
-    private readonly StreamReceiver _receiver;
+    private sealed record Connection(IStreamTransport Transport, StreamReceiver Receiver);
+    private readonly PreemptibleSession<Connection> _sessions;
+    private IStreamTransport _transport => _sessions.Value.Transport;
+    private StreamReceiver _receiver => _sessions.Value.Receiver;
+    protected override IDisposable BeginOperation() => _sessions.Enter();
+    protected override SemaphoreSlim OperationGate => _sessions.Gate;
+    protected override void CheckOperation() => _sessions.Check();
+    public void Preempt(string reason) => _sessions.Preempt(reason);
     private readonly bool _rtu;
     private readonly TimeSpan _timeout;
     private readonly int _retries;
@@ -257,20 +288,28 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter
     {
         var rtuOverTcp = adapter == TcpAdapter && options.Flag("RTU über TCP");
         _rtu = adapter == RtuAdapter || rtuOverTcp;
-        if (transport is not null) _transport = transport;
+        IStreamTransport initial;
+        if (transport is not null) initial = transport;
         else if (adapter == RtuAdapter)
         {
             var serial = SerialSettings.From(resource, options);
-            _transport = new SerialTransport(serial);
+            initial = new SerialTransport(serial);
             _frameGap = TimeSpan.FromTicks(Math.Max(serial.CharTime.Ticks * 35 / 10, TimeSpan.FromMilliseconds(2).Ticks));
         }
         else
         {
             var (host, port) = Endpoints.Parse(resource, 502);
-            _transport = new TcpTransport(host, port, TimeSpan.FromMilliseconds(options.Number("Verbindungszeit") ?? 3000));
+            initial = new TcpTransport(host, port, TimeSpan.FromMilliseconds(options.Number("Verbindungszeit") ?? 3000));
         }
         if (options.Number("Rahmenpause") is { } gap) _frameGap = TimeSpan.FromMilliseconds(gap);
-        _receiver = new StreamReceiver(_transport);
+        IStreamTransport Open()
+        {
+            if (adapter == RtuAdapter) return new SerialTransport(SerialSettings.From(resource, options));
+            var (host, port) = Endpoints.Parse(resource, 502);
+            return new TcpTransport(host, port, TimeSpan.FromMilliseconds(options.Number("Verbindungszeit") ?? 3000));
+        }
+        IStreamTransport? first = initial;
+        _sessions = new(() => { var next = new PreemptibleStreamTransport(Interlocked.Exchange(ref first, null) ?? Open()); return new(next, new StreamReceiver(next)); }, (connection, reason) => ((IPreemptibleAdapter)connection.Transport).Preempt(reason));
         _timeout = TimeSpan.FromMilliseconds(timeoutMs ?? 1000);
         _retries = (int)(options.Number("Wiederholungen") ?? 1);
         _defaultUnit = (byte)(options.Number("Einheit") ?? 1);

@@ -15,6 +15,9 @@ public sealed class VisaIoContractTests
         public Queue<(int Status, byte[] Bytes)> Reads = [];
         public byte[] Written = [];
         public Action? BeforeRead;
+        public Action? OnTerminate;
+        public int Terminations;
+        public int Terminate(uint vi) { Terminations++; OnTerminate?.Invoke(); return 0; }
         public int OpenDefaultRM(out uint rm) { rm = 10; return RmStatus; }
         public int Open(uint rm, string resource, uint mode, uint timeout, out uint vi) { Opens++; vi = 20; return OpenStatus; }
         public int Close(uint vi) { Closed.Add(vi); return 0; }
@@ -30,6 +33,27 @@ public sealed class VisaIoContractTests
         { if (FailAttribute) throw new InstrumentException("attribute failure"); Attributes.Add((attribute, value)); }
         public string Describe(uint vi, int status) => "controlled error";
         public void Check(uint vi, int status, string call) { if (status < 0) throw new InstrumentException(call); }
+    }
+
+    [Fact]
+    public async Task Preempt_terminates_a_blocked_read_clears_and_closes_without_session_lock()
+    {
+        using var entered = new ManualResetEventSlim();
+        using var released = new ManualResetEventSlim();
+        var api = new Api { BeforeRead = () => { entered.Set(); released.Wait(); }, OnTerminate = released.Set };
+        using var io = new VisaIo("TEST::INSTR", api);
+        var read = io.ReadAsync(TimeSpan.FromMinutes(1), default);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            io.Preempt("Fixture");
+            await Assert.ThrowsAsync<InstrumentException>(() => read.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(1, api.Terminations);
+            Assert.Equal(new uint[] { 20, 10 }, api.Closed);
+            await Assert.ThrowsAsync<InstrumentException>(() => io.WriteAsync([1], TimeSpan.FromSeconds(1), default));
+            io.Preempt("Again"); Assert.Equal(1, api.Terminations);
+        }
+        finally { released.Set(); }
     }
 
     [Fact]

@@ -13,8 +13,9 @@ public interface ILjmApi
 }
 
 /// <summary>One explicitly identified T-series handle; discovery never writes an output.</summary>
-public sealed class LjmIoSession : IDaqIoSession
+public sealed class LjmIoSession : IDaqIoSession, Testumgebung.Contracts.IPreemptibleAdapter
 {
+    public void Preempt(string reason) => Dispose();
     private readonly ILjmApi _api;
     private readonly int _handle;
     private readonly InstrumentOptions _options;
