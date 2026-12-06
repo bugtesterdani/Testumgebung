@@ -62,6 +62,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
     private sealed class Connection(ICanBackend backend)
     {
         internal readonly ICanBackend Backend = backend;
+        internal readonly CancellationTokenSource Receivers = new();
         internal CancellationTokenSource? Reader;
         internal Task? ReaderTask;
         internal string? Error;
@@ -95,8 +96,8 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
         backend ??= Open();
         _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, reason) =>
         {
+            connection.Receivers.Cancel();
             connection.Reader?.Cancel();
-            _signal.Release();
             if (connection.Backend is IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
             else connection.Backend.Close();
         }, requiresClosed: true);
@@ -174,6 +175,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
     {
         using var access = _sessions.Enter();
         EnsureOpen();
+        using var interrupted = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _sessions.Value.Receivers.Token);
         var filter = filters[0];
         var deadline = DateTime.UtcNow + timeout;
         while (true)
@@ -198,7 +200,8 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
                 Trace("←", $"Zeitüberschreitung (ID 0x{filter.Id:X})");
                 throw new CommunicationTimeoutException($"Kein CAN-Rahmen mit ID 0x{filter.Id:X} innerhalb von {timeout.TotalMilliseconds:0} ms ({_backend.Status()}).", []);
             }
-            await _signal.WaitAsync(remaining, cancellationToken).ConfigureAwait(false);
+            try { await _signal.WaitAsync(remaining, interrupted.Token).ConfigureAwait(false); }
+            catch (OperationCanceledException) { _sessions.Check(); throw; }
         }
     }
 
@@ -248,6 +251,7 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
     }
     private static void DisposeConnection(Connection connection)
     {
+        connection.Receivers.Cancel();
         connection.Reader?.Cancel();
         try { connection.ReaderTask?.Wait(TimeSpan.FromSeconds(1)); }
         catch (AggregateException) { }

@@ -84,6 +84,35 @@ public sealed class DevicePreemptionTests
         Assert.Equal(new byte[] { 0 }, safe.Data);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Can_preemption_interrupts_every_pending_receiver_and_leaves_the_new_generation_available(bool callerToken)
+    {
+        using var caller = new CancellationTokenSource();
+        var token = callerToken ? caller.Token : CancellationToken.None;
+        using var driver = new CanDevice(CanDevice.VirtualAdapter, "all-receivers-" + Guid.NewGuid(), new());
+        var pending = Enumerable.Range(0, 8).Select(index => index % 2 == 0
+            ? driver.ReceiveAsync("", new CanFilter(0x456), TimeSpan.FromMinutes(1), token)
+            : driver.ReceiveAnyAsync("", [new CanFilter(0x456), new CanFilter(0x457)], TimeSpan.FromMinutes(1), token)).ToArray();
+        Assert.All(pending, receive => Assert.False(receive.IsCompleted));
+        driver.Preempt("Fixture");
+        await Task.WhenAll(pending.Select(receive => Assert.ThrowsAsync<InstrumentException>(() => receive.WaitAsync(TimeSpan.FromSeconds(2)))));
+        Assert.False(caller.IsCancellationRequested);
+
+        var next = driver.ReceiveAsync("", new CanFilter(0x456), TimeSpan.FromMinutes(1), token);
+        Assert.False(next.IsCompleted);
+        if (callerToken)
+        {
+            caller.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next.WaitAsync(TimeSpan.FromSeconds(2)));
+            next = driver.ReceiveAsync("", new CanFilter(0x456), TimeSpan.FromMinutes(1), default);
+            Assert.False(next.IsCompleted);
+        }
+        driver.Preempt("Next generation");
+        await Assert.ThrowsAsync<InstrumentException>(() => next.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
     [Fact]
     public async Task Lin_preemption_closes_blocked_backend_and_safe_state_reopens()
     {
