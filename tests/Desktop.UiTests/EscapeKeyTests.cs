@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
@@ -218,6 +219,21 @@ public sealed class EscapeKeyTests
     });
 
     [Fact]
+    public void StaTeardownDisposesUnclosedPopupSourcesOnTheirOwningThread()
+    {
+        var disposed = false;
+        Sta.Run(dispatcher =>
+        {
+            var box = new TextBox(); Sta.ShowHost(box);
+            var popup = new Popup { PlacementTarget = box, Child = new Border { Width = 20, Height = 20 }, IsOpen = true };
+            Sta.Flush(dispatcher);
+            var source = Assert.IsType<HwndSource>(PresentationSource.FromVisual(popup.Child));
+            source.Disposed += (_, _) => disposed = true;
+        });
+        Assert.True(disposed);
+    }
+
+    [Fact]
     public async Task ProcessExitRemovesHookBeforeClrThreadTeardown()
     {
         for (var attempt = 0; attempt < 3; attempt++)
@@ -239,9 +255,21 @@ public sealed class EscapeKeyTests
     public void DispatcherShutdownRemovesHookEvenWithoutWindowClosed()
     {
         EscapeKeyHook? hook = null;
+        Exception? error = null;
+        // Dispatcher only: no keyboard/IME input manager, so this isolated shutdown does not
+        // create the WPF TSF COM state that requires the shared long-lived STA test host.
+        var thread = new Thread(() =>
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            try { hook = new EscapeKeyHook(); hook.Start(); Assert.True(hook.IsRunning); }
+            catch (Exception ex) { error = ex; }
+            finally { dispatcher.InvokeShutdown(); }
+        }) { IsBackground = true, Name = "Dispatcher-only shutdown test" };
+        thread.SetApartmentState(ApartmentState.STA);
         try
         {
-            Sta.Run(_ => { hook = new EscapeKeyHook(); hook.Start(); Assert.True(hook.IsRunning); });
+            thread.Start(); Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+            Assert.Null(error);
             Assert.NotNull(hook); Assert.False(hook.IsRunning);
         }
         finally { hook?.Dispose(); }
