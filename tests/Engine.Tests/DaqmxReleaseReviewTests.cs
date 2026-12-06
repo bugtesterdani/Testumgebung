@@ -11,6 +11,24 @@ namespace Testumgebung.Engine.Tests;
 public sealed class DaqmxReleaseReviewTests
 {
     [Fact]
+    public async Task Failed_task_retry_does_not_interfere_with_a_healthy_normal_clear_in_progress()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var native = DispatchProxy.Create<IDaqmxApi, Api>(); var probe = (Api)(object)native;
+        var api = new PreemptibleDaqmxApi(native); var task = api.CreateTask("first");
+        probe.BeforeClear = _ => { entered.Set(); release.Wait(); };
+        var clearing = Task.Run(() => api.ClearTask(task));
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            api.RetryRetired();
+            Assert.Equal(1, probe.Clears);
+            release.Set(); await clearing.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(0, probe.Simulator.OpenTasks);
+        }
+        finally { release.Set(); }
+    }
+    [Fact]
     public void One_failed_task_does_not_skip_other_native_tasks()
     {
         var native = DispatchProxy.Create<IDaqmxApi, Api>(); var probe = (Api)(object)native;

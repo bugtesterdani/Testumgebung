@@ -10,7 +10,7 @@ internal sealed class PreemptibleDaqmxApi(IDaqmxApi inner) : IDaqmxApi, IPreempt
     private sealed class NativeTask(nint handle)
     {
         internal readonly nint Handle = handle;
-        internal int Retired, Cleaning, Released;
+        internal int Retired, Cleaning, Released, NeedsRetry;
     }
     private readonly ConcurrentDictionary<nint, NativeTask> _tasks = new();
     private long _next;
@@ -43,10 +43,14 @@ internal sealed class PreemptibleDaqmxApi(IDaqmxApi inner) : IDaqmxApi, IPreempt
     {
         Interlocked.Increment(ref _epoch);
         var tasks = _tasks.ToArray();
-        foreach (var task in tasks) Interlocked.Exchange(ref task.Value.Retired, 1);
+        foreach (var task in tasks)
+        {
+            Interlocked.Exchange(ref task.Value.Retired, 1);
+            Interlocked.Exchange(ref task.Value.NeedsRetry, 1);
+        }
         ReleaseTasks(tasks);
     }
-    internal void RetryRetired() => ReleaseTasks(_tasks.Where(task => Volatile.Read(ref task.Value.Retired) != 0).ToArray());
+    internal void RetryRetired() => ReleaseTasks(_tasks.Where(task => Volatile.Read(ref task.Value.NeedsRetry) != 0).ToArray());
     private void ReleaseTask(nint task, NativeTask native, bool stop)
     {
         if (Interlocked.CompareExchange(ref native.Cleaning, 1, 0) != 0)
@@ -66,7 +70,7 @@ internal sealed class PreemptibleDaqmxApi(IDaqmxApi inner) : IDaqmxApi, IPreempt
                 Volatile.Write(ref native.Released, 1);
                 _tasks.TryRemove(task, out _);
             }
-            catch (Exception ex) { errors.Add(ex); }
+            catch (Exception ex) { Volatile.Write(ref native.NeedsRetry, 1); errors.Add(ex); }
             if (errors.Count > 0) throw new InstrumentException("DAQmx-Taskfreigabe fehlgeschlagen: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
         }
         finally { Volatile.Write(ref native.Cleaning, 0); }
