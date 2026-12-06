@@ -12,23 +12,25 @@ public sealed partial class StationCoordinator
         var limit = budget ?? TimeSpan.FromSeconds(1);
         if (limit < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(budget));
         var elapsed = Stopwatch.StartNew();
+        var setup = Setup;
         var workers = new List<(string Name, Thread Thread, Func<string?> Problem)>();
         foreach (var (key, adapter) in Pool.Adapters)
         {
             if (adapter is not IPreemptibleAdapter preemptible) continue;
+            var name = setup.Device(key.Contains('/') ? key[(key.IndexOf('/') + 1)..] : key)?.Name ?? key;
             string? problem = null;
             var worker = new Thread(() =>
             {
                 using var scope = HardwareExecution.EnterEmergency();
                 try { preemptible.Preempt(reason); }
-                catch (Exception ex) { problem = $"{key}: Gerätezugriff nicht unterbrochen – {ex.Message}"; }
+                catch (Exception ex) { problem = $"{name} ({key}): Gerätezugriff nicht unterbrochen – {ex.Message}"; }
             }) { IsBackground = true, Name = "Gerätezugriff abbrechen " + key };
             try { worker.Start(); }
             catch (Exception ex) { problem = ex.Message; }
-            workers.Add((key, worker, () => problem));
+            workers.Add(($"{name} ({key})", worker, () => problem));
         }
         var problems = new List<string>();
-        CollectEmergencyProblems(workers, elapsed, limit, problems);
+        CollectEmergencyProblems(workers, elapsed, limit, problems, "Gerätezugriff unterbrechen");
         return problems;
     }
 
@@ -68,20 +70,20 @@ public sealed partial class StationCoordinator
     }
 
     private static void CollectEmergencyProblems(IEnumerable<(string Name, Thread Thread, Func<string?> Problem)> workers,
-        Stopwatch elapsed, TimeSpan deadline, List<string> problems)
+        Stopwatch elapsed, TimeSpan deadline, List<string> problems, string operation = "Notabschaltung")
     {
         foreach (var worker in workers)
         {
             var remaining = elapsed.Elapsed < deadline ? deadline - elapsed.Elapsed : TimeSpan.Zero;
             if ((worker.Thread.ThreadState & System.Threading.ThreadState.Unstarted) != 0)
-                problems.Add($"{worker.Name}: Notabschaltthread nicht gestartet – {worker.Problem()}");
+                problems.Add($"{worker.Name}: {operation} – Thread nicht gestartet – {worker.Problem()}");
             else if (!worker.Thread.Join(remaining))
             {
-                problems.Add($"{worker.Name}: Notabschaltung – Zeitlimit ({deadline.TotalSeconds:0.#} s), Abschaltung nicht bestätigt.");
+                problems.Add($"{worker.Name}: {operation} – Zeitlimit ({deadline.TotalSeconds:0.#} s), Vorgang nicht bestätigt.");
                 new Thread(() =>
                 {
                     worker.Thread.Join();
-                    Trace.TraceWarning($"{worker.Name}: Notabschaltung nach Zeitlimit nachträglich beendet; {worker.Problem() ?? "Abschluss nachträglich bestätigt"}.");
+                    Trace.TraceWarning($"{worker.Name}: {operation} nach Zeitlimit nachträglich beendet; {worker.Problem() ?? "Abschluss nachträglich bestätigt"}.");
                 }) { IsBackground = true, Name = "Späte Notabschaltung" }.Start();
             }
             else if (worker.Problem() is { } problem) problems.Add(problem);
