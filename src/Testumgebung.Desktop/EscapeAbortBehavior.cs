@@ -47,10 +47,15 @@ public sealed class EscapeAbortBehavior : IDisposable
     }
     private static bool HasOpenPopup(Window window)
     {
-        for (var node = Mouse.Captured as DependencyObject; node is not null; node = Parent(node))
-            if (IsOpenPopup(node)) return true;
-        return Descendants(window).Any(IsOpenPopup) || PresentationSource.CurrentSources.OfType<HwndSource>().Any(source =>
+        return HasPopupAncestor(Mouse.Captured as DependencyObject) || Descendants(window).Any(IsOpenPopup) || PresentationSource.CurrentSources.OfType<HwndSource>().Any(source =>
             source.Dispatcher.CheckAccess() && source.RootVisual is FrameworkElement { IsVisible: true } root && root.GetType().Name == "PopupRoot");
+    }
+    /// <summary>Capture targets may live outside the main window's logical tree.</summary>
+    internal static bool HasPopupAncestor(DependencyObject? target)
+    {
+        for (var node = target; node is not null; node = Parent(node))
+            if (IsOpenPopup(node)) return true;
+        return false;
     }
     private static bool IsOpenPopup(DependencyObject node) => node is Popup { IsOpen: true } or
         ComboBox { IsDropDownOpen: true } or ContextMenu { IsOpen: true } or MenuItem { IsSubmenuOpen: true } or

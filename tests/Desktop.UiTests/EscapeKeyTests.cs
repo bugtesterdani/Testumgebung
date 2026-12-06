@@ -5,6 +5,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
@@ -150,6 +152,28 @@ public sealed class EscapeKeyTests
             Assert.Equal(0, aborts);
         }
         finally { combo.IsDropDownOpen = false; popup.IsOpen = false; context.IsOpen = false; window.Close(); }
+    });
+
+    [Fact]
+    public void CaptureTargetsFindOpenPopupAncestorsThroughLogicalAndVisualParents() => Sta.Run(dispatcher =>
+    {
+        var anchor = new TextBox(); var window = Sta.ShowHost(anchor);
+        var target = new TextBox(); var content = new StackPanel(); content.Children.Add(target);
+        var popup = new Popup { PlacementTarget = anchor, Child = content, StaysOpen = true, IsOpen = true };
+        try
+        {
+            Sta.Flush(dispatcher);
+            Assert.True(EscapeAbortBehavior.HasPopupAncestor(target));
+            popup.IsOpen = false;
+            Assert.False(EscapeAbortBehavior.HasPopupAncestor(target));
+            var visualRoot = new ContainerVisual(); var visualChild = new DrawingVisual(); visualRoot.Children.Add(visualChild);
+            Assert.False(EscapeAbortBehavior.HasPopupAncestor(visualChild));
+            var root3D = new ModelVisual3D(); var child3D = new ModelVisual3D(); root3D.Children.Add(child3D);
+            Assert.False(EscapeAbortBehavior.HasPopupAncestor(child3D));
+            Assert.False(EscapeAbortBehavior.HasPopupAncestor(new DependencyObject()));
+            Assert.False(EscapeAbortBehavior.HasPopupAncestor(null));
+        }
+        finally { popup.IsOpen = false; window.Close(); }
     });
 
     [Fact]
