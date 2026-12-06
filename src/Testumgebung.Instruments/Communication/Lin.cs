@@ -69,9 +69,8 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
     public override IReadOnlyList<InstrumentChannel> Channels { get; } =
         [new("Bus", "", 0, 0, ChannelAccess.ReadWrite, "LIN-Bus als Master (Bausteine LIN lesen/senden)")];
 
-    private void EnsureOpen()
+    private void EnsureOpen() => _sessions.OpenNative(connection =>
     {
-        var connection = _sessions.Value;
         if (connection.Open) return;
         try
         {
@@ -83,9 +82,8 @@ public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
         {
             throw new CommunicationException($"{Adapter}: Treiber nicht installiert ({ex.Message}).", ex);
         }
-        catch (InstrumentException) { connection.Backend.Close(); throw; }
         Trace("=", $"geöffnet {connection.Backend.Description}, {_baud} Bd");
-    }
+    });
 
     public Task<byte[]> RequestAsync(string channel, byte frameId, int length, LinChecksum checksum, TimeSpan timeout, CancellationToken cancellationToken)
         => LockedAsync(() =>

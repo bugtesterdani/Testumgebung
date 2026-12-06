@@ -32,17 +32,24 @@ public sealed class DevicePreemptionTests
     public async Task Late_bus_open_is_closed_again_instead_of_starting_an_old_reader(bool can)
     {
         using var backend = new LateOpenBus();
+        var options = DaqIoTests.Options(("Sicherer Zustand", "0x10 00"));
         using IInstrumentDriver driver = can
-            ? new CanDevice(CanDevice.VirtualAdapter, "late-open", new(), backend)
-            : new LinDevice(LinDevice.VirtualAdapter, "late-open", new(), backend);
+            ? new CanDevice(CanDevice.VirtualAdapter, "late-open", options, backend)
+            : new LinDevice(LinDevice.VirtualAdapter, "late-open", options, backend);
         var probe = Task.Run(() => driver.ProbeAsync(default));
         try
         {
             Assert.True(backend.Entered.Wait(TimeSpan.FromSeconds(2)));
             ((IPreemptibleAdapter)driver).Preempt("Fixture");
+            Assert.Equal(0, backend.Closes);
+            using (HardwareExecution.EnterEmergency())
+                await Assert.ThrowsAsync<InstrumentException>(() => driver.SafeStateAsync(default));
+            Assert.Equal(0, backend.Closes);
             backend.Release.Set();
             await Assert.ThrowsAsync<InstrumentException>(() => probe.WaitAsync(TimeSpan.FromSeconds(2)));
-            Assert.False(backend.Opened); Assert.Equal(2, backend.Closes);
+            Assert.False(backend.Opened); Assert.Equal(1, backend.Closes);
+            using (HardwareExecution.EnterEmergency()) await driver.SafeStateAsync(default);
+            Assert.Equal(1, backend.Closes);
         }
         finally { backend.Release.Set(); }
     }

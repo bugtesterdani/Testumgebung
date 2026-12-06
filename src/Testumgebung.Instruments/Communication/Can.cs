@@ -65,7 +65,6 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
         internal CancellationTokenSource? Reader;
         internal Task? ReaderTask;
         internal string? Error;
-        internal readonly object OpenGate = new();
     }
     private readonly PreemptibleSession<Connection> _sessions;
     private ICanBackend _backend => _sessions.Value.Backend;
@@ -108,40 +107,28 @@ public sealed class CanDevice : CommDevice, ICanAdapter, IPreemptibleAdapter
     public override IReadOnlyList<InstrumentChannel> Channels { get; } =
         [new("Bus", "", 0, 0, ChannelAccess.ReadWrite, "CAN-Bus (Bausteine CAN senden/empfangen)")];
 
-    private void EnsureOpen()
+    private void EnsureOpen() => _sessions.OpenNative(connection =>
     {
-        var connection = _sessions.Value;
-        lock (connection.OpenGate)
+        if (connection.ReaderTask is { IsCompleted: false }) return;
+        if (connection.Error is { } error)
         {
-            _sessions.Check();
-            if (connection.ReaderTask is { IsCompleted: false }) return;
-            if (connection.Error is { } error)
-            {
-                connection.Error = null;
-                Trace("!", "Leser neu gestartet nach: " + error);
-            }
-            try
-            {
-                connection.Backend.Open(_settings);
-                _sessions.Check();
-                Trace("=", $"geöffnet {connection.Backend.Description}, {_settings}");
-                connection.Reader = new CancellationTokenSource();
-                var token = connection.Reader.Token;
-                connection.ReaderTask = Task.Factory.StartNew(() => ReadLoop(connection, token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-                _sessions.Check();
-            }
-            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-            {
-                throw new CommunicationException($"{Adapter}: Treiber nicht installiert ({ex.Message}).", ex);
-            }
-            catch (InstrumentException)
-            {
-                connection.Reader?.Cancel();
-                connection.Backend.Close();
-                throw;
-            }
+            connection.Error = null;
+            Trace("!", "Leser neu gestartet nach: " + error);
         }
-    }
+        try
+        {
+            connection.Backend.Open(_settings);
+            _sessions.Check();
+            Trace("=", $"geöffnet {connection.Backend.Description}, {_settings}");
+            connection.Reader = new CancellationTokenSource();
+            var token = connection.Reader.Token;
+            connection.ReaderTask = Task.Factory.StartNew(() => ReadLoop(connection, token), token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            throw new CommunicationException($"{Adapter}: Treiber nicht installiert ({ex.Message}).", ex);
+        }
+    });
 
     private void ReadLoop(Connection connection, CancellationToken token)
     {

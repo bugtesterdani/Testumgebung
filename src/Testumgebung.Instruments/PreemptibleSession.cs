@@ -40,7 +40,7 @@ internal sealed class PreemptibleSession<T>(Func<T> open, Action<T, string> inte
             var generation = Current;
             lock (generation.OpenGate)
             {
-                Interlocked.Exchange(ref generation.Opening, 1);
+                Interlocked.Increment(ref generation.Opening);
                 try
                 {
                     Check();
@@ -50,11 +50,27 @@ internal sealed class PreemptibleSession<T>(Func<T> open, Action<T, string> inte
                 }
                 finally
                 {
-                    Interlocked.Exchange(ref generation.Opening, 0);
-                    CompleteClose(generation, "Verbindungsaufbau während Notabschaltung");
+                    EndOpen(generation);
                 }
             }
         }
+    }
+    /// <summary>Track native initialization as well as resource construction, so fixed channel handles cannot overlap generations.</summary>
+    internal void OpenNative(Action<T> initialize)
+    {
+        using var access = Enter();
+        var generation = Current;
+        lock (generation.OpenGate)
+        {
+            Interlocked.Increment(ref generation.Opening);
+            try { Check(); initialize(Value); Check(); }
+            finally { EndOpen(generation); }
+        }
+    }
+    private void EndOpen(Generation generation)
+    {
+        if (Interlocked.Decrement(ref generation.Opening) == 0)
+            CompleteClose(generation, "Verbindungsaufbau während Notabschaltung");
     }
     internal void Preempt(string reason)
     {

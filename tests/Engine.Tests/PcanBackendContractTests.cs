@@ -9,6 +9,38 @@ public sealed class PcanBackendContractTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Native_initialization_keeps_fixed_channel_reserved_until_late_release_is_confirmed(bool failedClose)
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var api = new Api { BeforeInitialize = () => { entered.Set(); release.Wait(); } };
+        var settings = new CanBusSettings(500000, false, 2000000, null, false);
+        var sessions = new Testumgebung.Instruments.PreemptibleSession<PcanBackend>(
+            () => new PcanBackend("PCAN_USBBUS1", api), (backend, reason) => backend.Preempt(reason), requiresClosed: true);
+        var opening = Task.Run(() => { using var access = sessions.Enter(); sessions.OpenNative(backend => backend.Open(settings)); });
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            sessions.Preempt("Fixture");
+            Assert.Equal(0, api.Closes);
+            Assert.Throws<Testumgebung.Instruments.InstrumentException>(() => sessions.OpenNative(backend => backend.Open(settings)));
+            Assert.Equal(1, api.Opens);
+            api.CloseError = failedClose ? 1u : 0u;
+            release.Set();
+            if (failedClose) await Assert.ThrowsAsync<CommunicationException>(() => opening.WaitAsync(TimeSpan.FromSeconds(2)));
+            else await Assert.ThrowsAsync<Testumgebung.Instruments.InstrumentException>(() => opening.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(1, api.Closes);
+            if (failedClose) Assert.Throws<Testumgebung.Instruments.InstrumentException>(() => sessions.OpenNative(backend => backend.Open(settings)));
+            else
+            {
+                sessions.OpenNative(backend => backend.Open(settings));
+                Assert.Equal(2, api.Opens); Assert.Equal(1, api.Closes);
+            }
+        }
+        finally { release.Set(); sessions.DisposeCurrent(backend => backend.Dispose()); }
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void Preemption_reports_native_close_failure(bool failed)
     {
         var api = new Api(); using var backend = new PcanBackend("PCAN_USBBUS1", api);
@@ -24,6 +56,7 @@ public sealed class PcanBackendContractTests
     {
         public uint Error { get; set; }
         public uint CloseError;
+        public Action? BeforeInitialize;
         public uint ReadStatus { get; set; }
         public uint TextStatus { get; set; }
         public byte Type { get; set; }
@@ -33,7 +66,7 @@ public sealed class PcanBackendContractTests
         public PcanBackend.Native.Msg Written;
         public PcanBackend.Native.MsgFd WrittenFd;
         public string? FdParameters;
-        public uint CAN_Initialize(ushort channel, ushort btr0Btr1, byte hwType, uint ioPort, ushort interrupt) { Opens++; return Error; }
+        public uint CAN_Initialize(ushort channel, ushort btr0Btr1, byte hwType, uint ioPort, ushort interrupt) { Opens++; BeforeInitialize?.Invoke(); return Error; }
         public uint CAN_InitializeFD(ushort channel, string bitrateFd) { Opens++; FdParameters = bitrateFd; return Error; }
         public uint CAN_Uninitialize(ushort channel) { Closes++; return CloseError; }
         public uint CAN_GetStatus(ushort channel) => Error;
