@@ -7,20 +7,25 @@ namespace Testumgebung.Instruments;
 /// <summary>Logical task handles never get reused: a late old call cannot address a new native task.</summary>
 internal sealed class PreemptibleDaqmxApi(IDaqmxApi inner) : IDaqmxApi, IPreemptibleAdapter
 {
-    private readonly ConcurrentDictionary<nint, nint> _tasks = new();
+    private sealed class NativeTask(nint handle)
+    {
+        internal readonly nint Handle = handle;
+        internal int Retired, Cleaning, Released;
+    }
+    private readonly ConcurrentDictionary<nint, NativeTask> _tasks = new();
     private long _next;
     private int _epoch;
     public bool IsAvailable => inner.IsAvailable;
     public IReadOnlyList<string> DeviceNames() => inner.DeviceNames();
     public DaqDeviceInfo DeviceInfo(string device) => inner.DeviceInfo(device);
-    private nint Native(nint task) => _tasks.TryGetValue(task, out var native) ? native
+    private nint Native(nint task) => _tasks.TryGetValue(task, out var native) && Volatile.Read(ref native.Retired) == 0 ? native.Handle
         : throw new InstrumentException("DAQmx-Task durch Notabschaltung unterbrochen oder bereits freigegeben.");
     public nint CreateTask(string name)
     {
         var epoch = Volatile.Read(ref _epoch);
         var native = inner.CreateTask(name);
         var task = (nint)Interlocked.Increment(ref _next);
-        _tasks[task] = native;
+        _tasks[task] = new(native);
         if (epoch != Volatile.Read(ref _epoch))
         {
             ClearTask(task);
@@ -28,33 +33,66 @@ internal sealed class PreemptibleDaqmxApi(IDaqmxApi inner) : IDaqmxApi, IPreempt
         }
         return task;
     }
-    public void ClearTask(nint task) { if (_tasks.TryRemove(task, out var native)) inner.ClearTask(native); }
+    public void ClearTask(nint task)
+    {
+        if (!_tasks.TryGetValue(task, out var native)) return;
+        Interlocked.Exchange(ref native.Retired, 1);
+        ReleaseTask(task, native, stop: false);
+    }
     public void Preempt(string reason)
     {
         Interlocked.Increment(ref _epoch);
-        var workers = new List<Thread>();
-        foreach (var task in _tasks.Keys)
+        var tasks = _tasks.ToArray();
+        foreach (var task in tasks) Interlocked.Exchange(ref task.Value.Retired, 1);
+        ReleaseTasks(tasks);
+    }
+    internal void RetryRetired() => ReleaseTasks(_tasks.Where(task => Volatile.Read(ref task.Value.Retired) != 0).ToArray());
+    private void ReleaseTask(nint task, NativeTask native, bool stop)
+    {
+        if (Interlocked.CompareExchange(ref native.Cleaning, 1, 0) != 0)
+            throw new InstrumentException("DAQmx-Taskfreigabe läuft bereits; weiterer Aufräumversuch erforderlich.");
+        try
         {
-            if (!_tasks.TryRemove(task, out var native)) continue;
+            if (Volatile.Read(ref native.Released) != 0) return;
+            var errors = new List<Exception>();
+            if (stop)
+            {
+                try { inner.StopTask(native.Handle); }
+                catch (Exception ex) { errors.Add(ex); }
+            }
+            try
+            {
+                inner.ClearTask(native.Handle);
+                Volatile.Write(ref native.Released, 1);
+                _tasks.TryRemove(task, out _);
+            }
+            catch (Exception ex) { errors.Add(ex); }
+            if (errors.Count > 0) throw new InstrumentException("DAQmx-Taskfreigabe fehlgeschlagen: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
+        }
+        finally { Volatile.Write(ref native.Cleaning, 0); }
+    }
+    private void ReleaseTasks(KeyValuePair<nint, NativeTask>[] tasks)
+    {
+        var errors = new ConcurrentQueue<Exception>();
+        var workers = new List<Thread>();
+        var watch = Stopwatch.StartNew();
+        foreach (var task in tasks)
+        {
             var worker = new Thread(() =>
             {
-                try { inner.StopTask(native); }
-                catch (Exception ex) { Trace.TraceWarning($"DAQmx StopTask: {ex.Message}"); }
-                finally
-                {
-                    try { inner.ClearTask(native); }
-                    catch (Exception ex) { Trace.TraceWarning($"DAQmx ClearTask: {ex.Message}"); }
-                }
+                try { ReleaseTask(task.Key, task.Value, stop: true); }
+                catch (Exception ex) { errors.Enqueue(ex); Trace.TraceWarning($"DAQmx-Task {task.Key}: {ex.Message}"); }
             }) { IsBackground = true, Name = "DAQmx-Task unterbrechen" };
-            worker.Start(); workers.Add(worker);
+            try { worker.Start(); workers.Add(worker); }
+            catch (Exception ex) { errors.Enqueue(ex); }
         }
-        var watch = Stopwatch.StartNew();
         foreach (var worker in workers)
         {
             var remaining = TimeSpan.FromMilliseconds(800) - watch.Elapsed;
             if (!worker.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero))
-                throw new TimeoutException("DAQmx-Taskfreigabe nach Preemption noch nicht bestätigt.");
+                errors.Enqueue(new TimeoutException("DAQmx-Taskfreigabe nach Preemption noch nicht bestätigt."));
         }
+        if (!errors.IsEmpty) throw new InstrumentException("DAQmx-Aufräumen nicht bestätigt: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
     }
     private T Invoke<T>(nint task, Func<nint, T> operation)
     {

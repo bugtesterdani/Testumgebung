@@ -17,6 +17,8 @@ public interface IUlApi
     void DigitalOut(int board, int port, int bit, int value);
     void ConfigureBit(int board, int port, int bit, bool output);
     void ConfigurePort(int board, int port, bool output);
+    /// <summary>Backends that recycle board identifiers must retain them through this lease, even after Close; APIs without identifier reuse may return null.</summary>
+    IDisposable? AcquireBoardLease(int board) => null;
 }
 
 /// <summary>Discovers channels from UL; whole-port direction changes require explicit configuration.</summary>
@@ -28,7 +30,8 @@ public sealed class UlIoSession : IDaqIoSession, Testumgebung.Contracts.IPreempt
     private readonly InstrumentOptions _options;
     private readonly Dictionary<string, UlChannel> _channels = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<int> _configuredPorts = [];
-    private bool _disposed;
+    private volatile bool _disposed;
+    private int _closing, _closed;
     private sealed record UlChannel(InstrumentChannel Info, int Index, int Range = 0, int Port = 0, int LocalBit = 0, int ApiBit = 0, int InputMask = 0, int OutputMask = 0);
     public UlIoSession(DaqModel model, string connection, string resource, InstrumentOptions options, IUlApi api)
     {
@@ -114,19 +117,33 @@ public sealed class UlIoSession : IDaqIoSession, Testumgebung.Contracts.IPreempt
             }
         }
     }
-    public double Read(string channel)
+    private void CheckActive()
+    {
+        if (_disposed) throw new InstrumentException("UL-Zugriff durch Notabschaltung unterbrochen oder Sitzung geschlossen.");
+    }
+    private T Access<T>(Func<T> operation)
+    {
+        CheckActive();
+        using var lease = _api.AcquireBoardLease(_board);
+        CheckActive();
+        var result = operation();
+        CheckActive();
+        return result;
+    }
+    public double Read(string channel) => Access(() =>
     {
         var item = _channels[channel];
         if (channel.StartsWith("TI", StringComparison.OrdinalIgnoreCase)) return _api.TemperatureIn(_board, item.Index);
         if (channel.StartsWith("AI", StringComparison.OrdinalIgnoreCase)) return _api.AnalogIn(_board, item.Index, item.Range);
-        ConfigureDigital(item, false); return _api.DigitalIn(_board, item.Port < 10 ? item.Port : 10, item.ApiBit);
-    }
-    public void Write(string channel, double value)
+        ConfigureDigital(item, false); CheckActive(); return _api.DigitalIn(_board, item.Port < 10 ? item.Port : 10, item.ApiBit);
+    });
+    public void Write(string channel, double value) => Access(() =>
     {
         var item = _channels[channel];
-        if (channel.StartsWith("AO", StringComparison.OrdinalIgnoreCase)) { _api.AnalogOut(_board, item.Index, item.Range, value); return; }
-        ConfigureDigital(item, true); _api.DigitalOut(_board, item.Port < 10 ? item.Port : 10, item.ApiBit, (int)value);
-    }
+        if (channel.StartsWith("AO", StringComparison.OrdinalIgnoreCase)) { _api.AnalogOut(_board, item.Index, item.Range, value); return true; }
+        ConfigureDigital(item, true); CheckActive(); _api.DigitalOut(_board, item.Port < 10 ? item.Port : 10, item.ApiBit, (int)value);
+        return true;
+    });
     private void ConfigureDigital(UlChannel item, bool output)
     {
         var selected = DaqSettings.Map(_options, "Port-Richtungen").GetValueOrDefault("PORT" + item.Port);
@@ -145,7 +162,15 @@ public sealed class UlIoSession : IDaqIoSession, Testumgebung.Contracts.IPreempt
         if (item.Port >= 10) throw new InstrumentException($"PORT{item.Port} schaltet mehrere Leitungen gemeinsam um. Port-Richtungen ausdrücklich konfigurieren; keine automatische Änderung fremder Bits.");
         _api.ConfigureBit(_board, item.Port, item.LocalBit, output);
     }
-    public void Dispose() { if (_disposed) return; _disposed = true; _api.Close(_board); }
+    public void Dispose()
+    {
+        _disposed = true;
+        if (Volatile.Read(ref _closed) != 0) return;
+        if (Interlocked.CompareExchange(ref _closing, 1, 0) != 0)
+            throw new InstrumentException("UL-Sitzungsfreigabe läuft bereits.");
+        try { _api.Close(_board); Volatile.Write(ref _closed, 1); }
+        finally { Volatile.Write(ref _closing, 0); }
+    }
 }
 
 internal static class UlRanges

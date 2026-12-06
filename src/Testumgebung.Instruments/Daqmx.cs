@@ -321,12 +321,12 @@ public sealed class NativeDaqmxApi : IDaqmxApi
 /// </summary>
 public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveformOutputAdapter, IPreemptibleAdapter
 {
-    public void Preempt(string reason) => ((IPreemptibleAdapter)_api).Preempt(reason);
+    public void Preempt(string reason) => _api.Preempt(reason);
     public const string AdapterName = "NI-DAQmx";
     public const string OutputChannel = "AO";
     public static readonly string[] Models = ["USB-6001", "USB-6002", "USB-6003", "USB-6211", "USB-6212", "USB-6343", "USB-6363", "PCIe-6321", "cDAQ-9174 + NI 9215/9225/9227/9263/9401"];
 
-    private readonly IDaqmxApi _api;
+    private readonly PreemptibleDaqmxApi _api;
     private readonly InstrumentOptions _options;
     private readonly object _gate = new();
     private readonly List<string> _log = [];
@@ -663,17 +663,18 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
         lock (_gate)
         {
             task = _aoTask;
-            _aoTask = 0;
         }
         if (task == 0) return;
         try { _api.StopTask(task); } catch (InstrumentException) { }
-        try { _api.ClearTask(task); } catch (InstrumentException) { }
+        _api.ClearTask(task);
+        lock (_gate) { if (_aoTask == task) _aoTask = 0; }
     }
 
     /// <summary>Kurvenausgabe beenden, alle Analogausgänge 0 V, konfigurierte Digitalausgänge auf sicheren Wert.</summary>
     public Task SafeStateAsync(CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var errors = new List<Exception>();
+        TrySafeOutput(_api.RetryRetired, errors);
         TrySafeOutput(ReleaseAoTask, errors);
         lock (_gate)
         {
@@ -732,5 +733,11 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
         }
     }, cancellationToken);
 
-    public void Dispose() => ReleaseAoTask();
+    public void Dispose()
+    {
+        var errors = new List<Exception>();
+        TrySafeOutput(_api.RetryRetired, errors);
+        TrySafeOutput(ReleaseAoTask, errors);
+        if (errors.Count > 0) throw new InstrumentException("DAQmx-Freigabe nicht bestätigt: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
+    }
 }

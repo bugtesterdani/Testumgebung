@@ -29,6 +29,10 @@ Zugriff übernommen; weitere Befehle dieser Transaktion dürfen die neue Verbind
 Laufs bleibt auch nach Quittierung bestehen. Die sicheren Ausgänge werden im Notfall über eine neue Sitzung mit eigener Sperre
 gesetzt. Exklusive CAN-/LIN- und DAQ-Sitzungen werden erst nach bestätigter Rückkehr des Schließversuchs erneut geöffnet.
 Bei der CAN-/LIN-Preemption werden auch die nativen Freigabestatus geprüft; ein negativer Herstellerstatus hält die neue Sitzung gesperrt.
+UL-Boardnummern bleiben nach dem nativen Schließen reserviert, bis alle alten Lese-/Schreibzugriffe zurückgekehrt sind.
+Unterbrochene UL-Sitzungen senden nach einer noch laufenden Bit-/Portkonfiguration keinen weiteren Schreibbefehl.
+Bei DAQmx bleiben nicht erfolgreich freigegebene Tasks für erneute Preemption-, Abschalt- und Freigabeversuche erfasst;
+Stop-/Clear-Fehler werden an die Notabschaltung gemeldet. Eine beendete Aufräumroutine allein bestätigt keine erfolgreiche Freigabe.
 Eine fehlgeschlagene Unterbrechung gilt niemals als Bestätigung des sicheren Zustands; dafür muss der Abschaltaufruf selbst
 erfolgreich zurückkehren. Ohne Unterstützung bleibt es beim begrenzten Abschaltversuch und gegebenenfalls „nicht bestätigt“.
 
