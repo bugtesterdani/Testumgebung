@@ -24,9 +24,17 @@ public sealed class SafetyWatchdogTests
         var dialog = new Window { Width = 200, Height = 100, Left = -30000, Top = -30000, ShowInTaskbar = false };
         var close = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = TimeSpan.FromSeconds(2) };
         close.Tick += (_, _) => { close.Stop(); dialog.Close(); };
-        watchdog.Start(); close.Start();
-        try { dialog.ShowDialog(); Assert.Empty(trips); }
-        finally { close.Stop(); dialog.Close(); }
+        var started = false;
+        dialog.Loaded += (_, _) => dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
+        {
+            // Measure the nested dialog message loop after its cold layout/render startup.
+            watchdog.Start(); started = true; close.Start();
+        }));
+        var deadline = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = TimeSpan.FromSeconds(10) };
+        deadline.Tick += (_, _) => dialog.Close();
+        deadline.Start();
+        try { dialog.ShowDialog(); Assert.True(started); Assert.Empty(trips); }
+        finally { close.Stop(); deadline.Stop(); dialog.Close(); }
     });
 
     [Fact]
