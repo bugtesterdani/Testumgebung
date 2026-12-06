@@ -6,6 +6,32 @@ namespace Testumgebung.Persistence.Stations;
 
 public sealed partial class StationCoordinator
 {
+    /// <summary>Interrupt each device independently, even if a native close operation itself blocks.</summary>
+    public IReadOnlyList<string> PreemptAllEmergency(string reason, TimeSpan? budget = null)
+    {
+        var limit = budget ?? TimeSpan.FromSeconds(1);
+        if (limit < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(budget));
+        var elapsed = Stopwatch.StartNew();
+        var workers = new List<(string Name, Thread Thread, Func<string?> Problem)>();
+        foreach (var (key, adapter) in Pool.Adapters)
+        {
+            if (adapter is not IPreemptibleAdapter preemptible) continue;
+            string? problem = null;
+            var worker = new Thread(() =>
+            {
+                using var scope = HardwareExecution.EnterEmergency();
+                try { preemptible.Preempt(reason); }
+                catch (Exception ex) { problem = $"{key}: Gerätezugriff nicht unterbrochen – {ex.Message}"; }
+            }) { IsBackground = true, Name = "Gerätezugriff abbrechen " + key };
+            try { worker.Start(); }
+            catch (Exception ex) { problem = ex.Message; }
+            workers.Add((key, worker, () => problem));
+        }
+        var problems = new List<string>();
+        CollectEmergencyProblems(workers, elapsed, limit, problems);
+        return problems;
+    }
+
     /// <summary>No Task.Run, async timers or pool continuations: invoke every adapter on its own emergency thread.</summary>
     public IReadOnlyList<string> SafeStateAllEmergency(TimeSpan? budget = null, TimeSpan? deviceBudget = null)
     {
