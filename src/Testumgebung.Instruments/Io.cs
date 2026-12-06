@@ -39,8 +39,16 @@ public interface IInstrumentIo : IDisposable
 /// SCPI über rohen TCP-Socket (Keysight/Agilent: Port 5025, „SOCKET“-Ressource). Kein VISA nötig.
 /// Ressource: <c>TCPIP::192.168.1.20::5025::SOCKET</c> oder <c>192.168.1.20:5025</c>.
 /// </summary>
-public sealed class TcpSocketIo : IInstrumentIo
+public sealed class TcpSocketIo : IInstrumentIo, Testumgebung.Contracts.IPreemptibleAdapter
 {
+    private volatile bool _preempted;
+    public void Preempt(string reason) { _preempted = true; Drop(); }
+    private void CheckIo()
+    {
+        if (!_preempted) return;
+        Drop();
+        throw new InstrumentException("Socket-Zugriff durch Notabschaltung unterbrochen.");
+    }
     private readonly string _host;
     private readonly int _port;
     private TcpClient? _client;
@@ -58,6 +66,7 @@ public sealed class TcpSocketIo : IInstrumentIo
 
     private async Task<NetworkStream> StreamAsync(TimeSpan timeout, CancellationToken ct)
     {
+        CheckIo();
         if (_stream is not null) return _stream;
         var client = new TcpClient { NoDelay = true };
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -77,6 +86,7 @@ public sealed class TcpSocketIo : IInstrumentIo
             client.Dispose();
             throw new InstrumentException($"Verbindung zu {_host}:{_port} fehlgeschlagen: {ex.Message}", ex);
         }
+        if (_preempted) { client.Dispose(); CheckIo(); }
         _client = client;
         _stream = client.GetStream();
         return _stream;
@@ -85,6 +95,7 @@ public sealed class TcpSocketIo : IInstrumentIo
     public async Task WriteAsync(byte[] data, TimeSpan timeout, CancellationToken cancellationToken)
     {
         var stream = await StreamAsync(timeout, cancellationToken).ConfigureAwait(false);
+        CheckIo();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);
         try
@@ -107,6 +118,7 @@ public sealed class TcpSocketIo : IInstrumentIo
     public async Task<IoChunk> ReadAsync(TimeSpan timeout, CancellationToken cancellationToken)
     {
         var stream = await StreamAsync(timeout, cancellationToken).ConfigureAwait(false);
+        CheckIo();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(timeout);
         int count;
@@ -135,6 +147,7 @@ public sealed class TcpSocketIo : IInstrumentIo
             Drop();
             throw new InstrumentException($"{Resource}: Verbindung vom Gerät geschlossen.");
         }
+        CheckIo();
         return new IoChunk(_buffer[..count], false);
     }
 
@@ -182,8 +195,70 @@ public sealed class TcpSocketIo : IInstrumentIo
 /// <c>USB0::0x2A8D::0x1301::MY1234::INSTR</c>, <c>GPIB0::22::INSTR</c>, <c>TCPIP0::192.168.1.20::hislip0::INSTR</c>.
 /// Die VISA-Bibliothek wird erst bei der ersten Verwendung geladen (visa64.dll bzw. visa32.dll).
 /// </summary>
-public sealed class VisaIo : IInstrumentIo
+public sealed class VisaIo : IInstrumentIo, Testumgebung.Contracts.IPreemptibleAdapter
 {
+    private volatile bool _preempted;
+    private sealed class Handles
+    {
+        internal uint Rm, Vi;
+        internal int RmClosed, ViClosed, Cleaning;
+        internal bool Ready;
+    }
+    private Handles? _handles;
+    private int _opening;
+    private void CloseHandles(Handles handles)
+    {
+        if (Interlocked.CompareExchange(ref handles.Cleaning, 1, 0) != 0)
+            throw new InstrumentException("VISA-Freigabe läuft bereits; weiterer Aufräumversuch erforderlich.");
+        try
+        {
+            handles.Ready = false;
+            var errors = new List<Exception>();
+            if (Volatile.Read(ref handles.ViClosed) == 0)
+                TryClose(handles.Vi, "Gerätesitzung", () => Volatile.Write(ref handles.ViClosed, 1), errors);
+            if (Volatile.Read(ref handles.RmClosed) == 0)
+                TryClose(handles.Rm, "Ressourcenmanager", () =>
+                {
+                    Volatile.Write(ref handles.RmClosed, 1);
+                    // Closing a resource manager also closes the sessions opened through it (VISA specification).
+                    if (handles.Rm != 0) Volatile.Write(ref handles.ViClosed, 1);
+                }, errors);
+            if (Volatile.Read(ref handles.RmClosed) != 0 && Volatile.Read(ref handles.ViClosed) != 0)
+                Interlocked.CompareExchange(ref _handles, null, handles);
+            ThrowReleaseErrors(errors);
+        }
+        finally { Volatile.Write(ref handles.Cleaning, 0); }
+    }
+    private void TryClose(uint handle, string kind, Action confirmed, List<Exception> errors)
+    {
+        try
+        {
+            if (handle != 0) _api.Check(handle, _api.Close(handle), "viClose (" + kind + ")");
+            confirmed();
+        }
+        catch (Exception ex) { errors.Add(ex); }
+    }
+    private static void ThrowReleaseErrors(List<Exception> errors)
+    {
+        if (errors.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(errors[0]).Throw();
+        if (errors.Count > 1) throw new InstrumentException("VISA-Freigabe nicht bestätigt: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
+    }
+    public void Preempt(string reason)
+    {
+        _preempted = true;
+        if (Volatile.Read(ref _opening) != 0)
+            throw new InstrumentException("VISA-Verbindungsaufbau läuft; Freigabe noch nicht bestätigt.");
+        var handles = Volatile.Read(ref _handles);
+        if (handles is null) return;
+        var errors = new List<Exception>();
+        if (handles.Vi != 0 && Volatile.Read(ref handles.ViClosed) == 0)
+        {
+            try { _api.Terminate(handles.Vi); } catch (Exception ex) { errors.Add(ex); }
+            try { _api.Clear(handles.Vi); } catch (Exception ex) { errors.Add(ex); }
+        }
+        try { CloseHandles(handles); } catch (Exception ex) { errors.Add(ex); }
+        ThrowReleaseErrors(errors);
+    }
     private const uint AttrTimeout = 0x3FFF001A;
     private const uint AttrTermCharEnabled = 0x3FFF0038;
     private const uint AttrSendEndEnabled = 0x3FFF0016;
@@ -194,9 +269,6 @@ public sealed class VisaIo : IInstrumentIo
 
     private readonly IVisaApi _api;
     private readonly object _gate = new();
-    private uint _rm;
-    private uint _vi;
-    private bool _open;
 
     public VisaIo(string resource) : this(resource, new NativeVisaApi()) { }
 
@@ -208,38 +280,58 @@ public sealed class VisaIo : IInstrumentIo
     {
         lock (_gate)
         {
-            if (_open) return _vi;
-            _api.Check(0, _api.OpenDefaultRM(out _rm), "viOpenDefaultRM");
-            var status = _api.Open(_rm, Resource, 0, 2000, out _vi);
-            if (status < 0)
+            CheckPreempted();
+            if (_handles is { Ready: true } existing) return existing.Vi;
+            if (_handles is { } incomplete) CloseHandles(incomplete);
+            var handles = new Handles();
+            Volatile.Write(ref _opening, 1);
+            Volatile.Write(ref _handles, handles);
+            Exception? failure = null;
+            try { Initialize(handles); CheckPreempted(); handles.Ready = true; }
+            catch (Exception ex) { failure = ex; }
+            finally { Volatile.Write(ref _opening, 0); }
+            if (failure is not null || _preempted)
             {
-                var text = _api.Describe(_rm, status);
-                _api.Close(_rm);
-                throw new InstrumentException($"VISA: {Resource} nicht erreichbar ({text}).");
+                try { CloseHandles(handles); }
+                catch (Exception cleanup)
+                {
+                    if (failure is null) throw;
+                    throw new InstrumentException("VISA-Verbindungsaufbau und Freigabe fehlgeschlagen: " + failure.Message + "; " + cleanup.Message, new AggregateException(failure, cleanup));
+                }
+                if (failure is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                CheckPreempted();
             }
-            try
-            {
-                _api.SetAttribute(_vi, AttrTermCharEnabled, 0);   // Ende über EOI/END, Binärblöcke dürfen \n enthalten
-                _api.SetAttribute(_vi, AttrSendEndEnabled, 1);
-            }
-            catch
-            {
-                _api.Close(_vi);
-                _api.Close(_rm);
-                _vi = _rm = 0;
-                throw;
-            }
-            _open = true;
-            return _vi;
+            return handles.Vi;
         }
+    }
+    private void Initialize(Handles handles)
+    {
+        CheckPreempted();
+        _api.Check(0, _api.OpenDefaultRM(out var rm), "viOpenDefaultRM");
+        handles.Rm = rm;
+        CheckPreempted();
+        var status = _api.Open(rm, Resource, 0, 2000, out var vi);
+        if (status < 0) throw new InstrumentException($"VISA: {Resource} nicht erreichbar ({_api.Describe(rm, status)}).");
+        handles.Vi = vi;
+        CheckPreempted();
+        _api.SetAttribute(vi, AttrTermCharEnabled, 0);
+        CheckPreempted();
+        _api.SetAttribute(vi, AttrSendEndEnabled, 1);
+    }
+    private void CheckPreempted()
+    {
+        if (_preempted) throw new InstrumentException("VISA-Sitzung durch Notabschaltung unterbrochen.");
     }
 
     public Task WriteAsync(byte[] data, TimeSpan timeout, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         cancellationToken.ThrowIfCancellationRequested();
         var vi = Session();
+        CheckPreempted();
         _api.SetAttribute(vi, AttrTimeout, (ulong)Math.Max(1, timeout.TotalMilliseconds));
+        CheckPreempted();
         var status = _api.Write(vi, data, (uint)data.Length, out var written);
+        if (_preempted) throw new InstrumentException("VISA-Schreibzugriff durch Notabschaltung unterbrochen.");
         if (status == ErrorTimeout) throw new TimeoutException($"VISA: Zeitlimit beim Senden an {Resource}.");
         _api.Check(vi, status, "viWrite");
         if (written != data.Length) throw new InstrumentException($"VISA: nur {written} von {data.Length} Bytes gesendet.");
@@ -258,7 +350,9 @@ public sealed class VisaIo : IInstrumentIo
             var remaining = deadline - DateTime.UtcNow;
             if (remaining <= TimeSpan.Zero) throw new TimeoutException($"VISA: Zeitlimit {timeout.TotalSeconds:0.###} s beim Lesen von {Resource}.");
             _api.SetAttribute(vi, AttrTimeout, (ulong)Math.Max(1, Math.Min(remaining.TotalMilliseconds, Slice.TotalMilliseconds)));
+            CheckPreempted();
             var status = _api.Read(vi, buffer, (uint)buffer.Length, out var count);
+            if (_preempted) throw new InstrumentException("VISA-Lesezugriff durch Notabschaltung unterbrochen.");
             if (status == ErrorTimeout && count == 0) continue;
             if (status < 0 && status != ErrorTimeout) _api.Check(vi, status, "viRead");
             if (count == 0) continue;
@@ -269,8 +363,10 @@ public sealed class VisaIo : IInstrumentIo
 
     public Task ClearAsync(CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
-        if (!_open) return;
-        _api.Check(_vi, _api.Clear(_vi), "viClear");
+        CheckPreempted();
+        if (Volatile.Read(ref _handles) is not { } handles) return;
+        if (Volatile.Read(ref handles.ViClosed) != 0) return;
+        _api.Check(handles.Vi, _api.Clear(handles.Vi), "viClear");
     }, CancellationToken.None);
 
     public Task<DiscardedInput> DiscardInputAsync(TimeSpan settleTime, CancellationToken cancellationToken)
@@ -279,8 +375,10 @@ public sealed class VisaIo : IInstrumentIo
             token.ThrowIfCancellationRequested();
             var vi = Session();
             _api.SetAttribute(vi, AttrTimeout, (ulong)Math.Max(1, slice.TotalMilliseconds));
+            CheckPreempted();
             var buffer = new byte[4096];
             var status = _api.Read(vi, buffer, (uint)buffer.Length, out var count);
+            if (_preempted) throw new InstrumentException("VISA-Eingangsbereinigung durch Notabschaltung unterbrochen.");
             if (status != ErrorTimeout) _api.Check(vi, status, "viRead (Eingang verwerfen)");
             return buffer[..(int)count];
         }, CancellationToken.None), cancellationToken);
@@ -289,10 +387,7 @@ public sealed class VisaIo : IInstrumentIo
     {
         lock (_gate)
         {
-            if (!_open) return;
-            _api.Close(_vi);
-            _api.Close(_rm);
-            _open = false;
+            if (Volatile.Read(ref _handles) is { } handles) CloseHandles(handles);
         }
     }
 
@@ -310,6 +405,7 @@ internal interface IVisaApi
     int Read(uint vi, byte[] buffer, uint count, out uint read);
     int Write(uint vi, byte[] buffer, uint count, out uint written);
     int Clear(uint vi);
+    int Terminate(uint vi) => 0;
     void SetAttribute(uint vi, uint attribute, ulong value);
     string Describe(uint vi, int status);
     void Check(uint vi, int status, string call);
@@ -323,6 +419,7 @@ internal sealed class NativeVisaApi : IVisaApi
     public int Read(uint vi, byte[] buffer, uint count, out uint read) => Visa.Read(vi, buffer, count, out read);
     public int Write(uint vi, byte[] buffer, uint count, out uint written) => Visa.Write(vi, buffer, count, out written);
     public int Clear(uint vi) => Visa.Clear(vi);
+    public int Terminate(uint vi) => Visa.Terminate(vi);
     public void SetAttribute(uint vi, uint attribute, ulong value) => Visa.SetAttribute(vi, attribute, value);
     public string Describe(uint vi, int status) => Visa.Describe(vi, status);
     public void Check(uint vi, int status, string call) => Visa.Check(vi, status, call);
@@ -374,6 +471,7 @@ internal static class Visa
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int SetAttribute64Fn(uint vi, uint attr, ulong value);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int SetAttribute32Fn(uint vi, uint attr, uint value);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ClearFn(uint vi);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int TerminateFn(uint vi, ushort degree, uint job);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int FindRsrcFn(uint rm, [MarshalAs(UnmanagedType.LPStr)] string expr, out uint list, out uint count, byte[] desc);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int FindNextFn(uint list, byte[] desc);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int StatusDescFn(uint vi, int status, byte[] desc);
@@ -384,6 +482,7 @@ internal static class Visa
     public static int Read(uint vi, byte[] buf, uint count, out uint ret) => Fn<ReadFn>("viRead")(vi, buf, count, out ret);
     public static int Write(uint vi, byte[] buf, uint count, out uint ret) => Fn<WriteFn>("viWrite")(vi, buf, count, out ret);
     public static int Clear(uint vi) => Fn<ClearFn>("viClear")(vi);
+    public static int Terminate(uint vi) => Fn<TerminateFn>("viTerminate")(vi, 0, 0);
 
     public static void SetAttribute(uint vi, uint attr, ulong value)
     {

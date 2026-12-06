@@ -9,8 +9,16 @@ using Testumgebung.Instruments.Communication;
 namespace Testumgebung.Instruments;
 
 /// <summary>SCPI über einen COM-Port, auch mit USB-RS232-Adapter; keine VISA-Laufzeit erforderlich.</summary>
-public sealed class SerialInstrumentIo : IInstrumentIo
+public sealed class SerialInstrumentIo : IInstrumentIo, Testumgebung.Contracts.IPreemptibleAdapter
 {
+    private volatile bool _interrupted;
+    private void CheckAccess()
+    {
+        if (!_interrupted) return;
+        _transport.Close();
+        throw new InstrumentException("Serieller Zugriff durch Notabschaltung unterbrochen.");
+    }
+    public void Preempt(string reason) { _interrupted = true; _transport.Close(); }
     private readonly IStreamTransport _transport;
     private readonly string _ending;
     public SerialInstrumentIo(string port, InstrumentOptions options)
@@ -40,9 +48,12 @@ public sealed class SerialInstrumentIo : IInstrumentIo
     {
         try
         {
+            CheckAccess();
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); stop.CancelAfter(timeout);
             await _transport.OpenAsync(stop.Token).ConfigureAwait(false);
+            CheckAccess();
             await _transport.WriteAsync(data, stop.Token).ConfigureAwait(false);
+            CheckAccess();
         }
         catch (Testumgebung.Contracts.CommunicationException ex) { throw new InstrumentException(ex.Message, ex); }
     }
@@ -50,8 +61,10 @@ public sealed class SerialInstrumentIo : IInstrumentIo
     {
         try
         {
+            CheckAccess();
             var buffer = new byte[4096];
             var count = await _transport.ReadAsync(buffer, timeout, cancellationToken).ConfigureAwait(false);
+            CheckAccess();
             if (count == 0) throw new TimeoutException("Keine Antwort am COM-Port " + Resource);
             return new IoChunk(buffer[..count], buffer[count - 1] == (byte)_ending[^1]);
         }
@@ -61,13 +74,19 @@ public sealed class SerialInstrumentIo : IInstrumentIo
     {
         try
         {
+            CheckAccess();
             await _transport.OpenAsync(cancellationToken).ConfigureAwait(false);
-            return await InputDiscard.DrainAsync(settleTime, async (slice, token) =>
+            CheckAccess();
+            var discarded = await InputDiscard.DrainAsync(settleTime, async (slice, token) =>
             {
+                CheckAccess();
                 var buffer = new byte[4096];
                 var count = await _transport.ReadAsync(buffer, slice, token).ConfigureAwait(false);
+                CheckAccess();
                 return buffer[..count];
             }, cancellationToken).ConfigureAwait(false);
+            CheckAccess();
+            return discarded;
         }
         catch (Testumgebung.Contracts.CommunicationException ex) { throw new InstrumentException(ex.Message, ex); }
     }

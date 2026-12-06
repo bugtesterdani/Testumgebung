@@ -6,6 +6,22 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class PlinBackendContractTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("disconnect")]
+    [InlineData("remove")]
+    public void Preemption_checks_disconnect_and_client_removal(string failure)
+    {
+        var api = new Api(); using var backend = new PlinBackend("1", api);
+        backend.Preempt("idle"); Assert.Equal(0, api.Removed);
+        backend.Open(19200); api.Fail = failure;
+        if (failure.Length > 0) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
+        else backend.Preempt("Fixture");
+        Assert.Equal(1, api.Disconnected); Assert.Equal(1, api.Removed);
+        api.Fail = null; backend.Preempt("Retry");
+        Assert.Equal(failure == "remove" ? 2 : 1, api.Removed);
+    }
+
     private sealed class Api : PlinBackend.IPlinApi
     {
         public string? Fail;
@@ -17,9 +33,9 @@ public sealed class PlinBackendContractTests
         public Queue<(int Status, PlinBackend.Native.RcvMsg Message)> Responses { get; } = new();
         private int Status(string name) => Fail == name ? 42 : 0;
         public int LIN_RegisterClient(string name, uint hWnd, out byte client) { client = 1; return Status("register"); }
-        public int LIN_RemoveClient(byte client) { Removed++; return 0; }
+        public int LIN_RemoveClient(byte client) { Removed++; return Status("remove"); }
         public int LIN_ConnectClient(byte client, ushort hw) => Status("connect");
-        public int LIN_DisconnectClient(byte client, ushort hw) { Disconnected++; return 0; }
+        public int LIN_DisconnectClient(byte client, ushort hw) { Disconnected++; return Status("disconnect"); }
         public int LIN_InitializeHardware(byte client, ushort hw, byte mode, ushort baudrate) { Assert.Equal(2, mode); Assert.Equal(19200, baudrate); return Status("initialize"); }
         public int LIN_GetAvailableHardware(ushort[] buffer, ushort bufferSize, out int count) { buffer[0] = 123; count = Count; return Status("hardware"); }
         public int LIN_SetClientFilter(byte client, ushort hw, ulong mask) { Assert.Equal(ulong.MaxValue, mask); return Status("filter"); }

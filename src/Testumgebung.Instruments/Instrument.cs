@@ -45,8 +45,9 @@ public interface IInstrumentDriver : IHardwareAdapter, ISafeStateAdapter, IDispo
 }
 
 /// <summary>Basis der SCPI-Treiber: Kanalkatalog, Zahlformat, sicherer Zustand.</summary>
-public abstract class ScpiInstrument : IInstrumentDriver
+public abstract class ScpiInstrument : IInstrumentDriver, IPreemptibleAdapter
 {
+    public void Preempt(string reason) => Session.Preempt(reason);
     protected ScpiInstrument(string adapter, string model, ScpiSession session, string? name = null)
     {
         Adapter = adapter;

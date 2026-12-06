@@ -256,6 +256,8 @@ public sealed class SimulatedDaqmxApi : IDaqmxApi
             long read, total;
             lock (_gate)
             {
+                if (!_tasks.ContainsKey(task) || !task2.Started)
+                    throw Err(-200088, "Task stopped or cleared during acquisition.");
                 start = task2.StartTime;
                 read = task2.Read;
                 total = task2.Samples;

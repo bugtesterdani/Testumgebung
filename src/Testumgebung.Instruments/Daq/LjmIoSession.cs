@@ -13,13 +13,14 @@ public interface ILjmApi
 }
 
 /// <summary>One explicitly identified T-series handle; discovery never writes an output.</summary>
-public sealed class LjmIoSession : IDaqIoSession
+public sealed class LjmIoSession : IDaqIoSession, Testumgebung.Contracts.IPreemptibleAdapter
 {
+    public void Preempt(string reason) => Dispose();
     private readonly ILjmApi _api;
     private readonly int _handle;
     private readonly InstrumentOptions _options;
     private readonly DaqModel _model;
-    private bool _disposed;
+    private int _closing, _closed;
     public LjmIoSession(DaqModel model, string connection, string resource, InstrumentOptions options, ILjmApi api)
     {
         _api = api; _options = options;
@@ -50,7 +51,14 @@ public sealed class LjmIoSession : IDaqIoSession
         return _api.Read(_handle, channel);
     }
     public void Write(string channel, double value) => _api.Write(_handle, channel, value);
-    public void Dispose() { if (_disposed) return; _disposed = true; _api.Close(_handle); }
+    public void Dispose()
+    {
+        if (Volatile.Read(ref _closed) != 0) return;
+        if (Interlocked.CompareExchange(ref _closing, 1, 0) != 0)
+            throw new InstrumentException("LJM-Sitzungsfreigabe läuft bereits.");
+        try { _api.Close(_handle); Volatile.Write(ref _closed, 1); }
+        finally { Volatile.Write(ref _closing, 0); }
+    }
 }
 
 internal static class LabJackChannels

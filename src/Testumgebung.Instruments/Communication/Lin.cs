@@ -31,26 +31,37 @@ public interface ILinBackend : IDisposable
 /// LIN-Master (PEAK PLIN-USB/PLIN-PCIe oder virtueller Bus). Optionen: Baud=19200, Sicherer Zustand (Frames „0x10 00 00“, getrennt
 /// durch „|“), beim virtuellen Bus Antworten=„0x21=01 02 03 04;0x22=@0x10“ (Slave-Antworten bzw. Echo des zuletzt gesendeten Frames).
 /// </summary>
-public sealed class LinDevice : CommDevice, ILinAdapter
+public sealed class LinDevice : CommDevice, ILinAdapter, IPreemptibleAdapter
 {
     public const string PlinAdapter = "LIN – PEAK PLIN-API";
     public const string VirtualAdapter = "LIN – virtueller Bus (ohne Hardware)";
 
-    private readonly ILinBackend _backend;
+    private sealed class Connection(ILinBackend backend) { internal ILinBackend Backend = backend; internal bool Open; }
+    private readonly PreemptibleSession<Connection> _sessions;
+    private ILinBackend _backend => _sessions.Value.Backend;
+    protected override IDisposable BeginOperation() => _sessions.Enter();
+    protected override SemaphoreSlim OperationGate => _sessions.Gate;
+    protected override void CheckOperation() => _sessions.Check();
+    public void Preempt(string reason) => _sessions.Preempt(reason);
     private readonly int _baud;
-    private bool _open;
 
     public LinDevice(string adapter, string resource, InstrumentOptions options, ILinBackend? backend = null)
         : base(adapter, adapter == PlinAdapter ? "PLIN-API" : "virtuell", resource, options)
     {
         _baud = (int)(options.Number("Baud") ?? 19200);
         if (_baud is < 1000 or > 20000) throw new InstrumentException($"LIN-Baudrate {_baud}: 1000–20000.");
-        _backend = backend ?? adapter switch
+        ILinBackend Open() => adapter switch
         {
             PlinAdapter => new PlinBackend(resource),
             VirtualAdapter => new VirtualLinBackend(options.Text("Antworten") ?? ""),
             _ => throw new InstrumentException($"Unbekannter LIN-Adapter „{adapter}“."),
         };
+        backend ??= Open();
+        _sessions = new(() => new Connection(Interlocked.Exchange(ref backend, null) ?? Open()), (connection, reason) =>
+        {
+            if (connection.Backend is IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
+            else connection.Backend.Close();
+        }, requiresClosed: true);
     }
 
     public override string Name => $"{Adapter} {_backend.Description}";
@@ -58,20 +69,21 @@ public sealed class LinDevice : CommDevice, ILinAdapter
     public override IReadOnlyList<InstrumentChannel> Channels { get; } =
         [new("Bus", "", 0, 0, ChannelAccess.ReadWrite, "LIN-Bus als Master (Bausteine LIN lesen/senden)")];
 
-    private void EnsureOpen()
+    private void EnsureOpen() => _sessions.OpenNative(connection =>
     {
-        if (_open) return;
+        if (connection.Open) return;
         try
         {
-            _backend.Open(_baud);
+            connection.Backend.Open(_baud);
+            connection.Open = true;
+            _sessions.Check();
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             throw new CommunicationException($"{Adapter}: Treiber nicht installiert ({ex.Message}).", ex);
         }
-        _open = true;
-        Trace("=", $"geöffnet {_backend.Description}, {_baud} Bd");
-    }
+        Trace("=", $"geöffnet {connection.Backend.Description}, {_baud} Bd");
+    });
 
     public Task<byte[]> RequestAsync(string channel, byte frameId, int length, LinChecksum checksum, TimeSpan timeout, CancellationToken cancellationToken)
         => LockedAsync(() =>
@@ -101,6 +113,7 @@ public sealed class LinDevice : CommDevice, ILinAdapter
 
     public override async Task SafeStateAsync(CancellationToken cancellationToken)
     {
+        _sessions.RetryPending();
         if (Options.Text("Sicherer Zustand") is not { } frames) return;
         foreach (var text in frames.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
         {
@@ -113,6 +126,7 @@ public sealed class LinDevice : CommDevice, ILinAdapter
 
     public override Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken)
     {
+        using var access = _sessions.Enter();
         var details = new List<string>();
         try
         {
@@ -130,8 +144,8 @@ public sealed class LinDevice : CommDevice, ILinAdapter
 
     public override void Dispose()
     {
-        _backend.Dispose();
-        base.Dispose();
+        try { _sessions.DisposeCurrent(connection => connection.Backend.Dispose()); }
+        finally { base.Dispose(); }
     }
 }
 
@@ -199,8 +213,9 @@ public sealed class VirtualLinBackend : ILinBackend
 /// PEAK-System PLIN-API (PLinApi.dll, im PLIN-Treiberpaket). Ressource: Hardware-Handle „1“, „2“ … (Reihenfolge laut
 /// LIN_GetAvailableHardware). Master-Betrieb; Frames werden vor jedem Zugriff als Publisher bzw. Subscriber eingetragen.
 /// </summary>
-public sealed class PlinBackend(string resource) : ILinBackend
+public sealed class PlinBackend(string resource) : ILinBackend, IPreemptibleAdapter
 {
+    private bool _open;
     private readonly IPlinApi _api = new PlinApi();
 
     internal PlinBackend(string resource, IPlinApi api) : this(resource) => _api = api;
@@ -215,7 +230,6 @@ public sealed class PlinBackend(string resource) : ILinBackend
         ? index : throw new InstrumentException($"PLIN-Kanal „{resource}“: Hardware 1, 2, …");
     private byte _client;
     private ushort _hw;
-    private bool _open;
 
     public string Description => $"PLIN {_index}{(_open ? $" (Handle {_hw})" : "")}";
 
@@ -298,12 +312,16 @@ public sealed class PlinBackend(string resource) : ILinBackend
         throw new CommunicationException($"PLIN {what}: {text}");
     }
 
-    public void Close()
+    public void Preempt(string reason) => CloseCore(true);
+    public void Close() => CloseCore(false);
+    private void CloseCore(bool verify)
     {
         if (!_open) return;
-        _api.LIN_DisconnectClient(_client, _hw);
-        _api.LIN_RemoveClient(_client);
+        var disconnected = _api.LIN_DisconnectClient(_client, _hw);
+        var removed = _api.LIN_RemoveClient(_client);
+        if (verify) Check(removed, "Client entfernen");
         _open = false;
+        if (verify) Check(disconnected, "Kanal trennen");
     }
 
     public void Dispose() => Close();

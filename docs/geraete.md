@@ -16,6 +16,55 @@ Ohne installierte Treiber startet die Anwendung normal; erst „Gerät testen“
 
 Neu: [DIO-/AIO-Anbindung, Modell-/Anschlussauswahl, Installation und Simulation](labjack-redlab.md). Verwendet werden die vorhandenen Analog-/Digital-Ablaufpunkte; Herstellerlaufzeiten werden separat installiert.
 
+## Gerätezugriffe bei Notabschaltung unterbrechen (P1-5)
+
+Nach dem PC-weiten Fence versucht die Notabschaltung, laufende Gerätezugriffe vor dem ersten Abschaltdurchlauf zu unterbrechen.
+Jedes Gerät erhält einen eigenen Hintergrundthread; alle Unterbrechungsversuche teilen sich höchstens eine Sekunde Wartezeit.
+Ein blockierender Herstelleraufruf hält damit die Abschaltung der übrigen Geräte nicht auf. Fehler und Zeitüberschreitungen
+werden mit Gerätekennung im Notabschaltprotokoll aufgeführt. Das normale Laufende und der normale Werkerabbruch schließen
+Geräteverbindungen dadurch nicht zusätzlich.
+
+Alte Transaktionen behalten ihre bisherige Sitzung und Sperre. Eine spät eintreffende Antwort wird nicht als erfolgreicher
+Zugriff übernommen; weitere Befehle dieser Transaktion dürfen die neue Verbindung nicht benutzen. Der Fence des abgehängten
+Laufs bleibt auch nach Quittierung bestehen. Die sicheren Ausgänge werden im Notfall über eine neue Sitzung mit eigener Sperre
+gesetzt. Exklusive CAN-/LIN- und DAQ-Sitzungen werden erst nach bestätigter Rückkehr des Schließversuchs erneut geöffnet.
+Bei der CAN-/LIN-Preemption werden auch die nativen Freigabestatus geprüft; ein negativer Herstellerstatus hält die neue Sitzung gesperrt.
+Fehlgeschlagene Sitzungsfreigaben behalten ihre Ressourcen für erneute Unterbrechungs-, Abschalt- und Dispose-Versuche.
+Exklusive Ersatzsitzungen bleiben bis zur bestätigten Freigabe gesperrt; ein vorübergehender Close-Fehler macht die alte Ressource nicht unerreichbar.
+Bei VISA werden die Close-Statuswerte für Geräte- und Ressourcenmanager-Sitzung geprüft. Nicht bestätigte Kennungen bleiben
+auch in der übergeordneten SCPI-Verbindung für erneute Preemption-, Abschalt- oder Dispose-Versuche erhalten. Bevor eine
+SCPI-Ersatzverbindung geöffnet wird, werden aufbewahrte Freigaben erneut versucht; bei erneutem Fehler bleibt die Öffnung
+gesperrt und der nächste Abschaltdurchlauf kann die Freigabe wiederholen. Erfolgreich geschlossene
+Kennungen werden nicht erneut geschlossen. Ein erfolgreich geschlossener Ressourcenmanager schließt auch seine zugeordneten
+Sitzungen; siehe [Keysight: Sitzungen schließen](https://www.keysight.com/sk/en/assets/9018-40393/user-manuals/9018-40393.pdf#page=46).
+UL-Boardnummern bleiben nach dem nativen Schließen reserviert, bis alle alten Lese-/Schreibzugriffe zurückgekehrt sind.
+Unterbrochene UL-Sitzungen senden nach einer noch laufenden Bit-/Portkonfiguration keinen weiteren Schreibbefehl.
+Bei DAQmx bleiben nicht erfolgreich freigegebene Tasks für erneute Preemption-, Abschalt- und Freigabeversuche erfasst;
+Stop-/Clear-Fehler werden an die Notabschaltung gemeldet. Eine beendete Aufräumroutine allein bestätigt keine erfolgreiche Freigabe.
+Eine fehlgeschlagene Unterbrechung gilt niemals als Bestätigung des sicheren Zustands; dafür muss der Abschaltaufruf selbst
+erfolgreich zurückkehren. Ohne Unterstützung bleibt es beim begrenzten Abschaltversuch und gegebenenfalls „nicht bestätigt“.
+
+| Treiber / Transport | Unterbrechung | Nachweis ohne Hardware / Prüfung am realen Gerät |
+|---|---|---|
+| Alle SCPI-Geräte (Keysight, Chroma, ET Instrumente, eigene Textgeräte), LAN-Socket | Alten Socket schließen; neue SCPI-Sitzung für sichere Befehle. Auch eine noch belegte alte Session-Sperre blockiert diese nicht. | SCPI-Simulator: ausbleibende Antwort, Abbruch des Lesezugriffs und anschließend Ausgang aus. Reales Gerät noch nicht verifiziert. |
+| SCPI über VISA (NI-VISA / Keysight IO Libraries; USB-TMC, GPIB, VXI-11, HiSLIP) | Ohne Session-Sperre `viTerminate(vi, 0, 0)`, danach `viClear` und `viClose`; sichere Befehle öffnen eine neue VISA-Sitzung. | Ersetzbare VISA-API: blockierendes Lesen, Terminate und Handle-Freigabe. **Wirkung bei synchronem `viRead`/`viWrite` je Backend und Gerät noch am realen System prüfen.** Ein blockierendes `viTerminate` kann nachfolgendes Clear/Close verzögern; der Koordinator wartet trotzdem nur sein Budget. |
+| Seriell / SCPI über COM, Modbus RTU | `CancelIoEx` auf dem alten Handle, anschließend Port schließen; neue Port-Sitzung für sichere Befehle. Auch das Verwerfen serieller Eingangsdaten prüft die Unterbrechung vor und nach Öffnen/Lesen und schließt verspätet geöffnete Ports. | Testtransport und ersetzbare Win32-API, einschließlich Unterbrechung beim Öffnen und Leerlesen eigener serieller Geräte. Reale USB-Adapter, Kabelabzug und Wirkung auf laufende native Lese-/Schreibaufrufe noch nicht verifiziert. Ein weiterhin exklusiv belegter Port führt zu „nicht bestätigt“. |
+| TCP-Client, Telnet/TLS, Modbus TCP, DoIP über konfiguriertes TCP-Gerät | Alte Verbindung schließen; neue Verbindung und eigener Empfangspuffer für sichere Befehle. | Socket-/Modbus-Simulatoren und Transporttests; reale Geräte, TLS-Gegenstellen und DoIP-Gateways noch nicht verifiziert. |
+| UDP-Gerät | Alten UDP-Socket schließen; neue Transportsitzung. | Vorhandene UDP-Transporttests; Abbruchwirkung am realen Gerät noch nicht verifiziert. UDP bestätigt allein keine physische Abschaltung. |
+| NI-DAQmx (reale API und Nachbildung) | Alle laufenden Einzel-, Erfassungs- und Kurvenausgabe-Tasks erfassen; je Task eigener Thread mit `DAQmxStopTask`, anschließend `DAQmxClearTask`. Neue sichere AO-/DO-Tasks erhalten neue interne Kennungen; alte Kennungen bleiben ungültig. | DAQmx-Nachbildung: laufende getriggerte Erfassung unterbrechen und sichere AO/DO setzen. Reales NI-Gerät mit laufendem Read/Write, Treibertimeout und USB-Abzug noch nicht verifiziert. |
+| CAN PEAK PCAN, Kvaser CANlib, Vector XL | Leser abbrechen, alle wartenden Empfänger der unterbrochenen Sitzung wecken und Backend-Kanal schließen; sichere Frames über eine neue Backend-Sitzung. Empfangspuffer und Empfangssignal gehören jeweils nur zu ihrer Sitzung. PCAN prüft vor und nach jedem nativen Poll die Unterbrechung; der feste Kanal wird erst nach Rückkehr alter nativer Leseaufrufe wieder freigegeben. | Virtueller Bus (auch mehrere gleichzeitige Empfänger und gepufferte Rahmen beim Sitzungswechsel) sowie ersetzbare Backend-APIs einschließlich PCAN/CAN-FD-Kanalwechsel; Wirkung beim blockierten Herstellerempfang je Hardware/SDK noch nicht verifiziert. |
+| LIN PEAK PLIN | Backend schließen; sichere Frames über eine neue Sitzung. | Blockierendes Test-Backend und virtuelle LIN-Gegenstelle; reale PLIN-Hardware noch nicht verifiziert. |
+| LabJack LJM (T4/T7/T8), RedLab/MCC Universal Library | Gerätebezogenes Handle bzw. Board schließen, anschließend für sichere Ausgänge neu öffnen; eine alte blockierte Zugriffssperre wird im Notfall nicht wiederverwendet. | Ersetzbare DAQ-Sitzungen und bestehende API-Vertragstests; reale Wirkung von Close während eines nativen Zugriffs noch nicht verifiziert. |
+| LabJack UD (U3/U6/UE9), U12 | **Keine gerätespezifische Preemption.** Die hier gebundene UD-API bietet nur eine globale Freigabe, U12 keinen schließbaren Session-Handle. Eine globale Freigabe würde andere Geräte beeinflussen und wird deshalb nicht als Geräte-Preemption aufgerufen. Die bestehende Sitzung mit ihrer ursprünglichen Zugriffssperre bleibt erhalten. | Native Unterbrechung wird als nicht unterstützt gemeldet. Bei freier Sperre werden konfigurierte sichere Ausgänge weiterhin gesetzt; bei blockiertem Zugriff greift das bisherige Zeitbudget. Nach Rückkehr des alten Zugriffs ist die Abschaltung erneut möglich. Durch API-Vertragstests geprüft; reales Gerät nicht verifiziert. |
+| Dreiphasige AC-Quelle | Unterbrechungsversuch je unterstützter Phase auf eigenem Thread; danach sichere Befehle je Phase. | Simulator-/Phasentests; jeweilige reale Transportwirkung siehe oben. |
+| OPC UA, Remote-Geräte, Simulation ohne blockierende native Sitzung und eigene Adapter ohne `IPreemptibleAdapter` | Keine zusätzliche transportseitige Preemption; bisheriger begrenzter sicherer Zustand bleibt erhalten. | Vorhandene Abschalt-/Simulationstests; keine Zusage über Unterbrechbarkeit fremder Adapter. |
+
+Herstellergrundlagen: [Keysight `viTerminate`](https://helpfiles.keysight.com/IO_Libraries_Suite/English/IOLS_Windows/VISA/Content/visa/viTerminate.htm),
+[NI: Unterschied zwischen Stop Task und Clear Task](https://knowledge.ni.com/KnowledgeArticleDetails?id=kA00Z000000P6WESA0&l=en-US).
+Diese API-Beschreibungen ersetzen keine Abnahme am angeschlossenen Gerät. Für die Abnahme sind mindestens Hersteller,
+Modell, Firmware, Treiber-/Backendversion, Transport, blockierte Operation, Unterbrechungsdauer und bestätigter sicherer Ausgang
+zu protokollieren. In diesem Repository ist derzeit **keine reale Hardwareprüfung der Preemption als bestanden hinterlegt**.
+
 ## Unterstützte Geräte
 
 | Adapter | Modelle | Kanäle (Prüfplatzkonfiguration) | Ressource (Beispiel) |

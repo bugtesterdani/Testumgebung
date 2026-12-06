@@ -3,8 +3,9 @@ using System.Globalization;
 namespace Testumgebung.Instruments;
 
 /// <summary>Stateful I/O double using the same channel contract as real DAQ devices.</summary>
-public sealed class SimulatedDaqIoSession : IDaqIoSession
+public sealed class SimulatedDaqIoSession : IDaqIoSession, Testumgebung.Contracts.IPreemptibleAdapter
 {
+    public void Preempt(string reason) => Dispose();
     private readonly Dictionary<string, double> _values = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _feedback;
     public SimulatedDaqIoSession(DaqModel model, InstrumentOptions options)
