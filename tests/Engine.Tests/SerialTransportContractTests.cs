@@ -20,6 +20,7 @@ public sealed class SerialTransportContractTests
         public SerialTransport.Native.CommTimeouts Timeouts;
         public List<uint> Purges = [];
         public Action? OnRead;
+        public Action? OnCancel;
         public Queue<byte[]>? Input;
         public SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template)
         { Opens++; Name = name; return Fail == "open" ? new SafeFileHandle(new IntPtr(-1), false) : Handle; }
@@ -39,7 +40,25 @@ public sealed class SerialTransportContractTests
         }
         public bool WriteFile(SafeFileHandle handle, byte[] buffer, int count, out int written, IntPtr overlapped)
         { Written = buffer.ToArray(); written = PartialWrite ? count - 1 : count; return Fail != "write"; }
-        public bool CancelIoEx(SafeFileHandle handle, IntPtr overlapped) { Cancels++; return true; }
+        public bool CancelIoEx(SafeFileHandle handle, IntPtr overlapped) { Cancels++; OnCancel?.Invoke(); return true; }
+    }
+
+    [Fact]
+    public async Task Close_cancels_native_read_without_waiting_for_its_gate()
+    {
+        using var entered = new ManualResetEventSlim(); using var released = new ManualResetEventSlim();
+        var api = new Api { Fail = "read", OnRead = () => { entered.Set(); released.Wait(); }, OnCancel = released.Set };
+        using var transport = new SerialTransport(new SerialSettings("COM_TEST"), api);
+        await transport.OpenAsync(default);
+        var read = transport.ReadAsync(new byte[4], TimeSpan.FromMinutes(1), default);
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            transport.Close();
+            await Assert.ThrowsAsync<CommunicationException>(() => read.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(1, api.Cancels); Assert.False(transport.IsOpen);
+        }
+        finally { released.Set(); }
     }
 
     [Fact]

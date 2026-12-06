@@ -5,6 +5,66 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class UlDaqSessionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Preempted_configuration_cannot_write_after_safe_output_or_reuse_its_board(bool wholePort)
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var api = new Ul { TrackBoards = true, InputMask = 0, OutputMask = 0 };
+        var first = 0;
+        api.BeforeConfigure = () => { if (Interlocked.Increment(ref first) == 1) { entered.Set(); release.Wait(); } };
+        var options = wholePort ? Options(("Port-Richtungen", "PORT1=Ausgang")) : Options();
+        using var old = Session(api, options);
+        var write = Task.Run(() => old.Write("DIO0", 1));
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            old.Preempt("Fixture");
+            Assert.Equal(1, api.Closed);
+            using (var safe = Session(api, options)) safe.Write("DIO0", 0);
+            Assert.Equal(new[] { 0, 1 }, api.OpenedBoards);
+            Assert.Equal(0, api.Bits & 1);
+            release.Set();
+            await Assert.ThrowsAsync<InstrumentException>(() => write.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.DoesNotContain("OUT:1:0:1", api.Writes);
+            Assert.Equal(0, api.Bits & 1);
+            using var next = Session(api, options);
+            Assert.Equal(0, api.OpenedBoards[^1]);
+            Assert.Throws<InstrumentException>(() => old.Write("DIO0", 1));
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
+    public void Failed_ul_release_keeps_board_reserved_and_can_be_retried()
+    {
+        var api = new Ul { TrackBoards = true, FailClose = true };
+        using var old = Session(api);
+        Assert.Throws<InstrumentException>(() => old.Preempt("Fixture"));
+        using var fresh = Session(api);
+        Assert.Equal(new[] { 0, 1 }, api.OpenedBoards);
+        api.FailClose = false;
+        old.Dispose();
+        using var next = Session(api);
+        Assert.Equal(0, api.OpenedBoards[^1]);
+    }
+
+    [Fact]
+    public void Board_leases_reject_access_during_close_and_remove_only_after_success_and_last_lease()
+    {
+        var boards = new UlBoardRegistry(); boards.Add(0);
+        var lease = boards.Acquire(0);
+        Assert.True(boards.BeginClose(0));
+        Assert.Throws<InstrumentException>(() => boards.Acquire(0));
+        Assert.Throws<InstrumentException>(() => boards.BeginClose(0));
+        boards.EndClose(0, true);
+        Assert.True(boards.Contains(0)); Assert.False(boards.BeginClose(0));
+        Assert.Throws<InstrumentException>(() => boards.Acquire(0));
+        lease.Dispose(); lease.Dispose();
+        Assert.False(boards.Contains(0)); Assert.False(boards.BeginClose(0));
+        Assert.Throws<InstrumentException>(() => boards.Acquire(0));
+    }
     [Fact]
     public void Ul_inventory_selects_exact_identifier_and_discovers_actual_channels_without_output_changes()
     {
@@ -105,20 +165,36 @@ public sealed class UlDaqSessionTests
     private static UlIoSession Session(Ul api,InstrumentOptions? options=null)=>new(DaqModels.Get(DaqModels.RedLab,DaqModels.AutoUsb),"USB","ABC",options??Options(),api);
     private sealed class Ul : IUlApi
     {
+        private readonly UlBoardRegistry _boards = new();
+        public bool TrackBoards, FailClose;
+        public Action? BeforeConfigure;
+        public readonly List<int> OpenedBoards = [];
         public List<UlDevice> Devices=[new("USB-1608G","ABC","USB")];
         public int AnalogInputs=2,AnalogOutputs=1,InputRange=1,PortType=1,PortBits=4,InputMask=15,OutputMask,Closed,Bits=15;
         public (string,int,int) Network; public List<string> Writes=[];
         public IReadOnlyList<UlDevice> Inventory(string connection)=>Devices;
         public UlDevice NetworkDevice(string host,int port,int timeoutMs) { Network=(host,port,timeoutMs);return new("E-1608",host,"Ethernet"); }
-        public int Open(UlDevice device)=>3;
-        public void Close(int board)=>Closed++;
+        public int Open(UlDevice device)
+        {
+            if (!TrackBoards) return 3;
+            var board = Enumerable.Range(0, 100).First(board => !_boards.Contains(board));
+            _boards.Add(board); OpenedBoards.Add(board); return board;
+        }
+        public IDisposable? AcquireBoardLease(int board) => TrackBoards ? _boards.Acquire(board) : null;
+        public void Close(int board)
+        {
+            if (TrackBoards && !_boards.BeginClose(board)) return;
+            Closed++;
+            if (TrackBoards) _boards.EndClose(board, !FailClose);
+            if (FailClose) throw new InstrumentException("UL close failed");
+        }
         public int Config(int board,int type,int device,int item)=>type==2 ? item switch {7=>AnalogInputs,13=>AnalogOutputs,9=>1,6=>InputRange,114=>100,_=>0} : item switch {2=>PortType,6=>PortBits,8=>InputMask,9=>OutputMask,_=>0};
         public double AnalogIn(int board,int channel,int range)=>2.5;
         public double TemperatureIn(int board,int channel)=>22;
         public void AnalogOut(int board,int channel,int range,double value)=>Writes.Add($"AO:{channel}:{range}:{value}");
         public int DigitalIn(int board,int port,int bit)=>(Bits>>bit)&1;
         public void DigitalOut(int board,int port,int bit,int value) { Writes.Add($"OUT:{port}:{bit}:{value}");Bits=value==1 ? Bits|(1<<bit) : Bits&~(1<<bit); }
-        public void ConfigureBit(int board,int port,int bit,bool output)=>Writes.Add($"BIT:{port}:{bit}:{output}");
-        public void ConfigurePort(int board,int port,bool output)=>Writes.Add($"PORT:{port}:{output}");
+        public void ConfigureBit(int board,int port,int bit,bool output) { BeforeConfigure?.Invoke(); Writes.Add($"BIT:{port}:{bit}:{output}"); }
+        public void ConfigurePort(int board,int port,bool output) { BeforeConfigure?.Invoke(); Writes.Add($"PORT:{port}:{output}"); }
     }
 }

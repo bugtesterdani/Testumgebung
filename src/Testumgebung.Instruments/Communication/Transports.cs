@@ -273,8 +273,10 @@ public sealed class SerialTransport(SerialSettings settings) : IStreamTransport
 
     public void Close()
     {
-        _handle?.Dispose();
-        _handle = null;
+        var handle = Interlocked.Exchange(ref _handle, null);
+        if (handle is null) return;
+        try { if (!handle.IsClosed && !handle.IsInvalid) _api.CancelIoEx(handle, IntPtr.Zero); }
+        finally { handle.Dispose(); }
     }
 
     public void Dispose() => Close();

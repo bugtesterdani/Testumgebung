@@ -8,7 +8,7 @@ public sealed class NativeUlApi : IUlApi
 {
     public static NativeUlApi Instance { get; } = new();
     private static readonly object Gate = new();
-    private static readonly HashSet<int> Boards = [];
+    private static readonly UlBoardRegistry Boards = new();
     private static nint _library;
     private static void Ensure()
     {
@@ -62,7 +62,14 @@ public sealed class NativeUlApi : IUlApi
         var error = Native.BoardName(board, new StringBuilder(256));
         if (error == 1) return true; Check(error); return false;
     }
-    public void Close(int board) { lock (Gate) { if (Boards.Remove(board)) Check(Native.Release(board)); } }
+    public IDisposable AcquireBoardLease(int board) => Boards.Acquire(board);
+    public void Close(int board)
+    {
+        if (!Boards.BeginClose(board)) return;
+        var success = false;
+        try { Check(Native.Release(board)); success = true; }
+        finally { Boards.EndClose(board, success); }
+    }
     public int Config(int board, int type, int device, int item)
     {
         Check(Native.Config(type, board, device, item, out var value)); return value;

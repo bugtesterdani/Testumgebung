@@ -5,6 +5,24 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class VectorBackendContractTests
 {
+    [Theory]
+    [InlineData("")]
+    [InlineData("stop")]
+    [InlineData("close")]
+    [InlineData("driverclose")]
+    public void Preemption_checks_port_and_driver_release(string failure)
+    {
+        var api = new Api(); using var backend = new VectorXlBackend("0", api);
+        backend.Preempt("idle"); Assert.Equal(0, api.Closes);
+        backend.Open(new(500000, false, 2000000, null, false)); api.Fail = failure;
+        if (failure.Length > 0) Assert.Throws<CommunicationException>(() => backend.Preempt("Fixture"));
+        else backend.Preempt("Fixture");
+        Assert.Equal(1, api.PortsClosed); Assert.Equal(failure == "close" ? 0 : 1, api.Closes);
+        api.Fail = null; backend.Preempt("Retry");
+        Assert.Equal(failure == "close" ? 2 : 1, api.PortsClosed);
+        Assert.Equal(failure == "driverclose" ? 2 : 1, api.Closes);
+    }
+
     private sealed class Api : VectorXlBackend.IVectorApi
     {
         public string? Fail;
@@ -20,7 +38,7 @@ public sealed class VectorBackendContractTests
         public int Opens, Closes, PortsClosed;
         private short Status(string operation) => Fail == operation ? (short)-1 : (short)0;
         public short xlOpenDriver() { Opens++; return Status("driver"); }
-        public short xlCloseDriver() { Closes++; return 0; }
+        public short xlCloseDriver() { Closes++; return Status("driverclose"); }
         public short xlGetApplConfig(string appName, uint appChannel, out uint hwType, out uint hwIndex, out uint hwChannel, uint busType)
         { hwType = 1; hwIndex = 0; hwChannel = appChannel; return Status("config"); }
         public ulong xlGetChannelMask(int hwType, int hwIndex, int hwChannel) => NoMask ? 0ul : 1ul;
@@ -28,8 +46,8 @@ public sealed class VectorBackendContractTests
         { portHandle = 123; if (NoPermission) permissionMask = 0; return Status("port"); }
         public short xlCanSetChannelBitrate(int portHandle, ulong accessMask, uint bitrate) => Status("bitrate");
         public short xlActivateChannel(int portHandle, ulong accessMask, uint busType, uint flags) => Status("activate");
-        public short xlDeactivateChannel(int portHandle, ulong accessMask) => 0;
-        public short xlClosePort(int portHandle) { PortsClosed++; return 0; }
+        public short xlDeactivateChannel(int portHandle, ulong accessMask) => Status("stop");
+        public short xlClosePort(int portHandle) { PortsClosed++; return Status("close"); }
         public short xlCanTransmit(int portHandle, ulong accessMask, ref uint messageCount, byte[] events) { Sent = events; return Status("send"); }
         public short xlReceive(int portHandle, ref uint eventCount, byte[] events)
         {

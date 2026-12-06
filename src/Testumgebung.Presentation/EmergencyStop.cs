@@ -96,6 +96,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
             var endings = runs.Select(run => Worker("Lauf abhängen " + run.RunId, () => run.EmergencyStop(cause))).ToArray();
             JoinAll(endings, Remaining(watch, TimeSpan.FromSeconds(1)), problems);
             Attempt("Gerätezugriffe abbrechen", CancelDeviceAccesses, TimeSpan.FromSeconds(1), problems);
+            problems.AddRange(coordinator.PreemptAllEmergency(cause.ToString(), Min(TimeSpan.FromSeconds(1), Remaining(watch, budget))));
             var processesStarted = watch.Elapsed;
             var grace = TimeSpan.FromSeconds(options.GnadenfristProzesse);
             var processes = new[]
