@@ -8,6 +8,9 @@ public sealed class VisaIoContractTests
     private sealed class Api : IVisaApi
     {
         public int RmStatus, OpenStatus, WriteStatus, ClearStatus;
+        public int DeviceCloseStatus, ManagerCloseStatus;
+        public Action? BeforeOpen;
+        public Action<uint>? BeforeClose;
         public bool PartialWrite, FailAttribute;
         public int Opens;
         public List<uint> Closed = [];
@@ -19,8 +22,8 @@ public sealed class VisaIoContractTests
         public int Terminations;
         public int Terminate(uint vi) { Terminations++; OnTerminate?.Invoke(); return 0; }
         public int OpenDefaultRM(out uint rm) { rm = 10; return RmStatus; }
-        public int Open(uint rm, string resource, uint mode, uint timeout, out uint vi) { Opens++; vi = 20; return OpenStatus; }
-        public int Close(uint vi) { Closed.Add(vi); return 0; }
+        public int Open(uint rm, string resource, uint mode, uint timeout, out uint vi) { Opens++; BeforeOpen?.Invoke(); vi = 20; return OpenStatus; }
+        public int Close(uint vi) { Closed.Add(vi); BeforeClose?.Invoke(vi); return vi == 20 ? DeviceCloseStatus : ManagerCloseStatus; }
         public int Read(uint vi, byte[] buffer, uint count, out uint read)
         {
             BeforeRead?.Invoke(); var next = Reads.Count > 0 ? Reads.Dequeue() : (Timeout, Array.Empty<byte>());
@@ -33,6 +36,98 @@ public sealed class VisaIoContractTests
         { if (FailAttribute) throw new InstrumentException("attribute failure"); Attributes.Add((attribute, value)); }
         public string Describe(uint vi, int status) => "controlled error";
         public void Check(uint vi, int status, string call) { if (status < 0) throw new InstrumentException(call); }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task Failed_close_status_is_reported_and_only_unreleased_handles_are_retried(bool deviceFails, bool managerFails)
+    {
+        var api = new Api();
+        using var io = new VisaIo("TEST::INSTR", api);
+        await io.WriteAsync([1], TimeSpan.FromSeconds(1), default);
+        api.DeviceCloseStatus = deviceFails ? -1 : 0; api.ManagerCloseStatus = managerFails ? -1 : 0;
+        var error = Assert.Throws<InstrumentException>(() => io.Preempt("Fixture"));
+        Assert.Contains("viClose", error.Message); Assert.Equal(new uint[] { 20, 10 }, api.Closed);
+        if (deviceFails && managerFails) Assert.Equal(2, Assert.IsType<AggregateException>(error.InnerException).InnerExceptions.Count);
+        api.DeviceCloseStatus = api.ManagerCloseStatus = 0;
+        io.Preempt("Retry");
+        var expected = !managerFails ? new uint[] { 20, 10 } : deviceFails ? new uint[] { 20, 10, 20, 10 } : new uint[] { 20, 10, 10 };
+        Assert.Equal(expected, api.Closed);
+        io.Dispose(); Assert.Equal(expected, api.Closed);
+        await Assert.ThrowsAsync<InstrumentException>(() => io.ClearAsync(default));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Scpi_owner_retains_failed_visa_release_for_coordinator_and_disposal_retries(bool dispose)
+    {
+        var api = new Api();
+        var io = new VisaIo("TEST::INSTR", api);
+        using var session = new ScpiSession(() => io) { CheckErrors = false };
+        using var driver = new KeysightAc6800Source("AC6802B", session);
+        await session.WriteAsync("OUTP ON");
+        var coordinator = new Testumgebung.Persistence.Stations.StationCoordinator(new(), new Testumgebung.Hardware.ResourceManager());
+        SafeStateIsolationTests.Field<Dictionary<string, Testumgebung.Contracts.IHardwareAdapter>>(coordinator.Pool, "_devices").Add("visa", driver);
+        api.DeviceCloseStatus = api.ManagerCloseStatus = -1;
+        var problems = coordinator.PreemptAllEmergency("Fixture");
+        Assert.Contains(problems, problem => problem.Contains("visa") && problem.Contains("Gerätesitzung") && problem.Contains("Ressourcenmanager"));
+        Assert.Equal(new uint[] { 20, 10 }, api.Closed);
+        api.DeviceCloseStatus = api.ManagerCloseStatus = 0;
+        if (dispose) session.Dispose();
+        else Assert.Empty(coordinator.PreemptAllEmergency("Retry"));
+        Assert.Equal(new uint[] { 20, 10, 20, 10 }, api.Closed); Assert.Equal(1, api.Opens);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_setup_cleanup_retains_partial_handles_for_later_dispose(bool attributeFailure)
+    {
+        var api = new Api { OpenStatus = attributeFailure ? 0 : -1, FailAttribute = attributeFailure,
+            DeviceCloseStatus = -1, ManagerCloseStatus = -1 };
+        using var io = new VisaIo("TEST::INSTR", api);
+        await Assert.ThrowsAsync<InstrumentException>(() => io.WriteAsync([1], TimeSpan.FromSeconds(1), default));
+        Assert.Equal(attributeFailure ? new uint[] { 20, 10 } : new uint[] { 10 }, api.Closed);
+        api.DeviceCloseStatus = api.ManagerCloseStatus = 0;
+        io.Dispose();
+        Assert.Equal(attributeFailure ? new uint[] { 20, 10, 20, 10 } : new uint[] { 10, 10 }, api.Closed);
+    }
+
+    [Fact]
+    public async Task Native_close_exceptions_do_not_skip_the_resource_manager_or_lose_the_handles()
+    {
+        var api = new Api(); using var io = new VisaIo("TEST::INSTR", api);
+        await io.WriteAsync([1], TimeSpan.FromSeconds(1), default);
+        api.BeforeClose = _ => throw new IOException("native close exception");
+        Assert.Throws<InstrumentException>(() => io.Preempt("Fixture"));
+        Assert.Equal(new uint[] { 20, 10 }, api.Closed);
+        api.BeforeClose = null; io.Dispose();
+        Assert.Equal(new uint[] { 20, 10, 20, 10 }, api.Closed);
+    }
+
+    [Fact]
+    public async Task Preemption_during_native_open_keeps_late_failed_handles_reachable_in_the_scpi_owner()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var api = new Api { BeforeOpen = () => { entered.Set(); release.Wait(); }, DeviceCloseStatus = -1, ManagerCloseStatus = -1 };
+        var io = new VisaIo("TEST::INSTR", api);
+        using var session = new ScpiSession(() => io) { CheckErrors = false };
+        var write = session.WriteAsync("MUST NOT BE SENT");
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            Assert.Throws<InstrumentException>(() => session.Preempt("Fixture"));
+            Assert.Empty(api.Closed);
+            release.Set(); await Assert.ThrowsAsync<InstrumentException>(() => write.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Empty(api.Written); Assert.Equal(new uint[] { 20, 10 }, api.Closed);
+            api.DeviceCloseStatus = api.ManagerCloseStatus = 0;
+            session.Preempt("Retry");
+            Assert.Equal(new uint[] { 20, 10, 20, 10 }, api.Closed);
+        }
+        finally { release.Set(); api.DeviceCloseStatus = api.ManagerCloseStatus = 0; }
     }
 
     [Fact]

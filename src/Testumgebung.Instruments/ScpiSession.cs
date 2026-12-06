@@ -37,8 +37,10 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
         internal IInstrumentIo? Io;
         internal bool Dirty;
         internal int Interrupted;
+        internal int Releasing;
     }
     private Connection _connection = new();
+    private readonly ConcurrentDictionary<Connection, string> _retired = new();
     private readonly AsyncLocal<Connection?> _transaction = new();
     private Connection Current => _transaction.Value ?? Volatile.Read(ref _connection);
     private readonly SemaphoreSlim _gate;
@@ -61,11 +63,38 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
 
     public void Preempt(string reason)
     {
+        var previous = _retired.ToArray();
         var old = Interlocked.Exchange(ref _connection, new Connection());
         Interlocked.Exchange(ref old.Interrupted, 1);
-        var io = Volatile.Read(ref old.Io);
-        if (io is Testumgebung.Contracts.IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
-        else io?.Dispose();
+        _retired[old] = reason;
+        var errors = new List<Exception>();
+        TryRelease(old, reason, errors);
+        foreach (var pending in previous)
+            if (!ReferenceEquals(pending.Key, old)) TryRelease(pending.Key, pending.Value, errors);
+        ThrowReleaseErrors(errors);
+    }
+    private void TryRelease(Connection connection, string reason, List<Exception> errors)
+    {
+        try { Release(connection, reason); } catch (Exception ex) { errors.Add(ex); }
+    }
+    private void Release(Connection connection, string reason)
+    {
+        if (Interlocked.CompareExchange(ref connection.Releasing, 1, 0) != 0)
+            throw new InstrumentException("SCPI-Verbindungsfreigabe läuft bereits.");
+        try
+        {
+            var io = Volatile.Read(ref connection.Io);
+            if (io is Testumgebung.Contracts.IPreemptibleAdapter preemptible) preemptible.Preempt(reason);
+            else io?.Dispose();
+            Volatile.Write(ref connection.Io, null);
+            _retired.TryRemove(connection, out _);
+        }
+        finally { Volatile.Write(ref connection.Releasing, 0); }
+    }
+    private static void ThrowReleaseErrors(List<Exception> errors)
+    {
+        if (errors.Count == 1) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(errors[0]).Throw();
+        if (errors.Count > 1) throw new InstrumentException("SCPI-Freigabe nicht bestätigt: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
     }
 
     public ScpiSession(Func<IInstrumentIo> connect, TimeSpan? timeout = null)
@@ -111,7 +140,12 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
         {
             CheckConnection();
             var io = _io ??= _connect();
-            if (Volatile.Read(ref Current.Interrupted) != 0) { io.Dispose(); CheckConnection(); }
+            if (Volatile.Read(ref Current.Interrupted) != 0)
+            {
+                _retired[Current] = "Verbindungsaufbau während Notabschaltung";
+                Release(Current, "Verbindungsaufbau während Notabschaltung");
+                CheckConnection();
+            }
             return io;
         }
     }
@@ -479,8 +513,12 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
 
     public void Dispose()
     {
-        _io?.Dispose();
-        _io = null;
+        var errors = new List<Exception>();
+        foreach (var pending in _retired.ToArray()) TryRelease(pending.Key, pending.Value, errors);
+        var current = Volatile.Read(ref _connection);
+        try { current.Io?.Dispose(); Volatile.Write(ref current.Io, null); }
+        catch (Exception ex) { errors.Add(ex); }
+        ThrowReleaseErrors(errors);
         _gate.Dispose();
     }
 }

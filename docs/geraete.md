@@ -31,6 +31,10 @@ gesetzt. Exklusive CAN-/LIN- und DAQ-Sitzungen werden erst nach bestätigter Rü
 Bei der CAN-/LIN-Preemption werden auch die nativen Freigabestatus geprüft; ein negativer Herstellerstatus hält die neue Sitzung gesperrt.
 Fehlgeschlagene Sitzungsfreigaben behalten ihre Ressourcen für erneute Unterbrechungs-, Abschalt- und Dispose-Versuche.
 Exklusive Ersatzsitzungen bleiben bis zur bestätigten Freigabe gesperrt; ein vorübergehender Close-Fehler macht die alte Ressource nicht unerreichbar.
+Bei VISA werden die Close-Statuswerte für Geräte- und Ressourcenmanager-Sitzung geprüft. Nicht bestätigte Kennungen bleiben
+auch in der übergeordneten SCPI-Verbindung für erneute Preemption- oder Dispose-Versuche erhalten. Erfolgreich geschlossene
+Kennungen werden nicht erneut geschlossen. Ein erfolgreich geschlossener Ressourcenmanager schließt auch seine zugeordneten
+Sitzungen; siehe [Keysight: Sitzungen schließen](https://www.keysight.com/sk/en/assets/9018-40393/user-manuals/9018-40393.pdf#page=46).
 UL-Boardnummern bleiben nach dem nativen Schließen reserviert, bis alle alten Lese-/Schreibzugriffe zurückgekehrt sind.
 Unterbrochene UL-Sitzungen senden nach einer noch laufenden Bit-/Portkonfiguration keinen weiteren Schreibbefehl.
 Bei DAQmx bleiben nicht erfolgreich freigegebene Tasks für erneute Preemption-, Abschalt- und Freigabeversuche erfasst;
