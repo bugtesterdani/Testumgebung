@@ -87,6 +87,27 @@ public sealed class DevicePreemptionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Can_replacement_receivers_do_not_inherit_buffered_frames(bool receiveAny)
+    {
+        var bus = "buffer-generation-" + Guid.NewGuid();
+        using var sender = new CanDevice(CanDevice.VirtualAdapter, bus, new());
+        using var receiver = new CanDevice(CanDevice.VirtualAdapter, bus, new());
+        await receiver.ProbeAsync(default);
+        await sender.SendAsync("", new CanFrame(0x456, [1]), default);
+        Assert.True(SpinWait.SpinUntil(() => receiver.ProbeAsync(default).GetAwaiter().GetResult().Details.Contains("1 Rahmen im Empfangspuffer"), TimeSpan.FromSeconds(2)));
+        receiver.Preempt("Fixture");
+        var pending = receiveAny
+            ? receiver.ReceiveAnyAsync("", [new CanFilter(0x456), new CanFilter(0x457)], TimeSpan.FromSeconds(2), default)
+            : receiver.ReceiveAsync("", new CanFilter(0x456), TimeSpan.FromSeconds(2), default);
+        Assert.False(pending.IsCompleted);
+        await sender.SendAsync("", new CanFrame(0x456, [2]), default);
+        var received = await pending.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(new byte[] { 2 }, received.Data);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Can_preemption_interrupts_every_pending_receiver_and_leaves_the_new_generation_available(bool callerToken)
     {
         using var caller = new CancellationTokenSource();
