@@ -24,6 +24,13 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\Testumgebung.Desktop\Testumgebung.Desktop.csproj" />
+    <ProjectReference Include="..\Fixtures\EscapeHookProbe\EscapeHookProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <Target Name="CopyEscapeHookProbe" AfterTargets="Build">
+    <ItemGroup>
+      <EscapeProbeFiles Include="..\Fixtures\EscapeHookProbe\bin\$(Configuration)\net10.0-windows\EscapeHookProbe.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(EscapeProbeFiles)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

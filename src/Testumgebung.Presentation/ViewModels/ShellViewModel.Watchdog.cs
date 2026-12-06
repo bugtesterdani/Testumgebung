@@ -9,7 +9,7 @@ public sealed partial class ShellViewModel
     private StationViewModel[] _watchdogStations = [];
 
     /// <summary>Desktop starts exactly one monitor after constructing the application shell.</summary>
-    public void StartSafetyWatchdog(string? diagnosisDirectory = null)
+    public void StartSafetyWatchdog(string? diagnosisDirectory = null, IEscapeKeySource? escape = null)
     {
         if (_watchdog is not null) throw new InvalidOperationException("Watchdog läuft bereits.");
         var writer = new SafetyDiagnosisWriter(diagnosisDirectory ?? Path.Combine(
@@ -34,7 +34,7 @@ public sealed partial class ShellViewModel
                 }
                 catch (Exception ex) { Emergency.LogSafetyError(ex); }
                 finally { Emergency.Trigger(trip.Cause); }
-            }, log: Emergency.LogSafetyError);
+            }, log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive));
         _watchdog.Start();
     }
 
@@ -47,4 +47,18 @@ public sealed partial class ShellViewModel
     }
 
     public void StopSafetyWatchdog() => _watchdog?.Dispose();
+    /// <summary>Capture the selected run before WPF finishes routing ESC; never abort a replacement run or another selection.</summary>
+    public Action? CaptureEscapeAbort() => !Emergency.IsActive && Page is ShellPage.Operator or ShellPage.Debug or ShellPage.Protocol
+        && SelectedStation.IsRunning ? SelectedStation.CaptureRunAbort() : null;
+    private sealed class EmergencyEscapeSource(IEscapeKeySource source, Func<bool> active) : IEscapeKeySource
+    {
+        public EscapeKeySnapshot Read()
+        {
+            var key = source.Read();
+            return active() ? key with { Eligible = false, Foreground = false } : key;
+        }
+        public IReadOnlyList<EscapeKeySnapshot> ReadCompleted() => active()
+            ? source.ReadCompleted().Select(key => key with { Eligible = false, Foreground = false }).ToArray()
+            : source.ReadCompleted();
+    }
 }

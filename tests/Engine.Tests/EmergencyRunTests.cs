@@ -112,6 +112,7 @@ public sealed class EmergencyRunTests
     [Theory]
     [InlineData(EmergencyTrigger.Test, false)]
     [InlineData(EmergencyTrigger.Manual, true)]
+    [InlineData(EmergencyTrigger.Escape, true)]
     public async Task Hanging_run_detaches_with_error_and_rejects_late_hardware_callbacks(EmergencyTrigger trigger, bool operatorAbort)
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
