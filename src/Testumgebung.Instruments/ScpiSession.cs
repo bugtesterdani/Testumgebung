@@ -77,6 +77,12 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
     {
         try { Release(connection, reason); } catch (Exception ex) { errors.Add(ex); }
     }
+    private void RetryRetired()
+    {
+        var errors = new List<Exception>();
+        foreach (var pending in _retired.ToArray()) TryRelease(pending.Key, pending.Value, errors);
+        ThrowReleaseErrors(errors);
+    }
     private void Release(Connection connection, string reason)
     {
         if (Interlocked.CompareExchange(ref connection.Releasing, 1, 0) != 0)
@@ -139,7 +145,13 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
         get
         {
             CheckConnection();
-            var io = _io ??= _connect();
+            if (_io is null)
+            {
+                RetryRetired();
+                CheckConnection();
+                _io = _connect();
+            }
+            var io = _io;
             if (Volatile.Read(ref Current.Interrupted) != 0)
             {
                 _retired[Current] = "Verbindungsaufbau während Notabschaltung";

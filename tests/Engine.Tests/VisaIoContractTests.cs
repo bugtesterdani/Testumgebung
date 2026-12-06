@@ -11,6 +11,7 @@ public sealed class VisaIoContractTests
         public int DeviceCloseStatus, ManagerCloseStatus;
         public Action? BeforeOpen;
         public Action<uint>? BeforeClose;
+        public Func<uint, int>? CloseResult;
         public bool PartialWrite, FailAttribute;
         public int Opens;
         public List<uint> Closed = [];
@@ -23,7 +24,7 @@ public sealed class VisaIoContractTests
         public int Terminate(uint vi) { Terminations++; OnTerminate?.Invoke(); return 0; }
         public int OpenDefaultRM(out uint rm) { rm = 10; return RmStatus; }
         public int Open(uint rm, string resource, uint mode, uint timeout, out uint vi) { Opens++; BeforeOpen?.Invoke(); vi = 20; return OpenStatus; }
-        public int Close(uint vi) { Closed.Add(vi); BeforeClose?.Invoke(vi); return vi == 20 ? DeviceCloseStatus : ManagerCloseStatus; }
+        public int Close(uint vi) { Closed.Add(vi); BeforeClose?.Invoke(vi); return CloseResult?.Invoke(vi) ?? (vi == 20 ? DeviceCloseStatus : ManagerCloseStatus); }
         public int Read(uint vi, byte[] buffer, uint count, out uint read)
         {
             BeforeRead?.Invoke(); var next = Reads.Count > 0 ? Reads.Dequeue() : (Timeout, Array.Empty<byte>());
@@ -79,6 +80,48 @@ public sealed class VisaIoContractTests
         if (dispose) session.Dispose();
         else Assert.Empty(coordinator.PreemptAllEmergency("Retry"));
         Assert.Equal(new uint[] { 20, 10, 20, 10 }, api.Closed); Assert.Equal(1, api.Opens);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(int.MaxValue)]
+    public async Task Emergency_safe_rounds_retry_retired_visa_release_before_opening_the_exclusive_replacement(int failures)
+    {
+        var closes = 0;
+        var old = new Api { CloseResult = _ => Interlocked.Increment(ref closes) <= failures ? -1 : 0 };
+        var replacement = new Api { BeforeOpen = () => Assert.True(Volatile.Read(ref closes) >= failures + 2L) };
+        var connections = 0;
+        using var session = new ScpiSession(() => new VisaIo("EXCLUSIVE::INSTR", Interlocked.Increment(ref connections) == 1 ? old : replacement)) { CheckErrors = false };
+        using var driver = new KeysightAc6800Source("AC6802B", session);
+        await session.WriteAsync("OUTP ON");
+        var setup = new Testumgebung.Persistence.Stations.StationSetup
+        {
+            Sicherheit = new() { Notabschaltung = new() { JeGeraet = 1, Gesamtbudget = 5, GnadenfristProzesse = 0 } }
+        };
+        var coordinator = new Testumgebung.Persistence.Stations.StationCoordinator(setup, new Testumgebung.Hardware.ResourceManager());
+        SafeStateIsolationTests.Field<Dictionary<string, Testumgebung.Contracts.IHardwareAdapter>>(coordinator.Pool, "_devices").Add("visa", driver);
+        var emergency = new Testumgebung.Presentation.EmergencyStop(coordinator, () => { }, _ => { });
+        try
+        {
+            emergency.Trigger(new(Testumgebung.Contracts.EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "VISA retry"));
+            var result = await emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(6));
+            Assert.Contains(result.Problems, problem => problem.Contains("visa") && problem.Contains("viClose"));
+            if (failures == int.MaxValue)
+            {
+                Assert.Equal(1, connections); Assert.Empty(replacement.Written);
+                Assert.Contains(result.FirstAttemptProblems, problem => problem.Contains("viClose"));
+                Assert.Equal(6, closes);
+            }
+            else
+            {
+                Assert.Equal(2, connections); Assert.Equal(1, replacement.Opens);
+                Assert.Equal("OUTP OFF\n", System.Text.Encoding.ASCII.GetString(replacement.Written));
+                Assert.Equal(failures + 2, closes);
+                Assert.Equal(failures == 4, result.FirstAttemptProblems.Count > 0);
+            }
+        }
+        finally { old.CloseResult = null; }
     }
 
     [Theory]

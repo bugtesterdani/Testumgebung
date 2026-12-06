@@ -32,7 +32,9 @@ Bei der CAN-/LIN-Preemption werden auch die nativen Freigabestatus geprüft; ein
 Fehlgeschlagene Sitzungsfreigaben behalten ihre Ressourcen für erneute Unterbrechungs-, Abschalt- und Dispose-Versuche.
 Exklusive Ersatzsitzungen bleiben bis zur bestätigten Freigabe gesperrt; ein vorübergehender Close-Fehler macht die alte Ressource nicht unerreichbar.
 Bei VISA werden die Close-Statuswerte für Geräte- und Ressourcenmanager-Sitzung geprüft. Nicht bestätigte Kennungen bleiben
-auch in der übergeordneten SCPI-Verbindung für erneute Preemption- oder Dispose-Versuche erhalten. Erfolgreich geschlossene
+auch in der übergeordneten SCPI-Verbindung für erneute Preemption-, Abschalt- oder Dispose-Versuche erhalten. Bevor eine
+SCPI-Ersatzverbindung geöffnet wird, werden aufbewahrte Freigaben erneut versucht; bei erneutem Fehler bleibt die Öffnung
+gesperrt und der nächste Abschaltdurchlauf kann die Freigabe wiederholen. Erfolgreich geschlossene
 Kennungen werden nicht erneut geschlossen. Ein erfolgreich geschlossener Ressourcenmanager schließt auch seine zugeordneten
 Sitzungen; siehe [Keysight: Sitzungen schließen](https://www.keysight.com/sk/en/assets/9018-40393/user-manuals/9018-40393.pdf#page=46).
 UL-Boardnummern bleiben nach dem nativen Schließen reserviert, bis alle alten Lese-/Schreibzugriffe zurückgekehrt sind.
