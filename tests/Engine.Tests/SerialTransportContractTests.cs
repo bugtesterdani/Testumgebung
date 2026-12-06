@@ -20,16 +20,19 @@ public sealed class SerialTransportContractTests
         public SerialTransport.Native.CommTimeouts Timeouts;
         public List<uint> Purges = [];
         public Action? OnRead;
+        public Action? OnOpen;
+        public int Reads;
         public Action? OnCancel;
         public Queue<byte[]>? Input;
         public SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template)
-        { Opens++; Name = name; return Fail == "open" ? new SafeFileHandle(new IntPtr(-1), false) : Handle; }
+        { Opens++; Name = name; OnOpen?.Invoke(); return Fail == "open" ? new SafeFileHandle(new IntPtr(-1), false) : Handle; }
         public bool GetCommState(SafeFileHandle handle, ref SerialTransport.Native.Dcb dcb) => Fail != "get";
         public bool SetCommState(SafeFileHandle handle, ref SerialTransport.Native.Dcb dcb) { Settings = dcb; return Fail != "set"; }
         public bool SetCommTimeouts(SafeFileHandle handle, ref SerialTransport.Native.CommTimeouts timeouts) { Timeouts = timeouts; return true; }
         public bool PurgeComm(SafeFileHandle handle, uint flags) { Purges.Add(flags); return Fail != "purge"; }
         public bool ReadFile(SafeFileHandle handle, byte[] buffer, int count, out int read, IntPtr overlapped)
         {
+            Reads++;
             OnRead?.Invoke();
             if (Input is not null)
             {
@@ -59,6 +62,62 @@ public sealed class SerialTransportContractTests
             Assert.Equal(1, api.Cancels); Assert.False(transport.IsOpen);
         }
         finally { released.Set(); }
+    }
+
+    [Fact]
+    public async Task Preempted_custom_input_discard_closes_a_late_serial_open_before_safe_state_reconnects()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var old = new Api { OnOpen = () => { entered.Set(); release.Wait(); } };
+        var replacement = new Api { OnOpen = () => Assert.True(old.Handle.IsClosed) };
+        using var first = new SerialTransport(new SerialSettings("COM_TEST"), old);
+        using var second = new SerialTransport(new SerialSettings("COM_TEST"), replacement);
+        var connections = 0;
+        using var session = new ScpiSession(() => new SerialInstrumentIo("COM_TEST", Interlocked.Increment(ref connections) == 1 ? first : second, "LF")) { CheckErrors = false };
+        var command = Task.Run(() => session.ExecuteCustomAsync([new("MUST NOT BE SENT", null)], false, default,
+            discardInput: new() { SettleMilliseconds = 0 }));
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            session.Preempt("Fixture");
+            Assert.False(old.Handle.IsClosed); Assert.Equal(0, old.Cancels);
+            release.Set();
+            await Assert.ThrowsAsync<InstrumentException>(() => command.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.True(old.Handle.IsClosed); Assert.False(first.IsOpen);
+            Assert.Equal(1, old.Cancels); Assert.Equal(0, old.Reads); Assert.Empty(old.Written);
+            using (HardwareExecution.EnterEmergency()) await session.WriteAsync("OUTP OFF");
+            Assert.Equal("OUTP OFF\n", Encoding.ASCII.GetString(replacement.Written));
+            Assert.Equal(2, connections);
+        }
+        finally { release.Set(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Input_discard_checks_interruption_before_opening_and_after_each_native_read(bool duringRead)
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var api = new Api { Input = new([new byte[] { 1 }]), OnRead = () => { entered.Set(); release.Wait(); } };
+        using var transport = new SerialTransport(new SerialSettings("COM_TEST"), api);
+        using var io = new SerialInstrumentIo("COM_TEST", transport, "LF");
+        try
+        {
+            if (!duringRead)
+            {
+                io.Preempt("Fixture");
+                await Assert.ThrowsAsync<InstrumentException>(() => io.DiscardInputAsync(TimeSpan.Zero, default));
+                Assert.Equal(0, api.Opens); Assert.Equal(0, api.Reads);
+                return;
+            }
+            var drain = io.DiscardInputAsync(TimeSpan.Zero, default);
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+            io.Preempt("Fixture"); release.Set();
+            await Assert.ThrowsAsync<InstrumentException>(() => drain.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(1, api.Reads); Assert.Equal(1, api.Cancels);
+            Assert.True(api.Handle.IsClosed); Assert.False(transport.IsOpen);
+        }
+        finally { release.Set(); }
     }
 
     [Fact]

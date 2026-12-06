@@ -74,13 +74,19 @@ public sealed class SerialInstrumentIo : IInstrumentIo, Testumgebung.Contracts.I
     {
         try
         {
+            CheckAccess();
             await _transport.OpenAsync(cancellationToken).ConfigureAwait(false);
-            return await InputDiscard.DrainAsync(settleTime, async (slice, token) =>
+            CheckAccess();
+            var discarded = await InputDiscard.DrainAsync(settleTime, async (slice, token) =>
             {
+                CheckAccess();
                 var buffer = new byte[4096];
                 var count = await _transport.ReadAsync(buffer, slice, token).ConfigureAwait(false);
+                CheckAccess();
                 return buffer[..count];
             }, cancellationToken).ConfigureAwait(false);
+            CheckAccess();
+            return discarded;
         }
         catch (Testumgebung.Contracts.CommunicationException ex) { throw new InstrumentException(ex.Message, ex); }
     }
