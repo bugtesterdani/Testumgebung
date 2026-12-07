@@ -84,7 +84,7 @@ public partial class MainWindow
         var shutdown = new RuntimeShutdown(
             () => RequestAllAborts(stations),
             () => Task.WhenAll(stations.Select(station => station.WaitForCompletionAsync()).Append(_startupTask)),
-            () => _coordinator.SafeStateAllAsync(), CleanupAsync, _abortBudget, settings: Shell.Emergency.SnapshotOptions());
+            () => _coordinator.SafeStateAllAsync(), CleanupAsync, _abortBudget, safetyBudget: _coordinator.ShutdownRoundBudget + TimeSpan.FromSeconds(1), settings: Shell.Emergency.SnapshotOptions());
         var result = await shutdown.RunAsync(_forceShutdown.Task, text => { Title = "Testumgebung – " + text; LifecycleStatus.Text = text; });
         LifecycleForceButton.Visibility = Visibility.Collapsed;
         if (result.Problems.Count > 0)

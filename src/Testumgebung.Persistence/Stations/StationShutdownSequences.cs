@@ -1,0 +1,165 @@
+using System.Diagnostics;
+using Testumgebung.Contracts;
+using Testumgebung.Instruments;
+
+namespace Testumgebung.Persistence.Stations;
+
+public sealed partial class DevicePool
+{
+    internal IHardwareAdapter BeginSequenceAccess(StationSetup setup, string station, string id, TestProject? project)
+    {
+        var device = setup.Device(id) ?? throw new StationSetupException($"Gerät {id} fehlt.");
+        var key = InstanceKey(device, station);
+        lock (_gate)
+        {
+            if (_shutdowns.ContainsKey(key) && !_devices.ContainsKey(key)) throw new StationSetupException($"{device.Name}: Geräteaufbau läuft noch; Abschaltung nicht bestätigt.");
+            _shutdowns[key] = _shutdowns.GetValueOrDefault(key) + 1;
+            if (_devices.TryGetValue(key, out var existing)) return existing;
+        }
+        try
+        {
+            IHardwareAdapter created = device.IsSimulation
+                ? new Testumgebung.Hardware.SimulationAdapter(device.Name) { Clock = Clock }
+                : ProjectInstruments.Create(project, device);
+            lock (_gate)
+            {
+                if (!_devices.TryGetValue(key, out var existing)) { _devices.Add(key, created); return created; }
+                if (created is IDisposable disposable)
+                    new Thread(() => { try { disposable.Dispose(); } catch (Exception ex) { Trace.TraceWarning(ex.Message); } }) { IsBackground = true }.Start();
+                return existing;
+            }
+        }
+        catch { EndShutdown(key); throw; }
+    }
+}
+
+public sealed partial class StationCoordinator
+{
+    private TestProject? _shutdownProject;
+    private readonly Dictionary<string, IReadOnlyList<string>> _shutdownProblems = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _shutdownAcknowledgements = new(StringComparer.Ordinal);
+    public bool ShutdownWasAcknowledged(string station) { lock (_gate) return _shutdownAcknowledgements.Contains(station); }
+    private readonly Dictionary<string, int> _shutdownStations = new(StringComparer.Ordinal);
+    public event Action<string>? SafetyChanged;
+    public event Action<ShutdownStepResult>? ShutdownStepCompleted;
+    public event Action<EmergencyCause>? ShutdownEmergencyRequested;
+    public IReadOnlyList<string> ShutdownProblems(string station) { lock (_gate) return _shutdownProblems.GetValueOrDefault(station) ?? []; }
+    public TimeSpan ShutdownRoundBudget => TimeSpan.FromSeconds(Math.Max(Setup.Sicherheit.Notabschaltung.JeGeraet,
+        Setup.Stations.Select(station => station.Abschaltsequenz is { } sequence
+            ? sequence.Schritte.GroupBy(step => step.Gruppe).Sum(group => group.Max(step => step.Zeitbudget)) + (sequence.AbschliessendAlleGeraete ? Setup.Sicherheit.Notabschaltung.JeGeraet : 0)
+            : 0).DefaultIfEmpty().Max()));
+
+    private bool UsedElsewhere(StationSetup setup, string station, string device)
+    {
+        lock (_gate) return _running.Keys.Where(other => other != station)
+            .Any(other => setup.Station(other)?.Resources.Any(resource => resource.Device == device) == true);
+    }
+
+    private static string StepDevice(StationConfig station, ShutdownStep step)
+        => step.Art == ShutdownStepKind.GeraetSicher ? step.Geraet : station.Resources.First(resource => resource.Name == step.Ressource).Device;
+
+    private double? ExecuteShutdownStep(StationSetup setup, StationConfig station, ShutdownStep step,
+        CancellationToken token, Action<double> measured)
+    {
+        if (step.Art == ShutdownStepKind.Warten) return ShutdownSequenceRunner.Execute(step, null, "", token);
+        var id = StepDevice(station, step);
+        var key = DevicePool.InstanceKey(setup.Device(id)!, station.Name);
+        var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, _shutdownProject);
+        try
+        {
+            var channel = step.Art == ShutdownStepKind.GeraetSicher ? "" : station.Resources.First(resource => resource.Name == step.Ressource).Channel;
+            return ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured);
+        }
+        finally { Pool.EndShutdown(key); }
+    }
+
+    private void ReportShutdownStep(ShutdownStepResult result, bool emergency)
+    {
+        if (ShutdownStepCompleted is { } completed)
+            foreach (Action<ShutdownStepResult> subscriber in completed.GetInvocationList())
+                try { subscriber(result); } catch (Exception ex) { Trace.TraceWarning("Abschaltdiagnose: " + ex.Message); }
+        if (!emergency && !result.Confirmed && result.Step.BeiFehler == ShutdownFailureAction.Notabschaltung)
+            ShutdownEmergencyRequested?.Invoke(new(EmergencyTrigger.Watchdog, DateTimeOffset.UtcNow, result.Station,
+                $"Abschaltsequenz {result.Station}: {result.Step.Description} nicht bestätigt"));
+    }
+
+    private ShutdownSequenceRunner SequenceRunner(StationSetup setup, StationConfig station, bool emergency, bool forceShared = false)
+    {
+        var generation = EmergencyGeneration;
+        return new((step, token, measured) =>
+            {
+                if (!emergency && (generation != EmergencyGeneration || EmergencyBlocked)) throw new EmergencyStopException("Abschaltschritt durch PC-Notabschaltung abgehängt.");
+                return ExecuteShutdownStep(setup, station, step, token, measured);
+            },
+            result => ReportShutdownStep(result, emergency), step => !emergency && !forceShared && step.Art != ShutdownStepKind.Warten &&
+                setup.Device(StepDevice(station, step)) is { } device && (device.Shared || !device.IsSimulation) && UsedElsewhere(setup, station.Name, device.Id));
+    }
+
+    private void RememberShutdownProblems(string station, IReadOnlyList<string> problems)
+    {
+        lock (_gate)
+        {
+            EndStationShutdown(station);
+            if (problems.Count > 0) { _shutdownProblems[station] = problems; _shutdownAcknowledgements.Remove(station); }
+        }
+        SafetyChanged?.Invoke(station);
+    }
+
+    private void EndStationShutdown(string station)
+    {
+        if (_shutdownStations[station] == 1) _shutdownStations.Remove(station);
+        else _shutdownStations[station]--;
+    }
+
+    private async Task<IReadOnlyList<string>> RunStationShutdownAsync(string station, CancellationToken token, bool remember = true, bool forceShared = false)
+    {
+        lock (_gate) _shutdownStations[station] = _shutdownStations.GetValueOrDefault(station) + 1;
+        var problems = new List<string>();
+        try
+        {
+            var setup = Setup;
+            var config = setup.Station(station);
+            if (config?.Abschaltsequenz is { } sequence)
+            {
+                sequence.Validate(setup, config);
+                var results = await SequenceRunner(setup, config, false, forceShared).RunAsync(station, sequence, token).ConfigureAwait(false);
+                problems.AddRange(results.Where(result => !result.Confirmed).Select(result => result.ToString()));
+            }
+            if (config?.Abschaltsequenz?.AbschliessendAlleGeraete != false)
+                problems.AddRange(await SafeStateStationDevicesAsync(station, token, forceShared).ConfigureAwait(false));
+        }
+        catch (Exception ex) { problems.Add(ex.Message); }
+        finally
+        {
+            if (remember) RememberShutdownProblems(station, problems);
+            else lock (_gate) EndStationShutdown(station);
+        }
+        return problems;
+    }
+
+    public IReadOnlyList<string> SafeStateStationEmergency(string station, TimeSpan budget)
+    {
+        var watch = Stopwatch.StartNew();
+        var setup = Setup;
+        var config = setup.Station(station);
+        var problems = new List<string>();
+        try
+        {
+            if (config?.Abschaltsequenz is { } sequence)
+            {
+                sequence.Validate(setup, config);
+                problems.AddRange(SequenceRunner(setup, config, true).Run(station, sequence, true, totalBudget: budget)
+                    .Where(result => !result.Confirmed).Select(result => result.ToString()));
+            }
+            if (config?.Abschaltsequenz?.AbschliessendAlleGeraete != false)
+            {
+                var keys = (config?.Resources ?? []).Select(resource => setup.Device(resource.Device)).OfType<DeviceConfig>()
+                    .Select(device => DevicePool.InstanceKey(device, station)).ToHashSet(StringComparer.Ordinal);
+                problems.AddRange(SafeStateRemainingEmergency(budget > watch.Elapsed ? budget - watch.Elapsed : TimeSpan.Zero,
+                    TimeSpan.FromSeconds(setup.Sicherheit.Notabschaltung.JeGeraet), keys, include: true));
+            }
+        }
+        catch (Exception ex) { problems.Add($"Abschaltsequenz {station}: {ex.Message}"); }
+        return problems;
+    }
+}

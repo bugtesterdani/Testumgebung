@@ -135,14 +135,14 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
 
     private IReadOnlyList<string> SafeRound(IReadOnlyList<TestRun> runs, TimeSpan remaining, EmergencyStopOptions options)
     {
-        var budget = Min(remaining, TimeSpan.FromSeconds(options.JeGeraet + 0.1));
+        var budget = Min(remaining, coordinator.ShutdownRoundBudget + TimeSpan.FromMilliseconds(100));
         var deviceBudget = Min(remaining, TimeSpan.FromSeconds(options.JeGeraet));
         var problems = new List<string>();
         IReadOnlyList<string> pooled = [];
         var poolCompleted = 0;
         var pool = Worker("Geräte aller Prüfplätze", () =>
         {
-            pooled = coordinator.SafeStateAllEmergency(deviceBudget, deviceBudget);
+            pooled = coordinator.SafeStateAllEmergency(budget, deviceBudget);
             Volatile.Write(ref poolCompleted, 1);
         });
         var simulations = runs.SelectMany(run => run.Options.Hardware?.Bindings ?? []).Select(binding => binding.Adapter)

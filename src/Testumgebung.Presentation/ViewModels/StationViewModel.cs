@@ -230,6 +230,11 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         Selection = new StationSelectionViewModel(this);
         _layout = projectSource().Definition.Layout.Clone();
         _showAllMeasurements = _layout.ShowAllMeasurements;
+        if (coordinator is not null)
+        {
+            coordinator.SafetyChanged += station => { if (station == Name) _ui.PostBackground(() => RefreshStartupSafety(_incompleteBeforeStartup)); };
+            coordinator.ShutdownStepCompleted += OnShutdownStep;
+        }
     }
 
     public string Name { get; }

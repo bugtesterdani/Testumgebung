@@ -1,0 +1,39 @@
+using Testumgebung.Contracts;
+using Testumgebung.Domain.Storage;
+using Testumgebung.Persistence.Results;
+using Testumgebung.Persistence.Stations;
+
+namespace Testumgebung.Presentation.ViewModels;
+
+public sealed partial class StationViewModel
+{
+    private readonly object _shutdownResultGate = new();
+    private (ResultRun Run, StorageResolver Resolver)? _shutdownResult;
+
+    // Keep only the last DUT until shutdown diagnostics have arrived. Earlier DUTs are stored when the next DUT starts.
+    private void BufferShutdownResult(ResultRun run, StorageResolver resolver)
+    {
+        FlushShutdownResult();
+        lock (_shutdownResultGate) _shutdownResult = (run, resolver);
+    }
+    private void FlushShutdownResult()
+    {
+        (ResultRun Run, StorageResolver Resolver)? pending;
+        lock (_shutdownResultGate) { pending = _shutdownResult; _shutdownResult = null; }
+        if (pending is { } result) QueueStorage(result.Run, result.Resolver);
+    }
+    private void OnShutdownStep(ShutdownStepResult result)
+    {
+        if (result.Station != Name) return;
+        var time = _clock.Now;
+        lock (_shutdownResultGate)
+        {
+            if (_shutdownResult is { } pending)
+                pending.Run.Events.Add(new(pending.Run.Events.Select(item => item.Sequence).DefaultIfEmpty().Max() + 1,
+                    ResultEventKind.Diagnostic, null, "Abschaltsequenz", 0, time,
+                    Value: result.Messwert, Message: result.ToString()));
+        }
+        _ui.PostBackground(() => AddProtocol(new(time, result.Confirmed ? ProtocolKind.Info : ProtocolKind.Error,
+            "Abschaltsequenz", "—", "", "", result.Confirmed ? null : ResultRating.Error, result.ToString())));
+    }
+}

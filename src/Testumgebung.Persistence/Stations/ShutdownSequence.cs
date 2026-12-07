@@ -43,11 +43,23 @@ public sealed class ShutdownSequence
     {
         if (step is null) { Fail(station, "Leerer Schritt."); return; }
         if (!Enum.IsDefined(step.Art) || !Enum.IsDefined(step.BeiFehler)) Fail(station, "Unbekannte Schrittart oder Fehleraktion.");
+        ValidateNumbers(station, step);
+        ValidateReference(setup, station, step);
+        ValidateTiming(station, step);
+        if (step.Art is ShutdownStepKind.Pruefen or ShutdownStepKind.WartenBis && step.Bedingung is not ("<" or "<=" or ">" or ">=" or "=")) Fail(station, "Bedingung muss <, <=, >, >= oder = sein.");
+    }
+    private static void ValidateNumbers(StationConfig station, ShutdownStep step)
+    {
         if (!double.IsFinite(step.Zeitbudget) || step.Zeitbudget <= 0 || step.Zeitbudget > 3600) Fail(station, "Zeitbudget muss größer als 0 und höchstens 3600 Sekunden sein.");
         if (!double.IsFinite(step.Wert) || !double.IsFinite(step.Toleranz) || step.Toleranz < 0) Fail(station, "Wert/Toleranz ungültig.");
+    }
+    private static void ValidateReference(StationSetup setup, StationConfig station, ShutdownStep step)
+    {
         if (step.Art == ShutdownStepKind.GeraetSicher && (setup.Device(step.Geraet) is null || !station.Resources.Any(resource => resource.Device == step.Geraet))) Fail(station, "Gerät muss dem Prüfplatz zugeordnet sein.");
         if (step.Art is ShutdownStepKind.Setzen or ShutdownStepKind.Pruefen or ShutdownStepKind.WartenBis && !station.Resources.Any(resource => resource.Name == step.Ressource)) Fail(station, "Ressource muss dem Prüfplatz zugeordnet sein.");
-        if (step.Art is ShutdownStepKind.Pruefen or ShutdownStepKind.WartenBis && step.Bedingung is not ("<" or "<=" or ">" or ">=" or "=")) Fail(station, "Bedingung muss <, <=, >, >= oder = sein.");
+    }
+    private static void ValidateTiming(StationConfig station, ShutdownStep step)
+    {
         if (step.Art == ShutdownStepKind.WartenBis && (!double.IsFinite(step.Intervall) || step.Intervall <= 0 || step.Intervall > 3600)) Fail(station, "Leseintervall ungültig.");
         if (step.Art == ShutdownStepKind.Warten && (!double.IsFinite(step.Dauer) || step.Dauer < 0 || step.Dauer > step.Zeitbudget)) Fail(station, "Wartezeit muss innerhalb des Schrittbudgets liegen.");
     }

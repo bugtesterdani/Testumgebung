@@ -282,6 +282,7 @@ public sealed partial class StationViewModel
             if (FinishEmergencyReferenceRun(activeRun, reference)) return;
             _coordinator?.EndRun(Name);
             var problems = await SafeStateAsync().ConfigureAwait(false);
+            FlushShutdownResult();
             eventPump.Post(() =>
             {
                 Error = ex.Message + (problems.Count > 0 ? " " + string.Join(" ", problems) : "");
@@ -294,6 +295,7 @@ public sealed partial class StationViewModel
         // Der sichere Gerätezustand wird vor dem abschließenden UI-Status geprüft.
         // Ein abgeschlossenes Prüfergebnis bestätigt allein noch keinen sicheren Ausgangszustand.
         var safeProblems = await SafeStateAsync().ConfigureAwait(false);
+        FlushShutdownResult();
         FinishReferenceRun(status, safeProblems.Count == 0, reference);
         eventPump.Post(() => { if (!activeRun.IsEmergencyStopped && ReferenceEquals(_run, activeRun)) CompleteRunDisplay(status, safeProblems); });
     }
@@ -350,12 +352,13 @@ public sealed partial class StationViewModel
             recorder.RunRecorded += recorded =>
             {
                 recorded.Devices = snapshot.Where(device => accessed.ContainsKey(device.Id)).Select(device => device.Result).ToArray();
-                QueueStorage(recorded, resolver);
+                BufferShutdownResult(recorded, resolver);
             };
         }
         // Engine-Ereignisse kommen aus dem Ausführungskontext. Observable Collections und
         // gebundene Eigenschaften werden erst über den UI-Dispatcher geändert.
         _run.EventRaised += RecordReferenceProgress;
+        _run.EventRaised += engineEvent => { if (engineEvent is DutRunStarted) FlushShutdownResult(); };
         _run.EventRaised += _eventPump.Enqueue;
         RunningVersion = project.Definition.Version;
         OnPropertyChanged(nameof(RunningVersionText));
@@ -387,9 +390,10 @@ public sealed partial class StationViewModel
         if (safeProblems.Count > 0) Error = "Sicherer Zustand nicht für alle Geräte bestätigt – Geräte prüfen: " + string.Join(" ", safeProblems);
         LastStatus = status;
         State = EngineState.Completed;
-        StatusText = "Bereit";
+        StatusText = safeProblems.Count == 0 ? "Bereit" : "Abschaltzustand nicht bestätigt";
         StatusKind = StationStatusKind.Idle;
-        Hint = $"Ablauf beendet: {status}. Neuer Start möglich.";
+        Hint = safeProblems.Count == 0 ? $"Ablauf beendet: {status}. Neuer Start möglich." : "Abschaltzustand nicht bestätigt. Start bis zur Quittierung mit Begründung gesperrt.";
+        RefreshStartupSafety(_incompleteBeforeStartup);
         foreach (var operatorContentViewModel in Contents) operatorContentViewModel.Cancel();
         Contents.Clear();
         _contentById.Clear();

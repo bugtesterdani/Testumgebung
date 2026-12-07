@@ -22,6 +22,7 @@ public sealed partial class ShellViewModel
     {
         var emergency = new EmergencyStop(Coordinator, grace => _codeRuntime?.EmergencyStop(grace) ?? [], log ?? TraceEmergency,
             () => _codeRuntime?.PrepareEmergencyStop(), () => _codeRuntime?.AcknowledgeEmergencyStop());
+        Coordinator.ShutdownEmergencyRequested += cause => emergency.Trigger(cause);
         Coordinator.EmergencyAcknowledged += text => Audit(Session.User?.Upn ?? Environment.UserName, "Notabschaltung quittiert", text);
         Coordinator.SetupChanged += () => _ui.PostBackground(RaiseEmergencyAvailability);
         foreach (var station in Stations) station.AttachEmergency(emergency);
