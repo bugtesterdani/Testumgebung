@@ -404,9 +404,6 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
 
     private void QueueStorage(ResultRun recorded, StorageResolver resolver)
     {
-        if (ActiveRelease is { } release)
-            recorded.Application += $" · Release-ID={release.ReleaseId} · Paket-SHA256={release.PackageSha256}" +
-                (release.Source is { } source ? $" · {source.Source.Provider}={source.Revision} · Repository={source.RepositoryIdentity} · Linie={source.Source.Line}" : "");
         var task = StoreResultAsync(recorded, resolver);
         lock (_storageGate) _storageTasks.Add(task);
         _ = task.ContinueWith(task2 => { lock (_storageGate) _storageTasks.Remove(task2); },

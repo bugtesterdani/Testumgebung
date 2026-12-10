@@ -7,6 +7,8 @@ using Testumgebung.Hardware;
 using Testumgebung.Instruments;
 using Testumgebung.Persistence;
 using Testumgebung.Persistence.Results;
+using Testumgebung.Persistence.Releases;
+using Testumgebung.Persistence.Programs;
 using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation;
 using Testumgebung.Presentation.ViewModels;
@@ -239,6 +241,45 @@ public sealed class ShutdownSequenceTests
             Assert.Equal(3, attempts);
         }
         finally { release.Set(); }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Buffered_result_keeps_its_original_release_provenance_after_station_activates_another_release(bool released, bool source)
+    {
+        var project = new TestProject(Kit.Test(Kit.Group("loop")));
+        var pipeline = new ResultPipeline(null, null);
+        var received = new List<ResultRun>(); pipeline.RunReceived += received.Add;
+        var station = new StationViewModel("A", () => project, new ResourceManager(), results: pipeline);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var active = typeof(StationViewModel).GetProperty(nameof(StationViewModel.ActiveRelease))!;
+        SourceVersion Version(string suffix) => new(new ProgramSource("program", project.Definition.Name, "Git",
+            "https://example.invalid/program.git", "line-" + suffix, "program.tproj.json"), "revision-" + suffix, "repository-" + suffix, "project-hash-" + suffix);
+        var original = new ReleaseInfo("release-A", project.Definition.Name, "1.0", ReleaseState.Released,
+            "package-hash-A", 1, "developer", DateTimeOffset.UtcNow, Source: source ? Version("A") : null);
+        active.SetValue(station, released ? original : null);
+        var result = new ResultRun { RunId = "previous-dut", TestVersion = "1.0", Rating = ResultRating.Pass };
+        typeof(StationViewModel).GetMethod("BufferShutdownResult", flags)!.Invoke(station, [result, new StorageResolver(project.Definition)]);
+        Assert.Empty(received);
+        active.SetValue(station, original with { ReleaseId = "release-B", Version = "2.0", PackageSha256 = "package-hash-B", Source = Version("B") });
+        typeof(StationViewModel).GetMethod("FlushShutdownResult", flags)!.Invoke(station, null);
+        await station.WaitForCompletionAsync();
+        var stored = ResultFile.Read(ResultFile.ToBytes(Assert.Single(received))).Run;
+        Assert.Equal("1.0", stored.TestVersion);
+        Assert.DoesNotContain("release-B", stored.Application); Assert.DoesNotContain("package-hash-B", stored.Application);
+        Assert.DoesNotContain("revision-B", stored.Application); Assert.DoesNotContain("repository-B", stored.Application); Assert.DoesNotContain("line-B", stored.Application);
+        if (!released) Assert.Equal("Testumgebung", stored.Application);
+        else
+        {
+            Assert.Contains("Release-ID=release-A", stored.Application); Assert.Contains("Paket-SHA256=package-hash-A", stored.Application);
+            if (source)
+            {
+                Assert.Contains("Git=revision-A", stored.Application); Assert.Contains("Repository=repository-A", stored.Application); Assert.Contains("Linie=line-A", stored.Application);
+            }
+            else Assert.DoesNotContain("Repository=", stored.Application);
+        }
     }
 
     [Fact]

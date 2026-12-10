@@ -21,6 +21,10 @@ public sealed partial class StationViewModel
     // Keep only the last DUT until shutdown diagnostics have arrived. Earlier DUTs are stored when the next DUT starts.
     private void BufferShutdownResult(ResultRun run, StorageResolver resolver)
     {
+        // The active release can change before the next DUT starts and flushes this result.
+        if (ActiveRelease is { } release)
+            run.Application += $" · Release-ID={release.ReleaseId} · Paket-SHA256={release.PackageSha256}" +
+                (release.Source is { } source ? $" · {source.Source.Provider}={source.Revision} · Repository={source.RepositoryIdentity} · Linie={source.Source.Line}" : "");
         FlushShutdownResult();
         lock (_shutdownResultGate) _shutdownResult = (run, resolver);
     }
