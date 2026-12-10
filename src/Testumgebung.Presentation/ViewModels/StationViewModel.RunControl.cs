@@ -282,7 +282,7 @@ public sealed partial class StationViewModel
             if (FinishEmergencyReferenceRun(activeRun, reference)) return;
             _coordinator?.EndRun(Name);
             var problems = await SafeStateAsync().ConfigureAwait(false);
-            FlushShutdownResult();
+            await FlushShutdownResultAfterSafetyAsync().ConfigureAwait(false);
             eventPump.Post(() =>
             {
                 Error = ex.Message + (problems.Count > 0 ? " " + string.Join(" ", problems) : "");
@@ -295,7 +295,7 @@ public sealed partial class StationViewModel
         // Der sichere Gerätezustand wird vor dem abschließenden UI-Status geprüft.
         // Ein abgeschlossenes Prüfergebnis bestätigt allein noch keinen sicheren Ausgangszustand.
         var safeProblems = await SafeStateAsync().ConfigureAwait(false);
-        FlushShutdownResult();
+        await FlushShutdownResultAfterSafetyAsync().ConfigureAwait(false);
         FinishReferenceRun(status, safeProblems.Count == 0, reference);
         eventPump.Post(() => { if (!activeRun.IsEmergencyStopped && ReferenceEquals(_run, activeRun)) CompleteRunDisplay(status, safeProblems); });
     }

@@ -10,6 +10,14 @@ public sealed partial class StationViewModel
     private readonly object _shutdownResultGate = new();
     private (ResultRun Run, StorageResolver Resolver)? _shutdownResult;
 
+    private async Task FlushShutdownResultAfterSafetyAsync()
+    {
+        // A normal shutdown step can synchronously request an asynchronous PC-wide emergency.
+        // Both emergency sequence rounds must contribute their diagnostics before the last DUT is stored.
+        if (_emergency?.Completion is { } emergency) await emergency.ConfigureAwait(false);
+        FlushShutdownResult();
+    }
+
     // Keep only the last DUT until shutdown diagnostics have arrived. Earlier DUTs are stored when the next DUT starts.
     private void BufferShutdownResult(ResultRun run, StorageResolver resolver)
     {

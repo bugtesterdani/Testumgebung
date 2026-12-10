@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
+using Testumgebung.Domain.Storage;
 using Testumgebung.Hardware;
 using Testumgebung.Instruments;
 using Testumgebung.Persistence;
@@ -184,6 +185,60 @@ public sealed class ShutdownSequenceTests
         var result = await emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(4));
         Assert.Equal(1, requested); Assert.Equal(EmergencyTrigger.Watchdog, result.Cause.Trigger);
         Assert.Contains("Abschaltsequenz A", result.Cause.Message); Assert.Equal(3, device.SafeCalls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Escalated_shutdown_stores_the_result_only_after_both_emergency_rounds_including_exception_completion(bool exception)
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var step = Step(ShutdownStepKind.GeraetSicher, budget: 5); step.BeiFehler = ShutdownFailureAction.Notabschaltung;
+        var (coordinator, device) = Fixture(step);
+        var attempts = 0;
+        device.OnSafe = () =>
+        {
+            if (Interlocked.Increment(ref attempts) == 1) throw new IOException("Normaler Abschaltversuch fehlgeschlagen");
+            entered.Set(); release.Wait();
+        };
+        var normalEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        coordinator.SafetyChanged += _ => normalEnded.TrySetResult();
+        var emergency = new EmergencyStop(coordinator, () => { }, _ => { });
+        coordinator.ShutdownEmergencyRequested += cause => emergency.Trigger(cause);
+        var dut = new GroupDefinition("dut", "Prüfling") { IsDutRun = true };
+        var project = new TestProject(Kit.Test(dut));
+        var pipeline = new ResultPipeline(null, null);
+        var received = new ConcurrentQueue<ResultRun>(); pipeline.RunReceived += received.Enqueue;
+        var station = new StationViewModel("A", () => project, coordinator.Resources, coordinator: coordinator, results: pipeline);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        typeof(StationViewModel).GetMethod("AttachEmergency", flags)!.Invoke(station, [emergency]);
+        using var pump = new EngineEventPump(new Testumgebung.Presentation.Mvvm.ImmediateDispatcher(), _ => { });
+        Task completion;
+        if (exception)
+        {
+            var result = new ResultRun { RunId = "fault-fixture", Station = "A", Rating = ResultRating.Pass };
+            typeof(StationViewModel).GetMethod("BufferShutdownResult", flags)!.Invoke(station, [result, new StorageResolver(project.Definition)]);
+            completion = (Task)typeof(StationViewModel).GetMethod("CompletePreparedRunAsync", flags)!.Invoke(station,
+                [Task.FromException<RunStatus>(new IOException("Laufabschluss fehlgeschlagen")), new TestRun(project.Definition), pump, null])!;
+        }
+        else completion = station.StartAsync();
+        try
+        {
+            await normalEnded.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(1)));
+            Assert.False(emergency.Completion!.IsCompleted);
+            Assert.False(completion.IsCompleted); Assert.Empty(received);
+            release.Set();
+            await emergency.Completion.WaitAsync(TimeSpan.FromSeconds(3));
+            await completion.WaitAsync(TimeSpan.FromSeconds(3));
+            await station.WaitForCompletionAsync();
+            var stored = ResultFile.Read(ResultFile.ToBytes(Assert.Single(received))).Run;
+            var diagnostics = stored.Events.Where(item => item.Kind == ResultEventKind.Diagnostic && item.Path == "Abschaltsequenz").ToArray();
+            Assert.Equal(3, diagnostics.Length);
+            Assert.Equal(2, diagnostics.Count(item => item.Message!.Contains("Bestaetigt", StringComparison.Ordinal)));
+            Assert.Equal(3, attempts);
+        }
+        finally { release.Set(); }
     }
 
     [Fact]

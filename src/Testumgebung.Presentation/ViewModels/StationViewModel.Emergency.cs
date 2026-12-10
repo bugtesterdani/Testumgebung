@@ -19,8 +19,7 @@ public sealed partial class StationViewModel
 
     private async Task FinishEmergencyStorageAsync()
     {
-        if (_emergency?.Completion is { } shutdown) await shutdown.ConfigureAwait(false);
-        FlushShutdownResult();
+        await FlushShutdownResultAfterSafetyAsync().ConfigureAwait(false);
         await DrainStorageAsync().ConfigureAwait(false);
     }
 
