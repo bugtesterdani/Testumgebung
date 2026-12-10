@@ -220,9 +220,13 @@ Geräte des Platzes als Sicherheitsnetz. Bei `false` ist die Sequenz allein vera
 Abschaltversuch. Ohne `abschaltsequenz` bleibt die bisherige Geräteabschaltung erhalten.
 
 Für die Budgetprüfung zählt die Summe des größten Schrittbudgets jeder Gruppe, zuzüglich `JeGeraet` für das
-aktivierte Sicherheitsnetz. Diese Summe darf höchstens die Hälfte von `Sicherheit.Notabschaltung.Gesamtbudget`
-betragen. Andernfalls wird das Speichern abgelehnt; das Gesamtbudget muss erhöht oder die Sequenz gekürzt werden.
-Das Beispiel benötigt bei `JeGeraet = 2` mindestens 30 Sekunden Gesamtbudget (weitere Sicherheitsvorgaben gelten weiterhin).
+aktivierte Sicherheitsnetz. Zwei volle Durchläufe müssen einschließlich Vorbereitungs- und Prozessreserven in
+`Sicherheit.Notabschaltung.Gesamtbudget` passen. Reserviert werden drei Sekunden für Herzschlag/Abhängen,
+Zugriffsabbruch und Preemption sowie 0,1 Sekunden Ablaufreserve pro Durchlauf. Die Prozessbeendigung hat
+`GnadenfristProzesse + 3` Sekunden; da sie mit dem ersten Durchlauf parallel läuft, zählt hier der größere der beiden
+Zeitansätze. Ein Durchlauf berücksichtigt mindestens `JeGeraet` auch für übrige Adapter. Das erforderliche
+Gesamtbudget wird auf volle Sekunden aufgerundet. Andernfalls wird das Speichern abgelehnt und das erforderliche
+Mindestbudget genannt. Das Beispiel benötigt bei `JeGeraet = 2` und `GnadenfristProzesse = 2` mindestens 34 Sekunden.
 
 Die Sequenz läuft nach den Exit-Gruppen bei normalem Ende, Fehlerende und Werkerabbruch sowie beim Programmstart
 und Beenden. Bei PC-Notabschaltung läuft sie für alle Plätze parallel in beiden Abschaltdurchläufen; Exit-Gruppen

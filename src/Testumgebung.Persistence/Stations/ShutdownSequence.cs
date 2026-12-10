@@ -35,8 +35,9 @@ public sealed class ShutdownSequence
         foreach (var step in Schritte!) ValidateStep(setup, station, step);
         var worst = Schritte.GroupBy(step => step.Gruppe).Sum(group => group.Max(step => step.Zeitbudget));
         if (AbschliessendAlleGeraete) worst += setup.Sicherheit.Notabschaltung.JeGeraet;
-        if (worst > setup.Sicherheit.Notabschaltung.Gesamtbudget / 2d)
-            Fail(station, $"Zeitbudget {worst:0.###} s je Durchlauf passt nicht in das halbe Gesamtbudget. Gesamtbudget der Notabschaltung auf mindestens {2 * worst:0.###} s erhöhen.");
+        var minimum = setup.Sicherheit.Notabschaltung.MinimumShutdownBudget(worst);
+        if (setup.Sicherheit.Notabschaltung.Gesamtbudget < minimum)
+            Fail(station, $"Zeitbudget {worst:0.###} s je Durchlauf benötigt zusätzlich Reserven für Vorbereitung und Prozessbeendigung. Gesamtbudget der Notabschaltung auf mindestens {minimum:0} s erhöhen.");
     }
 
     private static void ValidateStep(StationSetup setup, StationConfig station, ShutdownStep step)

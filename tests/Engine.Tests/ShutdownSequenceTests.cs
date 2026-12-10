@@ -359,6 +359,23 @@ public sealed class ShutdownSequenceTests
     }
 
     [Theory]
+    [InlineData(0, 1, 10d, 24)]
+    [InlineData(20, 1, 10d, 37)]
+    [InlineData(2, 5, 0.2d, 14)]
+    public void Budget_validation_reserves_preparation_process_overlap_and_two_complete_rounds(int grace, int deviceBudget, double stepBudget, int minimum)
+    {
+        var (coordinator, _) = Fixture(Step(ShutdownStepKind.Warten, budget: stepBudget));
+        var setup = coordinator.Setup;
+        setup.Sicherheit.Notabschaltung = setup.Sicherheit.Notabschaltung with
+        { JeGeraet = deviceBudget, GnadenfristProzesse = grace, Gesamtbudget = minimum - 1 };
+        var error = Assert.Throws<StationSetupException>(setup.ValidateSafety);
+        Assert.Contains("Vorbereitung und Prozessbeendigung", error.Message);
+        Assert.Contains($"mindestens {minimum} s", error.Message);
+        setup.Sicherheit.Notabschaltung = setup.Sicherheit.Notabschaltung with { Gesamtbudget = minimum };
+        setup.ValidateSafety();
+    }
+
+    [Theory]
     [InlineData("budget")] [InlineData("kind")] [InlineData("action")] [InlineData("resource")]
     [InlineData("device")] [InlineData("condition")] [InlineData("tolerance")] [InlineData("value")]
     [InlineData("interval")] [InlineData("duration")] [InlineData("null-step")] [InlineData("null-list")]
