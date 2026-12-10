@@ -498,11 +498,7 @@ public sealed partial class StationCoordinator
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
             if (_startupPending) return "Sicherer Zustand beim Start wird noch geprüft.";
-            if (_shutdownStations.ContainsKey(station)) return "Abschaltsequenz läuft noch.";
-            var shared = (_setup.Station(station)?.Resources ?? []).Select(resource => _setup.Device(resource.Device))
-                .OfType<DeviceConfig>().Where(device => device.Shared || !device.IsSimulation).Select(device => device.Id).ToHashSet(StringComparer.Ordinal);
-            if (_shutdownStations.Keys.Any(other => _setup.Station(other)?.Resources.Any(resource => shared.Contains(resource.Device)) == true)) return "Abschaltsequenz an einem gemeinsamen Gerät läuft noch.";
-            if (_shutdownProblems.TryGetValue(station, out var shutdownProblems)) return "Abschaltzustand nicht quittiert: " + string.Join(" ", shutdownProblems);
+            if (ShutdownStartRefusal(station) is { } shutdownRefusal) return shutdownRefusal;
             if (_startupProblems.TryGetValue(station, out var startup) && startup.Count > 0) return "Startprüfung nicht quittiert: " + string.Join(" ", startup);
             if (Pool.PendingShutdown(_setup, station) is { } shutdown) return shutdown;
             if (CycleRiskWithRunning(station, definition) is { } cycle)

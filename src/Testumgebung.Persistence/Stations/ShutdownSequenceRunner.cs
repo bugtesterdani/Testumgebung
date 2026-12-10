@@ -47,7 +47,11 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
         internal CancellationTokenSource? Stop;
         internal ShutdownStepResult? Result;
         private object? _value;
-        internal double? Value { get => Volatile.Read(ref _value) is double value ? value : null; set => Volatile.Write(ref _value, value); }
+        internal double? Value
+        {
+            get => Volatile.Read(ref _value) is double value ? value : null;
+            set => Volatile.Write(ref _value, value is { } number && double.IsFinite(number) ? number : null);
+        }
     }
 
     private Work Start(string station, ShutdownStep step, bool emergency, CancellationToken token, TimeSpan remaining)
@@ -71,7 +75,7 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
             }
             catch (Exception ex)
             { work.Result = new(station, step, ex is OperationCanceledException or TimeoutException ? ShutdownStepStatus.Zeitlimit : ShutdownStepStatus.Fehler, work.Value, ex.Message); }
-            finally { stop.Dispose(); }
+            finally { work.Elapsed.Stop(); stop.Dispose(); }
         }) { IsBackground = true, Name = "Abschaltsequenz " + station + " " + step.Description };
         try { work.Thread.Start(); }
         catch (Exception ex) { stop.Dispose(); work.Thread = null; work.Result = new(station, step, ShutdownStepStatus.Fehler, null, ex.Message); }
@@ -82,7 +86,8 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
     {
         if (work.Thread is null) return work.Result!;
         var remaining = work.Budget > work.Elapsed.Elapsed ? work.Budget - work.Elapsed.Elapsed : TimeSpan.Zero;
-        if (work.Thread.Join(remaining)) return work.Result!;
+        if (work.Thread.Join(remaining)) return work.Elapsed.Elapsed <= work.Budget ? work.Result! :
+            new(station, work.Step, ShutdownStepStatus.Zeitlimit, work.Value, "Schritt erst nach seinem Zeitbudget zurückgekehrt.");
         new Thread(() => { try { work.Stop!.Cancel(); } catch (ObjectDisposedException) { } catch (Exception ex) { Trace.TraceWarning(ex.Message); } })
             { IsBackground = true, Name = "Abschaltschritt abbrechen" }.Start();
         new Thread(() => { work.Thread.Join(); Trace.TraceWarning("Abschaltschritt nach Zeitlimit: " + work.Result); })
@@ -93,9 +98,11 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
     private static TimeSpan Remaining(TimeSpan? limit, Stopwatch elapsed)
         => limit is not { } budget ? TimeSpan.FromHours(1) : budget > elapsed.Elapsed ? budget - elapsed.Elapsed : TimeSpan.Zero;
 
-    internal static double? Execute(ShutdownStep step, IHardwareAdapter? adapter, string channel, CancellationToken token, Action<double>? measured = null)
+    internal static double? Execute(ShutdownStep step, IHardwareAdapter? adapter, string channel, CancellationToken token,
+        Action<double>? measured = null, Action? checkAccess = null)
     {
         token.ThrowIfCancellationRequested();
+        checkAccess?.Invoke();
         switch (step.Art)
         {
             case ShutdownStepKind.GeraetSicher:
@@ -109,10 +116,12 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
                 while (true)
                 {
                     token.ThrowIfCancellationRequested();
+                    checkAccess?.Invoke();
                     var value = adapter!.ReadAsync(channel, token).GetAwaiter().GetResult();
                     measured?.Invoke(value);
                     token.ThrowIfCancellationRequested();
-                    if (!double.IsFinite(value)) throw new InvalidOperationException("Messwert ist nicht endlich.");
+                    checkAccess?.Invoke();
+                    if (!double.IsFinite(value)) throw new InvalidOperationException($"Messwert {value}: nicht endlich.");
                     if (Matches(step, value)) return value;
                     if (step.Art == ShutdownStepKind.Pruefen) throw new InvalidOperationException($"Messwert {value:G17}: Bedingung {step.Bedingung} {step.Wert:G17} nicht erfüllt.");
                     Wait(step.Intervall, token);

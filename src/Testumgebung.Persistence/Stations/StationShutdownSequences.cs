@@ -55,20 +55,32 @@ public sealed partial class StationCoordinator
             .Any(other => setup.Station(other)?.Resources.Any(resource => resource.Device == device) == true);
     }
 
+    // Called while the coordinator gate is held: registration of a run must not race a shutdown of shared hardware.
+    private string? ShutdownStartRefusal(string station)
+    {
+        if (_shutdownStations.ContainsKey(station)) return "Abschaltsequenz läuft noch.";
+        var shared = (_setup.Station(station)?.Resources ?? []).Select(resource => _setup.Device(resource.Device))
+            .OfType<DeviceConfig>().Where(device => device.Shared || !device.IsSimulation).Select(device => device.Id).ToHashSet(StringComparer.Ordinal);
+        if (_shutdownStations.Keys.Any(other => _setup.Station(other)?.Resources.Any(resource => shared.Contains(resource.Device)) == true))
+            return "Abschaltsequenz an einem gemeinsamen Gerät läuft noch.";
+        return _shutdownProblems.TryGetValue(station, out var problems)
+            ? "Abschaltzustand nicht quittiert: " + string.Join(" ", problems) : null;
+    }
+
     private static string StepDevice(StationConfig station, ShutdownStep step)
         => step.Art == ShutdownStepKind.GeraetSicher ? step.Geraet : station.Resources.First(resource => resource.Name == step.Ressource).Device;
 
     private double? ExecuteShutdownStep(StationSetup setup, StationConfig station, ShutdownStep step,
-        CancellationToken token, Action<double> measured)
+        CancellationToken token, Action<double> measured, Action checkAccess)
     {
-        if (step.Art == ShutdownStepKind.Warten) return ShutdownSequenceRunner.Execute(step, null, "", token);
+        if (step.Art == ShutdownStepKind.Warten) return ShutdownSequenceRunner.Execute(step, null, "", token, checkAccess: checkAccess);
         var id = StepDevice(station, step);
         var key = DevicePool.InstanceKey(setup.Device(id)!, station.Name);
         var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, _shutdownProject);
         try
         {
             var channel = step.Art == ShutdownStepKind.GeraetSicher ? "" : station.Resources.First(resource => resource.Name == step.Ressource).Channel;
-            return ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured);
+            return ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess);
         }
         finally { Pool.EndShutdown(key); }
     }
@@ -86,10 +98,15 @@ public sealed partial class StationCoordinator
     private ShutdownSequenceRunner SequenceRunner(StationSetup setup, StationConfig station, bool emergency, bool forceShared = false)
     {
         var generation = EmergencyGeneration;
+        void CheckAccess()
+        {
+            if (!emergency && (generation != EmergencyGeneration || EmergencyBlocked))
+                throw new EmergencyStopException("Abschaltschritt durch PC-Notabschaltung abgehängt.");
+        }
         return new((step, token, measured) =>
             {
-                if (!emergency && (generation != EmergencyGeneration || EmergencyBlocked)) throw new EmergencyStopException("Abschaltschritt durch PC-Notabschaltung abgehängt.");
-                return ExecuteShutdownStep(setup, station, step, token, measured);
+                CheckAccess();
+                return ExecuteShutdownStep(setup, station, step, token, measured, CheckAccess);
             },
             result => ReportShutdownStep(result, emergency), step => !emergency && !forceShared && step.Art != ShutdownStepKind.Warten &&
                 setup.Device(StepDevice(station, step)) is { } device && (device.Shared || !device.IsSimulation) && UsedElsewhere(setup, station.Name, device.Id));
@@ -121,9 +138,13 @@ public sealed partial class StationCoordinator
             var config = setup.Station(station);
             if (config?.Abschaltsequenz is { } sequence)
             {
-                sequence.Validate(setup, config);
-                var results = await SequenceRunner(setup, config, false, forceShared).RunAsync(station, sequence, token).ConfigureAwait(false);
-                problems.AddRange(results.Where(result => !result.Confirmed).Select(result => result.ToString()));
+                try
+                {
+                    sequence.Validate(setup, config);
+                    var results = await SequenceRunner(setup, config, false, forceShared).RunAsync(station, sequence, token).ConfigureAwait(false);
+                    problems.AddRange(results.Where(result => !result.Confirmed).Select(result => result.ToString()));
+                }
+                catch (Exception ex) { problems.Add(ex.Message); }
             }
             if (config?.Abschaltsequenz?.AbschliessendAlleGeraete != false)
                 problems.AddRange(await SafeStateStationDevicesAsync(station, token, forceShared).ConfigureAwait(false));
@@ -147,9 +168,13 @@ public sealed partial class StationCoordinator
         {
             if (config?.Abschaltsequenz is { } sequence)
             {
-                sequence.Validate(setup, config);
-                problems.AddRange(SequenceRunner(setup, config, true).Run(station, sequence, true, totalBudget: budget)
-                    .Where(result => !result.Confirmed).Select(result => result.ToString()));
+                try
+                {
+                    sequence.Validate(setup, config);
+                    problems.AddRange(SequenceRunner(setup, config, true).Run(station, sequence, true, totalBudget: budget)
+                        .Where(result => !result.Confirmed).Select(result => result.ToString()));
+                }
+                catch (Exception ex) { problems.Add(ex.Message); }
             }
             if (config?.Abschaltsequenz?.AbschliessendAlleGeraete != false)
             {

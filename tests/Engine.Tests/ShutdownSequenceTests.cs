@@ -124,6 +124,54 @@ public sealed class ShutdownSequenceTests
     }
 
     [Fact]
+    public async Task Running_shutdown_blocks_both_its_station_and_new_users_of_shared_hardware()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var (coordinator, device) = Fixture(Step(ShutdownStepKind.GeraetSicher, budget: 2));
+        coordinator.Setup.Stations.Add(new() { Name = "B", Resources = [new() { Name = "R", Device = "d", Channel = "OUT" }] });
+        device.OnSafe = () => { entered.Set(); release.Wait(); };
+        var stopping = coordinator.SafeStateAsync("A");
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(1)));
+            Assert.Contains("Abschaltsequenz läuft", coordinator.TryBeginRun("A", Kit.Test(Kit.Group("loop"))));
+            Assert.Contains("gemeinsamen Gerät", coordinator.TryBeginRun("B", Kit.Test(Kit.Group("loop"))));
+            release.Set(); Assert.Empty(await stopping);
+            Assert.Null(coordinator.TryBeginRun("B", Kit.Test(Kit.Group("loop")))); coordinator.EndRun("B");
+        }
+        finally { release.Set(); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Invalid_runtime_sequence_does_not_skip_the_enabled_final_safety_net(bool emergency)
+    {
+        var (coordinator, device) = Fixture(Step(ShutdownStepKind.Pruefen));
+        var sequence = coordinator.Setup.Stations[0].Abschaltsequenz!;
+        sequence.AbschliessendAlleGeraete = true; sequence.Schritte[0].Ressource = "missing";
+        var problems = emergency ? coordinator.SafeStateStationEmergency("A", TimeSpan.FromSeconds(2)) : await coordinator.SafeStateAsync("A");
+        Assert.NotEmpty(problems); Assert.Equal(1, device.SafeCalls); Assert.Equal(0d, device.Value);
+    }
+
+    [Fact]
+    public async Task Normal_waiting_step_cannot_resume_hardware_access_after_pc_emergency_fence()
+    {
+        using var entered = new ManualResetEventSlim(); using var release = new ManualResetEventSlim();
+        var (coordinator, device) = Fixture(Step(ShutdownStepKind.WartenBis, budget: 2));
+        var reads = 0;
+        device.OnRead = () => { Interlocked.Increment(ref reads); entered.Set(); release.Wait(); return 10; };
+        var stopping = coordinator.SafeStateAsync("A");
+        try
+        {
+            Assert.True(entered.Wait(TimeSpan.FromSeconds(1)));
+            coordinator.BeginEmergency(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, "A", "Fence"));
+            release.Set(); Assert.NotEmpty(await stopping.WaitAsync(TimeSpan.FromSeconds(1))); Assert.Equal(1, reads);
+        }
+        finally { release.Set(); }
+    }
+
+    [Fact]
     public async Task Emergency_action_triggers_pc_shutdown_once_and_emergency_failures_do_not_retrigger_it()
     {
         var failing = Step(ShutdownStepKind.GeraetSicher); failing.BeiFehler = ShutdownFailureAction.Notabschaltung;
@@ -191,8 +239,12 @@ public sealed class ShutdownSequenceTests
         var wait = Step(ShutdownStepKind.Warten); wait.Dauer = 0.01;
         var (coordinator, device) = Fixture(wait, Step(ShutdownStepKind.Pruefen, 1), Step(ShutdownStepKind.Setzen, 2));
         device.OnRead = () => double.NaN;
+        var results = new List<ShutdownStepResult>();
         coordinator.ShutdownStepCompleted += _ => throw new IOException("Protokoll defekt");
+        coordinator.ShutdownStepCompleted += results.Add;
         Assert.NotEmpty(await coordinator.SafeStateAsync("A"));
+        var invalid = Assert.Single(results, result => result.Step.Art == ShutdownStepKind.Pruefen);
+        Assert.Null(invalid.Messwert); Assert.Contains("NaN", invalid.Message);
         Assert.Equal(5d, device.Value);
         using var canceled = new CancellationTokenSource(); canceled.Cancel();
         Assert.NotEmpty(await coordinator.SafeStateAsync("A", canceled.Token));
