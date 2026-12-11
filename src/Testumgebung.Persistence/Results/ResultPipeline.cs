@@ -37,6 +37,7 @@ public sealed class ResultPipeline(ResultFileStore? files, OutboxService? outbox
 
     public async Task<StorageReport> ProcessAsync(ResultRun recorded, StorageResolver resolver)
     {
+        using var pending = Journal?.KeepPending(recorded.RunId);
         RunReceived?.Invoke(recorded);
         FileSaveResult? file = null;
         if (Files is not null)

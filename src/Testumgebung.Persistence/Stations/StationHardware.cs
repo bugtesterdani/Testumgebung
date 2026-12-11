@@ -35,6 +35,13 @@ public sealed partial class DevicePool
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, IHardwareAdapter> _devices = new(StringComparer.Ordinal);
+    private IHardwareAdapter[] _publishedAdapters = [];
+
+    /// <summary>Identity lookup for emergency dispatch, without waiting for the pool's construction/configuration gate.</summary>
+    public bool ContainsAdapter(IHardwareAdapter adapter)
+        => Volatile.Read(ref _publishedAdapters).Contains(adapter, ReferenceEqualityComparer.Instance);
+
+    private void PublishAdapters() => Volatile.Write(ref _publishedAdapters, _devices.Values.ToArray());
     private readonly HashSet<string> _configured = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _shutdowns = new(StringComparer.Ordinal);
 
@@ -57,6 +64,7 @@ public sealed partial class DevicePool
             {
                 if (adapter is CustomTextInstrument custom && custom.ProfileSignature != ProjectInstruments.Profile(project, device.Adapter)?.Signature())
                     throw new StationSetupException($"Gerät „{device.Name}“: Geräteprofil wurde geändert. Zuordnung ohne laufende Prüfung erneut speichern.");
+                if (!ContainsAdapter(adapter)) PublishAdapters();
                 return adapter;
             }
             if (device.IsSimulation)
@@ -77,6 +85,7 @@ public sealed partial class DevicePool
                 }
             }
             _devices[key] = adapter;
+            PublishAdapters();
             return adapter;
         }
     }
@@ -135,6 +144,7 @@ public sealed partial class DevicePool
             persist?.Invoke();
             old = _devices.Values.ToList();
             _devices.Clear();
+            PublishAdapters();
             _configured.Clear();
         }
         return old;

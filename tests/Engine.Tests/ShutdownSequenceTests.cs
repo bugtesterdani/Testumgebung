@@ -32,6 +32,41 @@ public sealed class ShutdownSequenceTests
     }
     private static ShutdownStep Step(ShutdownStepKind kind, int group = 0, double budget = 0.3)
         => new() { Art = kind, Gruppe = group, Zeitbudget = budget, Ressource = "R", Geraet = "d", Wert = 5, Intervall = 0.01 };
+
+    [Fact]
+    public async Task Emergency_sequence_preserves_pooled_simulation_outputs_and_resets_standalone_simulation()
+    {
+        var (coordinator, _) = Fixture(Step(ShutdownStepKind.Setzen), Step(ShutdownStepKind.Pruefen, 1));
+        var setup = coordinator.Setup;
+        setup.Devices[0].Adapter = StationSetup.SimulationAdapter;
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Clear();
+        setup.Stations[0].Abschaltsequenz!.Schritte[1].Bedingung = "=";
+        var pooled = Assert.IsType<SimulationAdapter>(coordinator.Pool.Get(setup, "A", "d"));
+        var standalone = new SimulationAdapter();
+        await standalone.WriteAsync("OUT", 9, default);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var definition = Kit.Test(Kit.Group("loop").Add(new StepDefinition("hang", "hang",
+            new Testumgebung.Engine.Blocks.DelegateAction(async _ => { entered.SetResult(); await release.Task; return StepOutcome.Pass(); }))));
+        var run = new TestRun(definition, new()
+        {
+            StationName = "A", EmergencyRegistry = coordinator.EmergencyRuns, EmergencyStop = setup.Sicherheit.Notabschaltung,
+            Hardware = new HardwareRegistry().Bind("R", pooled, "OUT").Bind("standalone", standalone, "OUT"),
+        });
+        var running = run.RunAsync();
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            var emergency = new EmergencyStop(coordinator, () => { }, _ => { });
+            emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, "A", "Fixture"));
+            Assert.Empty((await emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(4))).Problems);
+            Assert.Equal(5d, pooled.GetOutput("OUT"));
+            Assert.DoesNotContain(pooled.OutputLog, line => line.Contains("Sicherer Zustand"));
+            Assert.Equal(0d, standalone.GetOutput("OUT"));
+            Assert.Equal(ResultRating.Error, (await running).Rating);
+        }
+        finally { release.TrySetResult(); }
+    }
     private static (StationCoordinator Coordinator, Device Device) Fixture(params ShutdownStep[] steps)
     {
         var setup = new StationSetup

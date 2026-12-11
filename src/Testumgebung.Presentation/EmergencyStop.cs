@@ -147,6 +147,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
         });
         var simulations = runs.SelectMany(run => run.Options.Hardware?.Bindings ?? []).Select(binding => binding.Adapter)
             .OfType<Testumgebung.Hardware.SimulationAdapter>().Distinct()
+            .Where(adapter => !coordinator.Pool.ContainsAdapter(adapter))
             .Select(adapter => Worker(adapter.Name, () => adapter.SafeStateAsync(default).GetAwaiter().GetResult())).ToArray();
         JoinAll(simulations.Prepend(pool), budget, problems);
         problems.AddRange(pooled);

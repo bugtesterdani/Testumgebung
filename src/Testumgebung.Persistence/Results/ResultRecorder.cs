@@ -84,12 +84,15 @@ public sealed class ResultRecorder
                     BeginJournal(dutRunStarted);
                     return;
                 case DutRunCompleted dc when _current is not null:
+                {
                     var result = _current.Build(this, dc);
+                    using var pending = _journal?.KeepPending(result.RunId);
                     _current = null;
                     _writer?.SetDutId(dc.DutId);
                     CloseJournal();
                     RunRecorded?.Invoke(result);
                     return;
+                }
                 case StateChanged { State: EngineState.Completed }:
                     CloseJournal();
                     return;

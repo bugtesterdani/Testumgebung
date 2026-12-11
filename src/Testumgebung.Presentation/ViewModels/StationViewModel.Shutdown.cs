@@ -8,7 +8,7 @@ namespace Testumgebung.Presentation.ViewModels;
 public sealed partial class StationViewModel
 {
     private readonly object _shutdownResultGate = new();
-    private (ResultRun Run, StorageResolver Resolver)? _shutdownResult;
+    private (ResultRun Run, StorageResolver Resolver, IDisposable? JournalLease)? _shutdownResult;
 
     private async Task FlushShutdownResultAfterSafetyAsync()
     {
@@ -26,13 +26,18 @@ public sealed partial class StationViewModel
             run.Application += $" · Release-ID={release.ReleaseId} · Paket-SHA256={release.PackageSha256}" +
                 (release.Source is { } source ? $" · {source.Source.Provider}={source.Revision} · Repository={source.RepositoryIdentity} · Linie={source.Source.Line}" : "");
         FlushShutdownResult();
-        lock (_shutdownResultGate) _shutdownResult = (run, resolver);
+        var pending = _results?.Journal?.KeepPending(run.RunId);
+        lock (_shutdownResultGate) _shutdownResult = (run, resolver, pending);
     }
     private void FlushShutdownResult()
     {
-        (ResultRun Run, StorageResolver Resolver)? pending;
+        (ResultRun Run, StorageResolver Resolver, IDisposable? JournalLease)? pending;
         lock (_shutdownResultGate) { pending = _shutdownResult; _shutdownResult = null; }
-        if (pending is { } result) QueueStorage(result.Run, result.Resolver);
+        if (pending is { } result)
+        {
+            try { QueueStorage(result.Run, result.Resolver); }
+            finally { result.JournalLease?.Dispose(); }
+        }
     }
     private void OnShutdownStep(ShutdownStepResult result)
     {

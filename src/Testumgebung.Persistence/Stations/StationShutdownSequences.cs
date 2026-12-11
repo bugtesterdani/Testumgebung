@@ -23,7 +23,7 @@ public sealed partial class DevicePool
                 : ProjectInstruments.Create(project, device);
             lock (_gate)
             {
-                if (!_devices.TryGetValue(key, out var existing)) { _devices.Add(key, created); return created; }
+                if (!_devices.TryGetValue(key, out var existing)) { _devices.Add(key, created); PublishAdapters(); return created; }
                 if (created is IDisposable disposable)
                     new Thread(() => { try { disposable.Dispose(); } catch (Exception ex) { Trace.TraceWarning(ex.Message); } }) { IsBackground = true }.Start();
                 return existing;
