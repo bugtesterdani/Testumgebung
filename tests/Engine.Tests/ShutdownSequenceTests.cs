@@ -83,6 +83,31 @@ public sealed class ShutdownSequenceTests
     }
 
     [Theory]
+    [InlineData("startup")]
+    [InlineData("closing")]
+    [InlineData("emergency")]
+    public async Task Global_shutdown_does_not_reset_shared_hardware_owned_by_another_stations_sequence(string mode)
+    {
+        var (coordinator, shared) = Fixture(Step(ShutdownStepKind.Setzen), Step(ShutdownStepKind.Pruefen, 1));
+        var setup = coordinator.Setup;
+        setup.Stations[0].Abschaltsequenz!.Schritte[1].Bedingung = "=";
+        setup.Devices.Add(new() { Id = "other", Name = "Andere Quelle", Shared = true, Adapter = KeysightAc6800Source.AdapterName, Model = "AC6802B", Resource = "INVALID" });
+        setup.Stations.Add(new() { Name = "B", Resources = [new() { Name = "R", Device = "d", Channel = "OUT" }, new() { Name = "S", Device = "other", Channel = "OUT" }] });
+        var other = new Device();
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add("other", other);
+        switch (mode)
+        {
+            case "startup": Assert.All((await coordinator.InitializeSafeStateAsync()).Values, problems => Assert.Empty(problems)); break;
+            case "closing": Assert.Empty(await coordinator.SafeStateAllAsync()); break;
+            default: Assert.Empty(coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(3))); break;
+        }
+        Assert.Equal(5d, shared.Value);
+        Assert.Equal(0, shared.SafeCalls);
+        Assert.Equal(1, other.SafeCalls);
+        Assert.Equal(0d, other.Value);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Groups_run_in_order_with_parallel_sources_then_discharge_and_measured_confirmation(bool emergency)

@@ -128,7 +128,21 @@ public sealed partial class StationCoordinator
         else _shutdownStations[station]--;
     }
 
-    private async Task<IReadOnlyList<string>> RunStationShutdownAsync(string station, CancellationToken token, bool remember = true, bool forceShared = false)
+    private static HashSet<string> StationSafetyNetKeys(StationSetup setup, string station, bool coordinateSequences)
+    {
+        var config = setup.Station(station);
+        var keys = StationDeviceKeys(setup, config).ToHashSet(StringComparer.Ordinal);
+        if (coordinateSequences && config?.Abschaltsequenz is null)
+            keys.ExceptWith(setup.Stations.Where(other => other.Abschaltsequenz is not null)
+                .SelectMany(other => StationDeviceKeys(setup, other)));
+        return keys;
+    }
+
+    private static IEnumerable<string> StationDeviceKeys(StationSetup setup, StationConfig? config)
+        => (config?.Resources ?? []).Select(resource => setup.Device(resource.Device)).OfType<DeviceConfig>()
+            .Select(device => DevicePool.InstanceKey(device, config!.Name));
+
+    private async Task<IReadOnlyList<string>> RunStationShutdownAsync(string station, CancellationToken token, bool remember = true, bool forceShared = false, bool coordinateSequences = false)
     {
         lock (_gate) _shutdownStations[station] = _shutdownStations.GetValueOrDefault(station) + 1;
         var problems = new List<string>();
@@ -147,7 +161,7 @@ public sealed partial class StationCoordinator
                 catch (Exception ex) { problems.Add(ex.Message); }
             }
             if (config?.Abschaltsequenz?.AbschliessendAlleGeraete != false)
-                problems.AddRange(await SafeStateStationDevicesAsync(station, token, forceShared).ConfigureAwait(false));
+                problems.AddRange(await SafeStateStationDevicesAsync(station, token, forceShared, coordinateSequences).ConfigureAwait(false));
         }
         catch (Exception ex) { problems.Add(ex.Message); }
         finally
@@ -178,8 +192,7 @@ public sealed partial class StationCoordinator
             }
             if (config?.Abschaltsequenz?.AbschliessendAlleGeraete != false)
             {
-                var keys = (config?.Resources ?? []).Select(resource => setup.Device(resource.Device)).OfType<DeviceConfig>()
-                    .Select(device => DevicePool.InstanceKey(device, station)).ToHashSet(StringComparer.Ordinal);
+                var keys = StationSafetyNetKeys(setup, station, coordinateSequences: true);
                 problems.AddRange(SafeStateRemainingEmergency(budget > watch.Elapsed ? budget - watch.Elapsed : TimeSpan.Zero,
                     TimeSpan.FromSeconds(setup.Sicherheit.Notabschaltung.JeGeraet), keys, include: true));
             }

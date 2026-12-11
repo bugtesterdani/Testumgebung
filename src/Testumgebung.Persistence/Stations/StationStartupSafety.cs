@@ -81,7 +81,7 @@ public sealed partial class StationCoordinator
             (Device: device, Problem: await InitializeDeviceAsync(device, project, !sequences).ConfigureAwait(false))).ToArray();
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         var sequenceResults = sequences ? await Task.WhenAll(setup.Stations.Select(async station =>
-            (station.Name, Problems: await RunStationShutdownAsync(station.Name, default, remember: false).ConfigureAwait(false)))).ConfigureAwait(false) : [];
+            (station.Name, Problems: await RunStationShutdownAsync(station.Name, default, remember: false, coordinateSequences: true).ConfigureAwait(false)))).ConfigureAwait(false) : [];
         var assigned = setup.Stations.SelectMany(station => station.Resources).Select(resource => resource.Device).ToHashSet(StringComparer.Ordinal);
         var unassignedProblems = sequences ? await SafeStateDevicesAsync(results.Where(result => !assigned.Contains(result.Device.Id))
             .Select(result => (result.Device, result.Device.Id)), default).ConfigureAwait(false) : [];

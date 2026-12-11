@@ -545,7 +545,7 @@ public sealed partial class StationCoordinator
     public Task<IReadOnlyList<string>> SafeStateAsync(string station, CancellationToken cancellationToken = default)
         => RunStationShutdownAsync(station, cancellationToken);
 
-    private async Task<IReadOnlyList<string>> SafeStateStationDevicesAsync(string station, CancellationToken cancellationToken = default, bool forceShared = false)
+    private async Task<IReadOnlyList<string>> SafeStateStationDevicesAsync(string station, CancellationToken cancellationToken = default, bool forceShared = false, bool coordinateSequences = false)
     {
         StationSetup setup;
         List<string> others;
@@ -557,14 +557,16 @@ public sealed partial class StationCoordinator
         var devices = (setup.Station(station)?.Resources ?? []).Select(assignment => setup.Device(assignment.Device)).OfType<DeviceConfig>().Distinct()
             .Where(device => !(device.Shared || !device.IsSimulation) || others.All(other => setup.Station(other)?.Resources.All(assignment => assignment.Device != device.Id) ?? true))
             .ToList();
-        return await SafeStateDevicesAsync(devices.Select(device => (d: device, DevicePool.InstanceKey(device, station))), cancellationToken, station).ConfigureAwait(false);
+        var keys = StationSafetyNetKeys(setup, station, coordinateSequences);
+        return await SafeStateDevicesAsync(devices.Select(device => (d: device, Key: DevicePool.InstanceKey(device, station)))
+            .Where(entry => keys.Contains(entry.Key)), cancellationToken, station).ConfigureAwait(false);
     }
 
     /// <summary>Alle angelegten Geräte in den sicheren Zustand (Beenden der Anwendung).</summary>
     public async Task<IReadOnlyList<string>> SafeStateAllAsync(CancellationToken cancellationToken = default)
     {
         var setup = Setup;
-        var stationTasks = setup.Stations.Select(station => RunStationShutdownAsync(station.Name, cancellationToken, forceShared: true)).ToArray();
+        var stationTasks = setup.Stations.Select(station => RunStationShutdownAsync(station.Name, cancellationToken, forceShared: true, coordinateSequences: true)).ToArray();
         var covered = setup.Stations.SelectMany(station => station.Resources.Select(resource => setup.Device(resource.Device))
             .OfType<DeviceConfig>().Select(device => DevicePool.InstanceKey(device, station.Name))).ToHashSet(StringComparer.Ordinal);
         var keys = Pool.Adapters.Keys.ToList();

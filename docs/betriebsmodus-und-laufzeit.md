@@ -218,6 +218,8 @@ Beispiel eines Abschnitts eines Prüfplatzes (die Ressourcen und Geräte müssen
 Geräte des Platzes als Sicherheitsnetz. Bei `false` ist die Sequenz allein verantwortlich; die globale Abschaltung
 überschreibt diesen Zustand nicht nachträglich. Geräte ohne Prüfplatzzuordnung erhalten weiterhin den globalen
 Abschaltversuch. Ohne `abschaltsequenz` bleibt die bisherige Geräteabschaltung erhalten.
+Bei einer globalen Abschaltung überlässt ein Platz ohne eigene Sequenz gemeinsam genutzte Geräte dem Platz mit
+konfigurierter Sequenz. Gepoolte Simulationsgeräte werden ebenfalls nur über diesen Geräteabschaltpfad behandelt.
 
 Für die Budgetprüfung zählt die Summe des größten Schrittbudgets jeder Gruppe, zuzüglich `JeGeraet` für das
 aktivierte Sicherheitsnetz. Zwei volle Durchläufe müssen einschließlich Vorbereitungs- und Prozessreserven in
