@@ -38,7 +38,7 @@ public sealed partial class DevelopmentWorkspaceTests
             VerifyVisualBlockProgramming(dispatcher);
             VerifyGraphWorkspace(dispatcher);
             VerifyConditionalGroups(dispatcher);
-            VerifySettingsPasswords();
+            VerifySettingsPasswords(dispatcher);
             VerifyLocalPasswordLogin(dispatcher);
             VerifyReleaseErrorLayout(dispatcher);
             VerifyProgramSources(dispatcher);
@@ -177,7 +177,7 @@ public sealed partial class DevelopmentWorkspaceTests
         public System.Data.Common.DbProviderFactory? Factory(Testumgebung.DatabaseAdapters.DatabaseProvider provider) => null;
     }
 
-    private static void VerifySettingsPasswords()
+    private static void VerifySettingsPasswords(System.Windows.Threading.Dispatcher dispatcher)
     {
         var folder = Path.Combine(Path.GetTempPath(), "tu-ui-settings-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -221,6 +221,7 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.NotEqual("detached", mqtt.Password);
             view.DataContext = shell;
             Assert.Equal("detached", mqtt.Password);
+            VerifyShutdownEditorKeyboard(shell, view, dispatcher);
         }
         finally
         {

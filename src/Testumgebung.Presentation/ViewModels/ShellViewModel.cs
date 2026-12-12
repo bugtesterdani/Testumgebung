@@ -103,6 +103,9 @@ public sealed partial class ShellViewModel : ObservableObject
         ConnectProjectEvents();
         StationsPage = new StationsViewModel(Coordinator, Editor, stationStore, _ui, () => Stations.Any(st => st.IsRunning),
             () => CanManage ? Session.User?.Upn : null, () => CanManage);
+        StationsPage.ShutdownAudited += (action, details) => Audit(Session.User?.Upn ?? Environment.UserName, action, details);
+        StationsPage.ShutdownStationRunning = name => Stations.Any(station => station.Name == name && (station.IsRunning || station.StartupBlocked));
+        Emergency.Changed += () => _ui.Post(StationsPage.RefreshShutdownAvailability);
         var accessStore = _identity.Store;
         SystemPage = CreateSystemPage();
         SelectionPage = CreateSelectionPage();
@@ -327,6 +330,8 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             if (eventArgs.PropertyName == nameof(StationViewModel.IsSimulation)) RaiseEmergencyAvailability();
             if (eventArgs.PropertyName == nameof(StationViewModel.CanStart)) PairedStations?.RaiseRunState();
+            if (eventArgs.PropertyName is nameof(StationViewModel.IsRunning) or nameof(StationViewModel.StartupBlocked))
+                StationsPage?.RefreshShutdownAvailability();
             if (ReferenceEquals(station, SelectedStation) && eventArgs.PropertyName == nameof(StationViewModel.IsRunning))
             {
                 ExecuteSelectedCommand?.RaiseCanExecuteChanged();
@@ -654,6 +659,7 @@ public sealed partial class ShellViewModel : ObservableObject
         AccessPage.RefreshSession();
         SystemPage.RefreshBackupRights();
         StationsPage.SaveCommand.RaiseCanExecuteChanged();
+        StationsPage.RefreshShutdownAvailability();
         HandlePausedOnSignOut();
         if (!Allowed(Page)) Page = ShellPage.Operator;
         OnPropertiesChanged(nameof(IsDeveloper), nameof(CanManage), nameof(ShowAccessNav), nameof(CanRelease), nameof(IsSignedIn), nameof(IsSigningIn), nameof(LoginError),

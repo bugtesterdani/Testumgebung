@@ -25,6 +25,7 @@ public static class ShutdownSequenceEditorValidation
     {
         try { ShutdownSequence.ValidateStep(setup, station, step); }
         catch (StationSetupException ex) { return ex.Message; }
+        if (step.Gruppe == int.MinValue || step.Gruppe == int.MaxValue) return "Ungültige Gruppennummer.";
         if (step.Zeitbudget < 0.1 || step.Art == ShutdownStepKind.WartenBis && step.Intervall < 0.1 ||
             step.Art == ShutdownStepKind.Warten && step.Dauer < 0.1)
             return "Zeiten müssen mindestens 0,1 Sekunden betragen.";

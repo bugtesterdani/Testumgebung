@@ -2,6 +2,8 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
+        <TextBlock Text="{Binding ShutdownUntestedHint}" TextWrapping="Wrap" Margin="0,0,0,8"
+                   Visibility="{Binding ShutdownUntestedHint, Converter={StaticResource NullVis}}" FontWeight="SemiBold"/>
         <Border Style="{StaticResource ErrorBox}" Margin="0,0,0,10" Visibility="{Binding EmergencyBlocked, Converter={StaticResource BoolVis}}">
             <StackPanel>
                 <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto">

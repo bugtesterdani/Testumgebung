@@ -8,6 +8,7 @@ public enum ShutdownStepStatus { Bestaetigt, Fehler, Zeitlimit, Uebersprungen }
 public sealed record ShutdownStepResult(string Station, ShutdownStep Step, ShutdownStepStatus Status, double? Messwert, string? Message)
 {
     public TimeSpan Duration { get; init; }
+    public bool WouldEscalate => !Confirmed && Step.BeiFehler == ShutdownFailureAction.Notabschaltung;
     public bool Confirmed => Status is ShutdownStepStatus.Bestaetigt or ShutdownStepStatus.Uebersprungen;
     public override string ToString() => $"Abschaltsequenz {Station}: {Step.Description} – {Status}" +
         (Messwert is { } value ? $"; Messwert {value:G17}" : "") + (Message is null ? "" : "; " + Message);

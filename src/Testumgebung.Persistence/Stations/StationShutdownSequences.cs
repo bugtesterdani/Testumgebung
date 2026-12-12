@@ -71,14 +71,18 @@ public sealed partial class StationCoordinator
         => step.Art == ShutdownStepKind.GeraetSicher ? step.Geraet : station.Resources.First(resource => resource.Name == step.Ressource).Device;
 
     private double? ExecuteShutdownStep(StationSetup setup, StationConfig station, ShutdownStep step,
-        CancellationToken token, Action<double> measured, Action checkAccess)
+        CancellationToken token, Action<double> measured, Action checkAccess, TestProject? project = null)
     {
         if (step.Art == ShutdownStepKind.Warten) return ShutdownSequenceRunner.Execute(step, null, "", token, checkAccess: checkAccess);
         var id = StepDevice(station, step);
         var key = DevicePool.InstanceKey(setup.Device(id)!, station.Name);
-        var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, _shutdownProject);
+        var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, project ?? _shutdownProject);
         try
         {
+            if (project is not null && adapter is Testumgebung.Hardware.SimulationAdapter simulation)
+                foreach (var assignment in station.Resources.Where(resource => resource.Device == id))
+                    if (Pool.FirstConfiguration(simulation, assignment.Channel))
+                        StationHardware.Configure(simulation, assignment, project, new Random(1), 1);
             var channel = step.Art == ShutdownStepKind.GeraetSicher ? "" : station.Resources.First(resource => resource.Name == step.Ressource).Channel;
             return ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess);
         }

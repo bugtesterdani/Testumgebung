@@ -89,3 +89,7 @@ Anzeigegrenzen beschreibt die [Ereignispumpe](../ereignispumpe.md).
 | `TESTUMGEBUNG_CXX` | fester C++-Compiler (cl.exe, clang++, g++) |
 | `TESTUMGEBUNG_ERGEBNISSE` | Ergebnisordner, solange keine Einstellungsdatei existiert |
 | `TESTUMGEBUNG_DB=aus` | ohne Datenbank, solange keine Einstellungsdatei existiert |
+
+## Abschaltsequenz je Prüfplatz
+
+Siehe [Abschaltsequenz einrichten und testen](abschaltsequenz.md).
