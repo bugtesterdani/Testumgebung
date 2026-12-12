@@ -101,11 +101,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ReleasesPage = CreateReleasesPage();
         AccessPage = new AccessSettingsViewModel(_identity, () => IsDeveloper);
         ConnectProjectEvents();
-        StationsPage = new StationsViewModel(Coordinator, Editor, stationStore, _ui, () => Stations.Any(st => st.IsRunning),
-            () => CanManage ? Session.User?.Upn : null, () => CanManage);
-        StationsPage.ShutdownAudited += Audit;
-        StationsPage.ShutdownStationRunning = name => Stations.Any(station => station.Name == name && (station.IsRunning || station.StartupBlocked));
-        Emergency.Changed += () => _ui.Post(StationsPage.RefreshShutdownAvailability);
+        StationsPage = CreateStationsPage(stationStore);
         var accessStore = _identity.Store;
         SystemPage = CreateSystemPage();
         SelectionPage = CreateSelectionPage();
@@ -618,6 +614,16 @@ public sealed partial class ShellViewModel : ObservableObject
     public void CheckInactivity()
     {
         if (Session.CheckInactivity()) _ui.Post(() => { if (!Allowed(Page)) Page = ShellPage.Operator; });
+    }
+
+    private StationsViewModel CreateStationsPage(StationSetupStore? stationStore)
+    {
+        var page = new StationsViewModel(Coordinator, Editor, stationStore, _ui, () => Stations.Any(st => st.IsRunning),
+            () => CanManage ? Session.User?.Upn : null, () => CanManage);
+        page.ShutdownAudited += Audit;
+        page.ShutdownStationRunning = name => Stations.Any(station => station.Name == name && (station.IsRunning || station.StartupBlocked));
+        Emergency.Changed += () => _ui.Post(page.RefreshShutdownAvailability);
+        return page;
     }
 
     private void OnStartupAcknowledged(string text)
