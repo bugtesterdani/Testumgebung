@@ -7,6 +7,7 @@ namespace Testumgebung.Persistence.Stations;
 public enum ShutdownStepStatus { Bestaetigt, Fehler, Zeitlimit, Uebersprungen }
 public sealed record ShutdownStepResult(string Station, ShutdownStep Step, ShutdownStepStatus Status, double? Messwert, string? Message)
 {
+    public TimeSpan Duration { get; init; }
     public bool Confirmed => Status is ShutdownStepStatus.Bestaetigt or ShutdownStepStatus.Uebersprungen;
     public override string ToString() => $"Abschaltsequenz {Station}: {Step.Description} – {Status}" +
         (Messwert is { } value ? $"; Messwert {value:G17}" : "") + (Message is null ? "" : "; " + Message);
@@ -29,7 +30,7 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
             var workers = group.Select(step => Start(station, step, emergency, token, Remaining(totalBudget, elapsed))).ToArray();
             foreach (var worker in workers)
             {
-                var result = Finish(station, worker);
+                var result = Finish(station, worker) with { Duration = worker.Elapsed.Elapsed };
                 results.Add(result);
                 try { report?.Invoke(result); }
                 catch (Exception ex) { Trace.TraceWarning("Abschaltdiagnose: " + ex.Message); }
