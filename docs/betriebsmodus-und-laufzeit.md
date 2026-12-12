@@ -177,3 +177,71 @@ sind vorhanden. Automatische Oberflächenüberwachung, ESC-Anbindung und vollst�
 Prozesskatalog folgen in den anschließenden P1-Arbeiten; ein geordneter frei
 konfigurierbarer Notabschaltzustand folgt separat. Der aktuelle Notabschaltzustand
 ist der sichere Zustand aller bereits angelegten Geräte.
+## Geordnete Abschaltsequenz je Prüfplatz
+
+In `pruefplaetze.json` kann jeder Prüfplatz unter `abschaltsequenz` eine eigene Abschaltung festlegen. Diese
+Rechnerkonfiguration gehört zum Prüfplatz, nicht zum geöffneten Prüfprogramm. Der Editor und ein separater Probelauf
+folgen in P2-2; bis dahin wird die Konfiguration in der JSON-Datei gepflegt und beim Laden/Speichern validiert.
+
+`schritte` enthält `art`, `gruppe`, `zeitbudget` (Sekunden) und `beiFehler` (`Weiter` oder `Notabschaltung`).
+Alle Schritte derselben ganzzahligen Gruppe starten parallel. Erst nach ihrem Abschluss bzw. Zeitlimit beginnt
+die nächste Gruppe, aufsteigend nach Gruppennummer. Ein einzelner Fehler oder ein Treiber, der das Abbruchtoken
+ignoriert, verhindert spätere Gruppen nicht. Späte Abschlüsse werden protokolliert und heben keine Sperre auf.
+
+| Art | Zusätzliche Felder | Bestätigung |
+|---|---|---|
+| `GeraetSicher` | `geraet`: zugeordnete Geräte-ID | Bestehender sicherer Zustand des Treibers, kein Messnachweis. |
+| `Setzen` | `ressource`: Zuordnungsname, `wert` | Schreibauftrag erfolgreich; noch kein Messnachweis. |
+| `Pruefen` | `ressource`, `bedingung`, `wert`, optional `toleranz` | Ein Messwert muss sofort die Bedingung erfüllen. |
+| `WartenBis` | wie `Pruefen`, zusätzlich `intervall` in Sekunden (Standard 0,1) | Zyklische Messung bis zur Bedingung oder zum Schrittzeitlimit. |
+| `Warten` | `dauer` in Sekunden | Wartezeit innerhalb des Schrittbudgets verstrichen. |
+
+Bedingungen sind `<`, `<=`, `>`, `>=` und `=`. Bei `=` gilt die absolute `toleranz` (Standard 0);
+ungültige oder nicht endliche Messwerte bestätigen keinen Zustand. Messprüfungen und Warteprüfungen melden
+den zuletzt gemessenen Wert auch bei einem Fehler oder Zeitlimit.
+
+Beispiel eines Abschnitts eines Prüfplatzes (die Ressourcen und Geräte müssen in dessen Zuordnung existieren):
+
+```json
+"abschaltsequenz": {
+  "schritte": [
+    { "name": "Quelle aus", "art": "GeraetSicher", "geraet": "quelle", "gruppe": 0, "zeitbudget": 2 },
+    { "name": "Entladung an", "art": "Setzen", "ressource": "Entladung", "wert": 1, "gruppe": 1, "zeitbudget": 0.5 },
+    { "name": "Spannung abwarten", "art": "WartenBis", "ressource": "Prueflingsspannung", "bedingung": "<", "wert": 5, "intervall": 0.1, "gruppe": 2, "zeitbudget": 10, "beiFehler": "Notabschaltung" },
+    { "name": "Prüfling trennen", "art": "Setzen", "ressource": "Prueflingsrelais", "wert": 0, "gruppe": 3, "zeitbudget": 0.5 }
+  ],
+  "abschliessendAlleGeraete": true
+}
+```
+
+`abschliessendAlleGeraete` ist standardmäßig `true`: nach der geordneten Sequenz folgt der sichere Zustand aller
+Geräte des Platzes als Sicherheitsnetz. Bei `false` ist die Sequenz allein verantwortlich; die globale Abschaltung
+überschreibt diesen Zustand nicht nachträglich. Geräte ohne Prüfplatzzuordnung erhalten weiterhin den globalen
+Abschaltversuch. Ohne `abschaltsequenz` bleibt die bisherige Geräteabschaltung erhalten.
+Bei einer globalen Abschaltung überlässt ein Platz ohne eigene Sequenz gemeinsam genutzte Geräte dem Platz mit
+konfigurierter Sequenz. Gepoolte Simulationsgeräte werden ebenfalls nur über diesen Geräteabschaltpfad behandelt.
+
+Für die Budgetprüfung zählt die Summe des größten Schrittbudgets jeder Gruppe, zuzüglich `JeGeraet` für das
+aktivierte Sicherheitsnetz. Zwei volle Durchläufe müssen einschließlich Vorbereitungs- und Prozessreserven in
+`Sicherheit.Notabschaltung.Gesamtbudget` passen. Reserviert werden drei Sekunden für Herzschlag/Abhängen,
+Zugriffsabbruch und Preemption sowie 0,1 Sekunden Ablaufreserve pro Durchlauf. Die Prozessbeendigung hat
+`GnadenfristProzesse + 3` Sekunden; da sie mit dem ersten Durchlauf parallel läuft, zählt hier der größere der beiden
+Zeitansätze. Ein Durchlauf berücksichtigt mindestens `JeGeraet` auch für übrige Adapter. Das erforderliche
+Gesamtbudget wird auf volle Sekunden aufgerundet. Andernfalls wird das Speichern abgelehnt und das erforderliche
+Mindestbudget genannt. Das Beispiel benötigt bei `JeGeraet = 2` und `GnadenfristProzesse = 2` mindestens 34 Sekunden.
+
+Die Sequenz läuft nach den Exit-Gruppen bei normalem Ende, Fehlerende und Werkerabbruch sowie beim Programmstart
+und Beenden. Bei PC-Notabschaltung läuft sie für alle Plätze parallel in beiden Abschaltdurchläufen; Exit-Gruppen
+des Prüfprogramms werden dabei weiterhin übersprungen. App-Absturz und Abmeldung versuchen denselben Notfallpfad
+innerhalb ihres kurzen Gesamtbudgets. Im normalen Modus werden gemeinsame Geräte ausgelassen, wenn ein anderer
+laufender Prüfplatz sie benötigt; im Notfall werden sie immer angesprochen.
+
+Ein fehlgeschlagener Schritt mit `beiFehler: Notabschaltung` löst im normalen Modus die PC-weite Notabschaltung
+mit Ursache „Abschaltsequenz … nicht bestätigt“ aus. Im Notfallmodus wird nur weitergemacht. Nicht bestätigte
+Abschaltungen sperren den Platz auch ohne eigene Sequenz. Die Sperre wird nur durch einen Werker mit Begründung
+quittiert und protokolliert; noch laufende Gerätezugriffe bleiben selbst danach bis zu ihrem tatsächlichen Ende gesperrt.
+
+Jeder Schritt erscheint im Stationsprotokoll. Die Abschaltdiagnostik des Laufendes wird dem letzten Prüflingsergebnis
+als `Diagnostic` mit Ergebnis und gegebenenfalls Messwert angehängt, bevor dieses gespeichert wird. Frühere
+Prüflingsergebnisse werden spätestens beim Start des nächsten Prüflings weitergegeben. Start-/App-Abschaltungen
+ohne zugehörigen Prüflingslauf erzeugen keine künstlichen Prüfergebnisse.

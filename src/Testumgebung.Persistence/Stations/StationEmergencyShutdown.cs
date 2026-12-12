@@ -37,6 +37,34 @@ public sealed partial class StationCoordinator
     /// <summary>No Task.Run, async timers or pool continuations: invoke every adapter on its own emergency thread.</summary>
     public IReadOnlyList<string> SafeStateAllEmergency(TimeSpan? budget = null, TimeSpan? deviceBudget = null)
     {
+        var setup = Setup;
+        var limit = budget ?? TimeSpan.FromSeconds(setup.Sicherheit.Notabschaltung.Gesamtbudget);
+        if (limit < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(budget));
+        if (deviceBudget is { } perDevice && (perDevice < TimeSpan.Zero || perDevice > TimeSpan.FromHours(1))) throw new ArgumentOutOfRangeException(nameof(deviceBudget));
+        if (!setup.Stations.Any(station => station.Abschaltsequenz is not null)) return SafeStateRemainingEmergency(limit, deviceBudget);
+        var covered = setup.Stations.SelectMany(station => station.Resources.Select(resource => setup.Device(resource.Device)).OfType<DeviceConfig>()
+            .Select(device => DevicePool.InstanceKey(device, station.Name))).ToHashSet(StringComparer.Ordinal);
+        var watch = Stopwatch.StartNew();
+        var problems = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var workers = setup.Stations.Select(station => new Thread(() =>
+        {
+            foreach (var problem in SafeStateStationEmergency(station.Name, limit)) problems.Enqueue(problem);
+        }) { IsBackground = true, Name = "Abschaltsequenz " + station.Name }).ToList();
+        workers.Add(new Thread(() =>
+        {
+            try { foreach (var problem in SafeStateRemainingEmergency(limit, deviceBudget, covered)) problems.Enqueue(problem); }
+            catch (Exception ex) { problems.Enqueue("Übrige Geräte: " + ex.Message); }
+        }) { IsBackground = true, Name = "Übrige Geräte abschalten" });
+        foreach (var worker in workers)
+            try { worker.Start(); } catch (Exception ex) { problems.Enqueue(worker.Name + ": " + ex.Message); }
+        foreach (var worker in workers)
+            if ((worker.ThreadState & System.Threading.ThreadState.Unstarted) == 0 && !worker.Join(limit > watch.Elapsed ? limit - watch.Elapsed : TimeSpan.Zero)) problems.Enqueue(worker.Name + ": Zeitlimit; nicht bestätigt.");
+        return problems.ToArray();
+    }
+
+    private IReadOnlyList<string> SafeStateRemainingEmergency(TimeSpan? budget = null, TimeSpan? deviceBudget = null,
+        IReadOnlySet<string>? keys = null, bool include = false)
+    {
         var limit = budget ?? TimeSpan.FromSeconds(Setup.Sicherheit.Notabschaltung.Gesamtbudget);
         var perDevice = deviceBudget ?? TimeSpan.FromSeconds(Setup.Sicherheit.Notabschaltung.JeGeraet);
         if (limit < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(budget));
@@ -48,6 +76,7 @@ public sealed partial class StationCoordinator
         var problems = new List<string>();
         foreach (var (key, adapter) in Pool.Adapters)
         {
+            if (keys is not null && keys.Contains(key) != include) continue;
             var name = setup.Device(key.Contains('/') ? key[(key.IndexOf('/') + 1)..] : key)?.Name ?? key;
             if (adapter is not ISafeStateAdapter safe)
             { problems.Add($"{name}: Adapter unterstützt keinen bestätigbaren sicheren Zustand."); continue; }

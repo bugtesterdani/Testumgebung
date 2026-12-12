@@ -13,12 +13,23 @@ public sealed class EmergencyStopException(string message) : Exception(message);
 
 public sealed record EmergencyStopOptions
 {
+    public const int PreparationBudgetSeconds = 1;
+    public const int ProcessCleanupReserveSeconds = 3;
+    public const double ShutdownRoundReserveSeconds = 0.1;
     public int OberflaecheOhneAntwort { get; init; } = 5;
     public int KarenzNachAbbruch { get; init; } = 3;
     public int AbbruchHoechstdauer { get; init; } = 30;
     public int Gesamtbudget { get; init; } = 15;
     public int JeGeraet { get; init; } = 5;
     public int GnadenfristProzesse { get; init; } = 2;
+
+    /// <summary>Preparation (heartbeat/fencing share one budget, then cancellation and preemption),
+    /// followed by two complete rounds. Process termination overlaps the first round.</summary>
+    public double MinimumShutdownBudget(double sequenceSeconds)
+    {
+        var round = Math.Max(sequenceSeconds, JeGeraet) + ShutdownRoundReserveSeconds;
+        return Math.Ceiling(3 * PreparationBudgetSeconds + Math.Max(round, GnadenfristProzesse + ProcessCleanupReserveSeconds) + round);
+    }
 
     public void Validate()
     {

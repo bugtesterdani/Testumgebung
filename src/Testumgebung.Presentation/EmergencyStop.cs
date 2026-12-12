@@ -92,11 +92,11 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
         var processResults = new ConcurrentQueue<ProcessTerminationResult>();
         try
         {
-            Attempt("Hardware-Herzschlag stoppen", StopHardwareHeartbeat, TimeSpan.FromSeconds(1), problems);
+            Attempt("Hardware-Herzschlag stoppen", StopHardwareHeartbeat, TimeSpan.FromSeconds(EmergencyStopOptions.PreparationBudgetSeconds), problems);
             var endings = runs.Select(run => Worker("Lauf abhängen " + run.RunId, () => run.EmergencyStop(cause))).ToArray();
-            JoinAll(endings, Remaining(watch, TimeSpan.FromSeconds(1)), problems);
-            Attempt("Gerätezugriffe abbrechen", CancelDeviceAccesses, TimeSpan.FromSeconds(1), problems);
-            problems.AddRange(coordinator.PreemptAllEmergency(cause.ToString(), Min(TimeSpan.FromSeconds(1), Remaining(watch, budget))));
+            JoinAll(endings, Remaining(watch, TimeSpan.FromSeconds(EmergencyStopOptions.PreparationBudgetSeconds)), problems);
+            Attempt("Gerätezugriffe abbrechen", CancelDeviceAccesses, TimeSpan.FromSeconds(EmergencyStopOptions.PreparationBudgetSeconds), problems);
+            problems.AddRange(coordinator.PreemptAllEmergency(cause.ToString(), Min(TimeSpan.FromSeconds(EmergencyStopOptions.PreparationBudgetSeconds), Remaining(watch, budget))));
             var processesStarted = watch.Elapsed;
             var grace = TimeSpan.FromSeconds(options.GnadenfristProzesse);
             var processes = new[]
@@ -106,7 +106,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
             };
             first = SafeRound(runs, Remaining(watch, budget), options);
             foreach (var problem in first) QueueLog(new InvalidOperationException("Erster Abschaltversuch: " + problem));
-            var processRemaining = grace + TimeSpan.FromSeconds(3) - (watch.Elapsed - processesStarted);
+            var processRemaining = grace + TimeSpan.FromSeconds(EmergencyStopOptions.ProcessCleanupReserveSeconds) - (watch.Elapsed - processesStarted);
             JoinAll(processes, Min(processRemaining > TimeSpan.Zero ? processRemaining : TimeSpan.Zero, Remaining(watch, budget)), problems);
             problems.AddRange(processResults.Where(result => result.Status == ProcessTerminationStatus.Error)
                 .Select(result => $"{result.Name} (PID {result.ProcessId}): {result.Error}"));
@@ -135,18 +135,19 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
 
     private IReadOnlyList<string> SafeRound(IReadOnlyList<TestRun> runs, TimeSpan remaining, EmergencyStopOptions options)
     {
-        var budget = Min(remaining, TimeSpan.FromSeconds(options.JeGeraet + 0.1));
+        var budget = Min(remaining, coordinator.ShutdownRoundBudget + TimeSpan.FromSeconds(EmergencyStopOptions.ShutdownRoundReserveSeconds));
         var deviceBudget = Min(remaining, TimeSpan.FromSeconds(options.JeGeraet));
         var problems = new List<string>();
         IReadOnlyList<string> pooled = [];
         var poolCompleted = 0;
         var pool = Worker("Geräte aller Prüfplätze", () =>
         {
-            pooled = coordinator.SafeStateAllEmergency(deviceBudget, deviceBudget);
+            pooled = coordinator.SafeStateAllEmergency(budget, deviceBudget);
             Volatile.Write(ref poolCompleted, 1);
         });
         var simulations = runs.SelectMany(run => run.Options.Hardware?.Bindings ?? []).Select(binding => binding.Adapter)
             .OfType<Testumgebung.Hardware.SimulationAdapter>().Distinct()
+            .Where(adapter => !coordinator.Pool.ContainsAdapter(adapter))
             .Select(adapter => Worker(adapter.Name, () => adapter.SafeStateAsync(default).GetAwaiter().GetResult())).ToArray();
         JoinAll(simulations.Prepend(pool), budget, problems);
         problems.AddRange(pooled);

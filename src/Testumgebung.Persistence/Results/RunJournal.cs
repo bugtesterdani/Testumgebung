@@ -62,6 +62,7 @@ public sealed class RunJournal(string folder)
     };
 
     private readonly HashSet<string> _open = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
 
     public string Folder { get; } = folder;
@@ -101,6 +102,28 @@ public sealed class RunJournal(string folder)
         lock (_gate) _open.Remove(path);
     }
 
+    /// <summary>Exclude a completed result awaiting submission/storage from recovery in this process.
+    /// The lease is in-memory only: after a crash the journal remains recoverable.</summary>
+    public IDisposable KeepPending(string runId)
+    {
+        var path = PathFor(runId);
+        lock (_gate) _pending[path] = _pending.GetValueOrDefault(path) + 1;
+        return new PendingLease(this, path);
+    }
+    private void ReleasePending(string path)
+    {
+        lock (_gate)
+        {
+            if (_pending[path] == 1) _pending.Remove(path);
+            else _pending[path]--;
+        }
+    }
+    private sealed class PendingLease(RunJournal owner, string path) : IDisposable
+    {
+        private RunJournal? _owner = owner;
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.ReleasePending(path);
+    }
+
     /// <summary>Prüflingstest vollständig gespeichert → Journal entfernen.</summary>
     public void Complete(string runId)
     {
@@ -114,12 +137,12 @@ public sealed class RunJournal(string folder)
         }
     }
 
-    /// <summary>Journale ohne aktiven Schreiber (dieses Programm) – älteste zuerst.</summary>
+    /// <summary>Journale ohne aktiven Schreiber oder ausstehende Ergebnisübergabe/-speicherung (dieses Programm) – älteste zuerst.</summary>
     public IReadOnlyList<IncompleteRun> FindIncomplete()
     {
         if (!Directory.Exists(Folder)) return [];
         string[] open;
-        lock (_gate) open = [.. _open];
+        lock (_gate) open = [.. _open, .. _pending.Keys];
         var list = new List<IncompleteRun>();
         foreach (var path in Directory.EnumerateFiles(Folder, "*" + Extension))
         {
