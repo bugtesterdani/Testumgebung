@@ -68,7 +68,7 @@ public sealed class ShutdownEditorTests
         var (project, coordinator) = Fixture();
         var manager = false;
         var page = new StationsViewModel(coordinator, new(project), null, new ImmediateDispatcher(), () => false, canManage: () => manager);
-        var audit = new List<string>(); page.ShutdownAudited += (action, details) => audit.Add(action + " " + details);
+        var audit = new List<string>(); page.ShutdownAudited += (_, action, details) => audit.Add(action + " " + details);
         page.ShutdownEnabled = true; Assert.False(page.ShutdownEnabled);
         manager = true;
         page.ShutdownEnabled = true; page.ShutdownFinalSafety = false;
@@ -171,5 +171,22 @@ public sealed class ShutdownEditorTests
         Assert.True(report.Steps[1].Confirmed);
         Assert.False(coordinator.EmergencyBlocked);
         Assert.True(timer.Elapsed < TimeSpan.FromSeconds(3));
+    }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Test_refuses_devices_in_use_by_other_station(bool shared)
+    {
+        var (project, coordinator) = Fixture();
+        var device = coordinator.Setup.Devices[0];
+        device.Shared = shared;
+        if (!shared) { device.Adapter = KeysightAc6800Source.AdapterName; device.Model = "AC6802B"; }
+        var config = coordinator.Setup.Stations[0];
+        config.Abschaltsequenz = new() { Schritte = [new() { Geraet = "d" }] };
+        coordinator.Setup.Stations.Add(new() { Name = "B", Resources = [new() { Name = "Quelle", Device = "d", Channel = "OUT" }] });
+        Assert.Null(coordinator.TryBeginRun("B", project.Definition));
+        Assert.Contains("Gemeinsames Gerät", coordinator.ShutdownTestRefusal("A"));
+        coordinator.EndRun("B");
+        Assert.Null(coordinator.ShutdownTestRefusal("A"));
     }
 }

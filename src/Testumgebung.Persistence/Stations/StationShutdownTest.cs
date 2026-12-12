@@ -19,8 +19,8 @@ public sealed partial class StationCoordinator
             if (_running.ContainsKey(station) || _shutdownStations.Count > 0) return "Prüfung oder Abschaltung läuft.";
             if (StartupProblems(station).Count > 0) return "Abschaltabweichung nicht quittiert.";
             if (Pool.PendingShutdown(_setup, station) is { } pending) return pending;
-            if (StationDeviceKeys(_setup, _setup.Station(station)).Any(key =>
-                _running.Keys.Any(other => StationDeviceKeys(_setup, _setup.Station(other)).Contains(key))))
+            if ((_setup.Station(station)?.Resources ?? []).Select(resource => _setup.Device(resource.Device))
+                .OfType<DeviceConfig>().Any(device => (device.Shared || !device.IsSimulation) && UsedElsewhere(_setup, station, device.Id)))
                 return "Gemeinsames Gerät wird von einem laufenden Prüfplatz genutzt.";
             return null;
         }

@@ -56,7 +56,7 @@ public sealed partial class StationsViewModel
     public RelayCommand MoveShutdownDownCommand { get; private set; } = null!;
     public RelayCommand SortShutdownCommand { get; private set; } = null!;
     public RelayCommand ShutdownTemplateCommand { get; private set; } = null!;
-    public event Action<string, string>? ShutdownAudited;
+    public event Action<string, string, string>? ShutdownAudited;
     public Func<bool>? ConfirmRealShutdownTest { get; set; }
     public RelayCommand TestShutdownCommand { get; private set; } = null!;
 
@@ -158,6 +158,7 @@ public sealed partial class StationsViewModel
     public async Task TestShutdownAsync()
     {
         if (!CanTestShutdown || SelectedStation is not { } station) return;
+        string actor = _wearResetUser?.Invoke() ?? Environment.UserName;
         bool real = _coordinator.ShutdownTestUsesRealDevices(station);
         if (real && ConfirmRealShutdownTest?.Invoke() != true) return;
         if (!CanTestShutdown || SelectedStation != station) return;
@@ -167,21 +168,21 @@ public sealed partial class StationsViewModel
             var report = await _coordinator.TestShutdownAsync(station, Project, ShutdownEmergencyTest, real, setup => _store?.Save(setup));
             foreach (var item in report.Steps) ShutdownResults.Add(item);
             ShutdownTestStatus = report.Success ? "Abschaltsequenz erfolgreich getestet." : "Abschaltsequenz nicht bestätigt.";
-            ShutdownAudited?.Invoke("Abschaltsequenz getestet", $"{station}; {report.Time:O}; Notfallmodus={report.EmergencyMode}; {ShutdownTestStatus}; " + string.Join("; ", report.Steps));
+            ShutdownAudited?.Invoke(actor, "Abschaltsequenz getestet", $"{station}; {report.Time:O}; Notfallmodus={report.EmergencyMode}; {ShutdownTestStatus}; " + string.Join("; ", report.Steps));
             if (_draft.Station(station) is { } config) config.AbschaltsequenzTestHash = _coordinator.Setup.Station(station)?.AbschaltsequenzTestHash;
         }
-        catch (Exception ex) { ShutdownTestStatus = ex.Message; ShutdownAudited?.Invoke("Abschaltsequenz-Test fehlgeschlagen", $"{station}; {DateTimeOffset.UtcNow:O}; {ex.Message}"); }
+        catch (Exception ex) { ShutdownTestStatus = ex.Message; ShutdownAudited?.Invoke(actor, "Abschaltsequenz-Test fehlgeschlagen", $"{station}; {DateTimeOffset.UtcNow:O}; {ex.Message}"); }
         finally { _shutdownTesting = false; RefreshShutdown(); }
     }
     private void AuditShutdownChanges(StationSetup before, StationSetup after)
     {
         foreach (var removed in before.Stations.Where(station => station.Abschaltsequenz is not null && after.Station(station.Name) is null))
-            ShutdownAudited?.Invoke("Abschaltsequenz entfernt", $"{removed.Name}: Prüfplatz entfernt.");
+            ShutdownAudited?.Invoke(_wearResetUser?.Invoke() ?? Environment.UserName, "Abschaltsequenz entfernt", $"{removed.Name}: Prüfplatz entfernt.");
         foreach (var station in after.Stations)
         {
             var previous = before.Station(station.Name)?.Abschaltsequenz;
             if (JsonSerializer.Serialize(previous) == JsonSerializer.Serialize(station.Abschaltsequenz)) continue;
-            ShutdownAudited?.Invoke("Abschaltsequenz geändert", $"{station.Name}: {previous?.Schritte.Count ?? 0} → {station.Abschaltsequenz?.Schritte.Count ?? 0} Schritte; " + JsonSerializer.Serialize(station.Abschaltsequenz));
+            ShutdownAudited?.Invoke(_wearResetUser?.Invoke() ?? Environment.UserName, "Abschaltsequenz geändert", $"{station.Name}: {previous?.Schritte.Count ?? 0} → {station.Abschaltsequenz?.Schritte.Count ?? 0} Schritte; " + JsonSerializer.Serialize(station.Abschaltsequenz));
         }
     }
 }

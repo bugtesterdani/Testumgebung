@@ -103,7 +103,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ConnectProjectEvents();
         StationsPage = new StationsViewModel(Coordinator, Editor, stationStore, _ui, () => Stations.Any(st => st.IsRunning),
             () => CanManage ? Session.User?.Upn : null, () => CanManage);
-        StationsPage.ShutdownAudited += (action, details) => Audit(Session.User?.Upn ?? Environment.UserName, action, details);
+        StationsPage.ShutdownAudited += Audit;
         StationsPage.ShutdownStationRunning = name => Stations.Any(station => station.Name == name && (station.IsRunning || station.StartupBlocked));
         Emergency.Changed += () => _ui.Post(StationsPage.RefreshShutdownAvailability);
         var accessStore = _identity.Store;

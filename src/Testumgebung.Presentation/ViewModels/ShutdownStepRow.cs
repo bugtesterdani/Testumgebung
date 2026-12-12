@@ -18,12 +18,12 @@ public sealed class ShutdownStepRow(ShutdownStep step, Func<ShutdownStepKind, IR
     public bool HasInterval => Art == ShutdownStepKind.WartenBis;
     public bool HasDuration => Art == ShutdownStepKind.Warten;
     public string Name { get => Step.Name; set => Change(() => Step.Name = value); }
-    public ShutdownStepKind Art { get => Step.Art; set => Change(() => Step.Art = value); }
+    public ShutdownStepKind Art { get => Step.Art; set { if (Step.Art != value) Change(() => Step.Art = value); } }
     public ShutdownFailureAction BeiFehler { get => Step.BeiFehler; set => Change(() => Step.BeiFehler = value); }
     public string Target
     {
         get => Art == ShutdownStepKind.GeraetSicher ? Step.Geraet : Step.Ressource;
-        set => Change(() => { if (Art == ShutdownStepKind.GeraetSicher) Step.Geraet = value ?? ""; else Step.Ressource = value ?? ""; });
+        set { if (value is not null && value != Target) Change(() => { if (Art == ShutdownStepKind.GeraetSicher) Step.Geraet = value; else Step.Ressource = value; }); }
     }
     public string Gruppe
     {
@@ -45,7 +45,7 @@ public sealed class ShutdownStepRow(ShutdownStep step, Func<ShutdownStepKind, IR
     {
         var next = targets(Art);
         if (!_targets.SequenceEqual(next)) { _targets = next; OnPropertyChanged(nameof(Targets)); }
-        OnPropertiesChanged(nameof(Name), nameof(Art), nameof(BeiFehler), nameof(Target),
+        OnPropertiesChanged(nameof(Target),
             nameof(HasTarget), nameof(HasValue), nameof(HasCondition), nameof(HasInterval), nameof(HasDuration));
     }
 }

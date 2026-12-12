@@ -33,6 +33,7 @@ public sealed partial class DevelopmentWorkspaceTests
             var kind = Descendants(grid).OfType<ComboBox>().Single(combo => AutomationProperties.GetName(combo) == "Schrittart");
             Assert.True(kind.Focusable);
             Assert.True(kind.IsEnabled);
+            Assert.Same(row, kind.DataContext);
             kind.Focus();
             kind.SelectedItem = ShutdownStepKind.Setzen;
             Sta.Flush(dispatcher);

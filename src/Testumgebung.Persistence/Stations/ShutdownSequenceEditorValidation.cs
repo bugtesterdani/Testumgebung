@@ -46,6 +46,7 @@ public static class ShutdownSequenceEditorValidation
             string.Equals(channel.Name, assignment.Channel, StringComparison.OrdinalIgnoreCase));
         var sim = project.Simulation.FirstOrDefault(resource => resource.Name == assignment.Name);
         if (project.SimulationComm.Any(resource => resource.Name == assignment.Name)) return null;
-        return new(assignment.Channel, sim?.Unit ?? "", sim?.Min ?? double.MinValue, sim?.Max ?? double.MaxValue, ChannelAccess.ReadWrite, "");
+        var output = project.SimulationOutputs.FirstOrDefault(resource => resource.Name == assignment.Name);
+        return new(assignment.Channel, sim?.Unit ?? output?.Unit ?? "", sim?.Min ?? output?.Min ?? double.MinValue, sim?.Max ?? output?.Max ?? double.MaxValue, ChannelAccess.ReadWrite, "");
     }
 }
