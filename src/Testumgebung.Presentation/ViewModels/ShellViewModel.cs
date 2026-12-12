@@ -101,8 +101,7 @@ public sealed partial class ShellViewModel : ObservableObject
         ReleasesPage = CreateReleasesPage();
         AccessPage = new AccessSettingsViewModel(_identity, () => IsDeveloper);
         ConnectProjectEvents();
-        StationsPage = new StationsViewModel(Coordinator, Editor, stationStore, _ui, () => Stations.Any(st => st.IsRunning),
-            () => CanManage ? Session.User?.Upn : null, () => CanManage);
+        StationsPage = CreateStationsPage(stationStore);
         var accessStore = _identity.Store;
         SystemPage = CreateSystemPage();
         SelectionPage = CreateSelectionPage();
@@ -338,6 +337,16 @@ public sealed partial class ShellViewModel : ObservableObject
         };
         station.StorageReports.CollectionChanged += (_, _) => Results?.Refresh();
         ConnectStationDebugger(station);
+        ConnectStationShutdownEditor(station);
+    }
+
+    private void ConnectStationShutdownEditor(StationViewModel station)
+    {
+        station.PropertyChanged += (_, eventArgs) =>
+        {
+            if (eventArgs.PropertyName is nameof(StationViewModel.IsRunning) or nameof(StationViewModel.StartupBlocked))
+                StationsPage?.RefreshShutdownAvailability();
+        };
     }
 
     private void ConnectStationDebugger(StationViewModel station)
@@ -615,6 +624,16 @@ public sealed partial class ShellViewModel : ObservableObject
         if (Session.CheckInactivity()) _ui.Post(() => { if (!Allowed(Page)) Page = ShellPage.Operator; });
     }
 
+    private StationsViewModel CreateStationsPage(StationSetupStore? stationStore)
+    {
+        var page = new StationsViewModel(Coordinator, Editor, stationStore, _ui, () => Stations.Any(st => st.IsRunning),
+            () => CanManage ? Session.User?.Upn : null, () => CanManage);
+        page.ShutdownAudited += Audit;
+        page.ShutdownStationRunning = name => Stations.Any(station => station.Name == name && (station.IsRunning || station.StartupBlocked));
+        Emergency.Changed += () => _ui.Post(page.RefreshShutdownAvailability);
+        return page;
+    }
+
     private void OnStartupAcknowledged(string text)
         => Audit(Session.User?.Upn ?? Environment.UserName, text.Contains(": Abschaltzustand quittiert", StringComparison.Ordinal) ? "Abschaltzustand quittiert" : "Startabschaltung quittiert", text);
 
@@ -654,6 +673,7 @@ public sealed partial class ShellViewModel : ObservableObject
         AccessPage.RefreshSession();
         SystemPage.RefreshBackupRights();
         StationsPage.SaveCommand.RaiseCanExecuteChanged();
+        StationsPage.RefreshShutdownAvailability();
         HandlePausedOnSignOut();
         if (!Allowed(Page)) Page = ShellPage.Operator;
         OnPropertiesChanged(nameof(IsDeveloper), nameof(CanManage), nameof(ShowAccessNav), nameof(CanRelease), nameof(IsSignedIn), nameof(IsSigningIn), nameof(LoginError),

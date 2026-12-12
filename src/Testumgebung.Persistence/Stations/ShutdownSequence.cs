@@ -40,7 +40,7 @@ public sealed class ShutdownSequence
             Fail(station, $"Zeitbudget {worst:0.###} s je Durchlauf benötigt zusätzlich Reserven für Vorbereitung und Prozessbeendigung. Gesamtbudget der Notabschaltung auf mindestens {minimum:0} s erhöhen.");
     }
 
-    private static void ValidateStep(StationSetup setup, StationConfig station, ShutdownStep step)
+    public static void ValidateStep(StationSetup setup, StationConfig station, ShutdownStep step)
     {
         if (step is null) { Fail(station, "Leerer Schritt."); return; }
         if (!Enum.IsDefined(step.Art) || !Enum.IsDefined(step.BeiFehler)) Fail(station, "Unbekannte Schrittart oder Fehleraktion.");

@@ -180,8 +180,7 @@ ist der sichere Zustand aller bereits angelegten Geräte.
 ## Geordnete Abschaltsequenz je Prüfplatz
 
 In `pruefplaetze.json` kann jeder Prüfplatz unter `abschaltsequenz` eine eigene Abschaltung festlegen. Diese
-Rechnerkonfiguration gehört zum Prüfplatz, nicht zum geöffneten Prüfprogramm. Der Editor und ein separater Probelauf
-folgen in P2-2; bis dahin wird die Konfiguration in der JSON-Datei gepflegt und beim Laden/Speichern validiert.
+Rechnerkonfiguration gehört zum Prüfplatz, nicht zum geöffneten Prüfprogramm. Die Konfiguration wird unter Einstellungen → Sicherheit → Abschaltsequenz je Prüfplatz bearbeitet, validiert und separat getestet. Siehe [Einrichtung und Test](handbuch/abschaltsequenz.md).
 
 `schritte` enthält `art`, `gruppe`, `zeitbudget` (Sekunden) und `beiFehler` (`Weiter` oder `Notabschaltung`).
 Alle Schritte derselben ganzzahligen Gruppe starten parallel. Erst nach ihrem Abschluss bzw. Zeitlimit beginnt

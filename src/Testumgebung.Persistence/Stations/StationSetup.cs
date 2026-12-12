@@ -80,6 +80,7 @@ public sealed class StationConfig
     public string Name { get; set; } = "";
     public List<ResourceAssignment> Resources { get; set; } = [];
     public ShutdownSequence? Abschaltsequenz { get; set; }
+    public string? AbschaltsequenzTestHash { get; set; }
 
     /// <summary>Auswahl- und Auftragsablauf (Abschnitt 5); null = der Prüfplatz prüft den geöffneten bzw. freigegebenen Ablauf.</summary>
     public SelectionConfig? Selection { get; set; }

@@ -232,12 +232,16 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         _showAllMeasurements = _layout.ShowAllMeasurements;
         if (coordinator is not null)
         {
+            coordinator.SetupChanged += () => _ui.Post(() => OnPropertyChanged(nameof(ShutdownUntestedHint)));
+            coordinator.SafetyChanged += station => { if (station == Name) _ui.Post(() => OnPropertyChanged(nameof(ShutdownUntestedHint))); };
             coordinator.SafetyChanged += station => { if (station == Name) _ui.PostBackground(() => RefreshStartupSafety(_incompleteBeforeStartup)); };
             coordinator.ShutdownStepCompleted += OnShutdownStep;
         }
     }
 
     public string Name { get; }
+    public string? ShutdownUntestedHint => _coordinator?.Setup is { } setup && setup.Station(Name) is { } station &&
+        ShutdownSequenceEditorValidation.NeedsTest(setup, station) ? "Abschaltsequenz geändert, noch nicht getestet" : null;
     public DebugViewModel Debug { get; }
     public RelayCommand StartCommand { get; }
     public RelayCommand AbortCommand { get; }
