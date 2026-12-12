@@ -166,13 +166,17 @@ public sealed partial class StationsViewModel
         try
         {
             var report = await _coordinator.TestShutdownAsync(station, Project, ShutdownEmergencyTest, real, setup => _store?.Save(setup));
-            foreach (var item in report.Steps) ShutdownResults.Add(item);
-            ShutdownTestStatus = report.Success ? "Abschaltsequenz erfolgreich getestet." : "Abschaltsequenz nicht bestätigt.";
-            ShutdownAudited?.Invoke(actor, "Abschaltsequenz getestet", $"{station}; {report.Time:O}; Notfallmodus={report.EmergencyMode}; {ShutdownTestStatus}; " + string.Join("; ", report.Steps));
-            if (_draft.Station(station) is { } config) config.AbschaltsequenzTestHash = _coordinator.Setup.Station(station)?.AbschaltsequenzTestHash;
+            ShowShutdownReport(station, actor, report);
         }
         catch (Exception ex) { ShutdownTestStatus = ex.Message; ShutdownAudited?.Invoke(actor, "Abschaltsequenz-Test fehlgeschlagen", $"{station}; {DateTimeOffset.UtcNow:O}; {ex.Message}"); }
         finally { _shutdownTesting = false; RefreshShutdown(); }
+    }
+    private void ShowShutdownReport(string station, string actor, ShutdownTestReport report)
+    {
+        foreach (var item in report.Steps) ShutdownResults.Add(item);
+        ShutdownTestStatus = report.Success ? "Abschaltsequenz erfolgreich getestet." : "Abschaltsequenz nicht bestätigt.";
+        ShutdownAudited?.Invoke(actor, "Abschaltsequenz getestet", $"{station}; {report.Time:O}; Notfallmodus={report.EmergencyMode}; {ShutdownTestStatus}; " + string.Join("; ", report.Steps));
+        if (_draft.Station(station) is { } config) config.AbschaltsequenzTestHash = _coordinator.Setup.Station(station)?.AbschaltsequenzTestHash;
     }
     private void AuditShutdownChanges(StationSetup before, StationSetup after)
     {

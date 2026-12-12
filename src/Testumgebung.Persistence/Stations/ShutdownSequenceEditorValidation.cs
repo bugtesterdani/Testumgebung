@@ -25,11 +25,21 @@ public static class ShutdownSequenceEditorValidation
     {
         try { ShutdownSequence.ValidateStep(setup, station, step); }
         catch (StationSetupException ex) { return ex.Message; }
+        if (TimingError(step) is { } error) return error;
+        return step.Art is ShutdownStepKind.Warten or ShutdownStepKind.GeraetSicher ? null : ChannelError(setup, station, step, project);
+    }
+
+    private static string? TimingError(ShutdownStep step)
+    {
         if (step.Gruppe == int.MinValue || step.Gruppe == int.MaxValue) return "Ungültige Gruppennummer.";
         if (step.Zeitbudget < 0.1 || step.Art == ShutdownStepKind.WartenBis && step.Intervall < 0.1 ||
             step.Art == ShutdownStepKind.Warten && step.Dauer < 0.1)
             return "Zeiten müssen mindestens 0,1 Sekunden betragen.";
-        if (step.Art is ShutdownStepKind.Warten or ShutdownStepKind.GeraetSicher) return null;
+        return null;
+    }
+
+    private static string? ChannelError(StationSetup setup, StationConfig station, ShutdownStep step, TestProject project)
+    {
         var assignment = station.Resources.First(resource => resource.Name == step.Ressource);
         var device = setup.Device(assignment.Device);
         if (device is null) return "Gerät fehlt.";
