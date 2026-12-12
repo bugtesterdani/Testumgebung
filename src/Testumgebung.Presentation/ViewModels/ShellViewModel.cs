@@ -616,7 +616,7 @@ public sealed partial class ShellViewModel : ObservableObject
     }
 
     private void OnStartupAcknowledged(string text)
-        => Audit(Session.User?.Upn ?? Environment.UserName, "Startabschaltung quittiert", text);
+        => Audit(Session.User?.Upn ?? Environment.UserName, text.Contains(": Abschaltzustand quittiert", StringComparison.Ordinal) ? "Abschaltzustand quittiert" : "Startabschaltung quittiert", text);
 
     private void Audit(string user, string action, string details)
     {

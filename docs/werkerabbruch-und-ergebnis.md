@@ -92,3 +92,15 @@ Auch ältere Ergebnisdateien und Datenbankeinträge mit `werror` werden als ABOR
 ## Kommandozeilenszenarien
 
 Für den Lauf und die erwarteten Prüflingsergebnisse kann `ABORT` angegeben werden. Bestehende Erwartungen wie `PASS + WERROR` bleiben als zusätzliche Prüfung der Bewertung vor dem Abbruch unterstützt. ABORT ist ein Gesamtstatus, keine neue Schrittbewertung; die Rangfolge NRESULT < PASS < FAIL < ERROR bleibt erhalten.
+## Abschaltsequenz und nicht bestätigter Zustand
+
+Nach den Abschluss-/Exit-Gruppen läuft die am Prüfplatz konfigurierte Abschaltsequenz, beispielsweise Quelle aus,
+Entladung zuschalten, Spannung unter 5 V messen und Prüfling trennen. Bei einer PC-weiten Notabschaltung werden
+die Exit-Gruppen übersprungen und nur die Prüfplatzabschaltung ausgeführt, in beiden Abschaltversuchen.
+Ein Fehler oder Zeitlimit eines Schritts hält spätere Gruppen nicht auf. Das Protokoll nennt Schritt, Ergebnis
+und gemessenen Wert; im Ergebnis erscheint dies als Diagnose, ohne die PASS-/FAIL-/ERROR-Bewertung umzudeuten.
+
+Ist die Abschaltung nicht bestätigt, bleibt der Start gesperrt. Anlage und Ausgänge prüfen, eine aussagekräftige
+Begründung in der vorhandenen Sicherheitsquittierung eingeben und quittieren. Die Quittierung dokumentiert die
+Abweichung und den Werker; sie ersetzt keine Messbestätigung. Ein tatsächlich noch laufender Geräteaufruf kann
+weiterhin sperren. Bei PC-Notabschaltung ist außerdem die PC-weite Quittierung erforderlich.

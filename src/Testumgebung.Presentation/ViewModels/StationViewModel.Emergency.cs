@@ -19,7 +19,7 @@ public sealed partial class StationViewModel
 
     private async Task FinishEmergencyStorageAsync()
     {
-        if (_emergency?.Completion is { } shutdown) await shutdown.ConfigureAwait(false);
+        await FlushShutdownResultAfterSafetyAsync().ConfigureAwait(false);
         await DrainStorageAsync().ConfigureAwait(false);
     }
 
@@ -56,6 +56,7 @@ public sealed partial class StationViewModel
         _emergency = emergency;
         emergency.Changed += () =>
         {
+            if (emergency.Result is not null) FlushShutdownResult();
             if (EmergencyBlocked) _completion?.TrySetResult();
             _ui.PostBackground(RefreshEmergency);
         };

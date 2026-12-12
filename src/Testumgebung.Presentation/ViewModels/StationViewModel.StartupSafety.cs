@@ -24,7 +24,9 @@ public sealed partial class StationViewModel
         : _startupProblems.Count == 0 ? null : "Start gesperrt: " + string.Join(" ", _startupProblems) +
             (_incompleteBeforeStartup > 0 ? $" {_incompleteBeforeStartup} unvollständige Läufe: möglicher vorheriger Abbruch oder Absturz." : "") +
             " Geräte prüfen und Abweichung mit Begründung quittieren.";
-    public string? StartupSafetyStatus => _coordinator?.StartupChecked != true ? null :
+    public string? StartupSafetyStatus => _coordinator?.ShutdownProblems(Name).Count > 0 ? "Abschaltzustand nicht bestätigt." :
+        _coordinator?.ShutdownWasAcknowledged(Name) == true ? "Abschaltabweichung quittiert; keine Abschaltbestätigung." :
+        _coordinator?.StartupChecked != true ? null :
         (_coordinator.StartupWasAcknowledged(Name) ? "Startabweichung quittiert; keine Abschaltbestätigung." :
             _startupProblems.Count == 0 ? "Startabschaltung bestätigt." : "Startabschaltung nicht bestätigt.") +
         (_incompleteBeforeStartup > 0 ? $" {_incompleteBeforeStartup} unvollständige Läufe aus einer vorherigen Sitzung." : "");
@@ -46,11 +48,17 @@ public sealed partial class StationViewModel
     {
         if (!CanAcknowledgeStartup || _coordinator is null) return;
         var user = _startupUser();
+        var shutdown = _coordinator.ShutdownProblems(Name).Count > 0;
         if (string.IsNullOrWhiteSpace(user) || user == "Werker") user = Environment.UserName;
         if (!_coordinator.AcknowledgeStartup(Name, user, StartupReason)) return;
         AddProtocol(new(DateTimeOffset.Now, ProtocolKind.Info, "Startquittierung", "—", "", "", null,
             $"{user}: {StartupReason.Trim()}"));
         StartupReason = "";
         RefreshStartupSafety(_incompleteBeforeStartup);
+        if (shutdown)
+        {
+            StatusText = "Bereit";
+            Hint = "Abschaltabweichung mit Begründung quittiert. Neuer Start möglich, sofern kein Geräteaufruf mehr aussteht.";
+        }
     }
 }

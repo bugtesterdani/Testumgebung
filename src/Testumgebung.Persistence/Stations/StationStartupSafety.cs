@@ -4,7 +4,7 @@ namespace Testumgebung.Persistence.Stations;
 
 public sealed partial class DevicePool
 {
-    internal Task<Exception?> InitializeSafeDevice(DeviceConfig device, TestProject? project, CancellationTokenSource deadline)
+    internal Task<Exception?> InitializeSafeDevice(DeviceConfig device, TestProject? project, CancellationTokenSource deadline, bool applySafe = true)
     {
         // Cover construction as well as shutdown, without holding the pool gate during driver code.
         lock (_gate) _shutdowns[device.Id] = _shutdowns.GetValueOrDefault(device.Id) + 1;
@@ -17,9 +17,9 @@ public sealed partial class DevicePool
                 if (adapter is null)
                 {
                     adapter = ProjectInstruments.Create(project, device);
-                    lock (_gate) _devices.Add(device.Id, adapter);
+                    lock (_gate) { _devices.Add(device.Id, adapter); PublishAdapters(); }
                 }
-                if (adapter is ISafeStateAdapter safe) await safe.SafeStateAsync(deadline.Token).ConfigureAwait(false);
+                if (applySafe && adapter is ISafeStateAdapter safe) await safe.SafeStateAsync(deadline.Token).ConfigureAwait(false);
                 return (Exception?)null;
             }
             catch (Exception ex) { return ex; }
@@ -40,7 +40,7 @@ public sealed partial class StationCoordinator
     public bool StartupWasAcknowledged(string station) { lock (_gate) return _startupAcknowledgements.Contains(station); }
     public IReadOnlyList<string> StartupProblems(string station)
     {
-        lock (_gate) return _startupProblems.GetValueOrDefault(station) ?? [];
+        lock (_gate) return (_startupProblems.GetValueOrDefault(station) ?? []).Concat(_shutdownProblems.GetValueOrDefault(station) ?? []).ToArray();
     }
     public void BeginStartupSafety() { lock (_gate) _startupPending = true; }
     public event Action<string>? StartupAcknowledged;
@@ -50,11 +50,13 @@ public sealed partial class StationCoordinator
         string text;
         lock (_gate)
         {
-            if (_startupPending || string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(reason) ||
-                !_startupProblems.TryGetValue(station, out var problems) || problems.Count == 0) return false;
-            text = $"{station}: Startprüfung quittiert durch {user.Trim()}; Grund: {reason.Trim()}; {string.Join("; ", problems)}";
+            var problems = StartupProblems(station);
+            if (_startupPending || _shutdownStations.ContainsKey(station) || string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(reason) || problems.Count == 0) return false;
+            text = $"{station}: {(_shutdownProblems.ContainsKey(station) ? "Abschaltzustand" : "Startprüfung")} quittiert durch {user.Trim()}; Grund: {reason.Trim()}; {string.Join("; ", problems)}";
+            if (_shutdownProblems.ContainsKey(station)) _shutdownAcknowledgements.Add(station);
+            else _startupAcknowledgements.Add(station);
             _startupProblems.Remove(station);
-            _startupAcknowledgements.Add(station);
+            _shutdownProblems.Remove(station);
         }
         StartupAcknowledged?.Invoke(text);
         return true;
@@ -72,11 +74,17 @@ public sealed partial class StationCoordinator
     private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> InitializeSafeStateCoreAsync(TestProject? project)
     {
         BeginStartupSafety();
+        _shutdownProject = project;
         var setup = Setup;
+        var sequences = setup.Stations.Any(station => station.Abschaltsequenz is not null);
         var tasks = setup.Devices.Where(device => !device.IsSimulation).Select(async device =>
-            (Device: device, Problem: await InitializeDeviceAsync(device, project).ConfigureAwait(false))).ToArray();
+            (Device: device, Problem: await InitializeDeviceAsync(device, project, !sequences).ConfigureAwait(false))).ToArray();
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var sequenceResults = sequences ? await Task.WhenAll(setup.Stations.Select(async station =>
+            (station.Name, Problems: await RunStationShutdownAsync(station.Name, default, remember: false, coordinateSequences: true).ConfigureAwait(false)))).ConfigureAwait(false) : [];
         var assigned = setup.Stations.SelectMany(station => station.Resources).Select(resource => resource.Device).ToHashSet(StringComparer.Ordinal);
+        var unassignedProblems = sequences ? await SafeStateDevicesAsync(results.Where(result => !assigned.Contains(result.Device.Id))
+            .Select(result => (result.Device, result.Device.Id)), default).ConfigureAwait(false) : [];
         lock (_gate)
         {
             _startupProblems.Clear();
@@ -84,18 +92,18 @@ public sealed partial class StationCoordinator
             foreach (var station in setup.Stations)
                 _startupProblems[station.Name] = results.Where(result => result.Problem is not null &&
                     (!assigned.Contains(result.Device.Id) || station.Resources.Any(resource => resource.Device == result.Device.Id)))
-                    .Select(result => result.Problem!).ToArray();
+                    .Select(result => result.Problem!).Concat(sequenceResults.Where(result => result.Name == station.Name).SelectMany(result => result.Problems)).Concat(unassignedProblems).ToArray();
             _startupPending = false;
             _startupChecked = true;
             return new Dictionary<string, IReadOnlyList<string>>(_startupProblems);
         }
     }
 
-    private async Task<string?> InitializeDeviceAsync(DeviceConfig device, TestProject? project)
+    private async Task<string?> InitializeDeviceAsync(DeviceConfig device, TestProject? project, bool applySafe = true)
     {
         var budget = SafeStateBudget;
         var deadline = new CancellationTokenSource(budget);
-        var work = Pool.InitializeSafeDevice(device, project, deadline);
+        var work = Pool.InitializeSafeDevice(device, project, deadline, applySafe);
         Exception? failure;
         try { failure = await work.WaitAsync(budget).ConfigureAwait(false); }
         catch (TimeoutException)

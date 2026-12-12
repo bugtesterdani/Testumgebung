@@ -340,6 +340,7 @@ public sealed class SafeStateIsolationTests
             Assert.Equal(originalFile, File.Exists(store.Path) ? await File.ReadAllTextAsync(store.Path) : null);
             Assert.False(File.Exists(store.Path + ".tmp"));
             release.SetResult();
+            Assert.True(coordinator.AcknowledgeStartup(setup.Stations[0].Name, "Werker", "Geräte nach Zeitlimit geprüft"));
             await Until(() => coordinator.TryBeginRun(setup.Stations[0].Name, project.Definition) is null);
             coordinator.EndRun(setup.Stations[0].Name);
             save();
@@ -394,6 +395,7 @@ public sealed class SafeStateIsolationTests
             Assert.False(page.IsDirty);
             Assert.Same(driver, coordinator.Pool.Adapters["d0"]);
             release.SetResult();
+            Assert.True(coordinator.AcknowledgeStartup("Platz", "Werker", "Geräte nach Zeitlimit geprüft"));
             await Until(() => coordinator.TryBeginRun("Platz", project.Definition) is null);
             coordinator.EndRun("Platz");
             Assert.True(page.ApplyProfiles());

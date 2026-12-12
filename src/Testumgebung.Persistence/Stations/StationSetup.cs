@@ -79,6 +79,7 @@ public sealed class StationConfig
 {
     public string Name { get; set; } = "";
     public List<ResourceAssignment> Resources { get; set; } = [];
+    public ShutdownSequence? Abschaltsequenz { get; set; }
 
     /// <summary>Auswahl- und Auftragsablauf (Abschnitt 5); null = der Prüfplatz prüft den geöffneten bzw. freigegebenen Ablauf.</summary>
     public SelectionConfig? Selection { get; set; }
@@ -108,6 +109,7 @@ public sealed class StationSetup
             watchdog.Validate();
             if (Sicherheit.Notabschaltung is not { } emergency) throw new ArgumentException("Notabschaltung: Sicherheitskonfiguration fehlt.");
             emergency.Validate();
+            foreach (var station in Stations) station.Abschaltsequenz?.Validate(this, station);
         }
         catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
     }

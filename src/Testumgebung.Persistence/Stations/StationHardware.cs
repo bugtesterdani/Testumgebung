@@ -35,6 +35,13 @@ public sealed partial class DevicePool
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, IHardwareAdapter> _devices = new(StringComparer.Ordinal);
+    private IHardwareAdapter[] _publishedAdapters = [];
+
+    /// <summary>Identity lookup for emergency dispatch, without waiting for the pool's construction/configuration gate.</summary>
+    public bool ContainsAdapter(IHardwareAdapter adapter)
+        => Volatile.Read(ref _publishedAdapters).Contains(adapter, ReferenceEqualityComparer.Instance);
+
+    private void PublishAdapters() => Volatile.Write(ref _publishedAdapters, _devices.Values.ToArray());
     private readonly HashSet<string> _configured = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _shutdowns = new(StringComparer.Ordinal);
 
@@ -57,6 +64,7 @@ public sealed partial class DevicePool
             {
                 if (adapter is CustomTextInstrument custom && custom.ProfileSignature != ProjectInstruments.Profile(project, device.Adapter)?.Signature())
                     throw new StationSetupException($"Gerät „{device.Name}“: Geräteprofil wurde geändert. Zuordnung ohne laufende Prüfung erneut speichern.");
+                if (!ContainsAdapter(adapter)) PublishAdapters();
                 return adapter;
             }
             if (device.IsSimulation)
@@ -77,6 +85,7 @@ public sealed partial class DevicePool
                 }
             }
             _devices[key] = adapter;
+            PublishAdapters();
             return adapter;
         }
     }
@@ -135,6 +144,7 @@ public sealed partial class DevicePool
             persist?.Invoke();
             old = _devices.Values.ToList();
             _devices.Clear();
+            PublishAdapters();
             _configured.Clear();
         }
         return old;
@@ -466,6 +476,8 @@ public sealed partial class StationCoordinator
     {
         lock (_gate)
         {
+            setup.ValidateSafety();
+            if (_shutdownStations.Count > 0) throw new InvalidOperationException("Abschaltsequenz läuft; Konfigurationswechsel gesperrt.");
             if (EmergencyBlocked) throw new InvalidOperationException("PC-weite Notabschaltung: Konfigurationswechsel bis zur Quittierung gesperrt.");
             if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");
             if (_running.Count > 0)
@@ -479,7 +491,10 @@ public sealed partial class StationCoordinator
     }
 
     public HardwareRegistry BuildRegistry(string station, TestProject project, int seed = 1)
-        => StationHardware.Build(Setup, station, project, Pool, seed);
+    {
+        _shutdownProject = project;
+        return StationHardware.Build(Setup, station, project, Pool, seed);
+    }
 
     /// <summary>
     /// Start anmelden: verweigert bei Zyklusrisiko mit den bereits laufenden Abläufen der anderen Prüfplätze
@@ -493,6 +508,7 @@ public sealed partial class StationCoordinator
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
             if (_startupPending) return "Sicherer Zustand beim Start wird noch geprüft.";
+            if (ShutdownStartRefusal(station) is { } shutdownRefusal) return shutdownRefusal;
             if (_startupProblems.TryGetValue(station, out var startup) && startup.Count > 0) return "Startprüfung nicht quittiert: " + string.Join(" ", startup);
             if (Pool.PendingShutdown(_setup, station) is { } shutdown) return shutdown;
             if (CycleRiskWithRunning(station, definition) is { } cycle)
@@ -526,35 +542,52 @@ public sealed partial class StationCoordinator
     /// Zustand (Ausgänge aus, AO 0 V). Gemeinsame Geräte nur, wenn kein anderer Prüfplatz gerade prüft. Fehler werden
     /// gesammelt zurückgegeben (ein nicht erreichbares Gerät verhindert die übrigen nicht).
     /// </summary>
-    public async Task<IReadOnlyList<string>> SafeStateAsync(string station, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<string>> SafeStateAsync(string station, CancellationToken cancellationToken = default)
+        => RunStationShutdownAsync(station, cancellationToken);
+
+    private async Task<IReadOnlyList<string>> SafeStateStationDevicesAsync(string station, CancellationToken cancellationToken = default, bool forceShared = false, bool coordinateSequences = false)
     {
         StationSetup setup;
         List<string> others;
         lock (_gate)
         {
             setup = _setup;
-            others = _running.Keys.Where(key => key != station).ToList();
+            others = forceShared ? [] : _running.Keys.Where(key => key != station).ToList();
         }
         var devices = (setup.Station(station)?.Resources ?? []).Select(assignment => setup.Device(assignment.Device)).OfType<DeviceConfig>().Distinct()
             .Where(device => !(device.Shared || !device.IsSimulation) || others.All(other => setup.Station(other)?.Resources.All(assignment => assignment.Device != device.Id) ?? true))
             .ToList();
-        return await SafeStateDevicesAsync(devices.Select(device => (d: device, DevicePool.InstanceKey(device, station))), cancellationToken).ConfigureAwait(false);
+        var keys = StationSafetyNetKeys(setup, station, coordinateSequences);
+        return await SafeStateDevicesAsync(devices.Select(device => (d: device, Key: DevicePool.InstanceKey(device, station)))
+            .Where(entry => keys.Contains(entry.Key)), cancellationToken, station).ConfigureAwait(false);
     }
 
     /// <summary>Alle angelegten Geräte in den sicheren Zustand (Beenden der Anwendung).</summary>
-    public Task<IReadOnlyList<string>> SafeStateAllAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> SafeStateAllAsync(CancellationToken cancellationToken = default)
     {
         var setup = Setup;
+        var stationTasks = setup.Stations.Select(station => RunStationShutdownAsync(station.Name, cancellationToken, forceShared: true, coordinateSequences: true)).ToArray();
+        var covered = setup.Stations.SelectMany(station => station.Resources.Select(resource => setup.Device(resource.Device))
+            .OfType<DeviceConfig>().Select(device => DevicePool.InstanceKey(device, station.Name))).ToHashSet(StringComparer.Ordinal);
         var keys = Pool.Adapters.Keys.ToList();
-        return SafeStateDevicesAsync(keys.Select(key => (setup.Device(key.Contains('/') ? key[(key.IndexOf('/') + 1)..] : key), k: key))
+        var remainingTask = SafeStateDevicesAsync(keys.Where(key => !covered.Contains(key)).Select(key => (setup.Device(key.Contains('/') ? key[(key.IndexOf('/') + 1)..] : key), k: key))
             .Where(entry => entry.Item1 is not null).Select(entry => (entry.Item1!, entry.k)), cancellationToken);
+        var stationProblems = await Task.WhenAll(stationTasks).ConfigureAwait(false);
+        var remaining = await remainingTask.ConfigureAwait(false);
+        return stationProblems.SelectMany(problems => problems).Concat(remaining).ToArray();
     }
 
-    private async Task<IReadOnlyList<string>> SafeStateDevicesAsync(IEnumerable<(DeviceConfig Device, string Key)> devices, CancellationToken ct)
+    private async Task<IReadOnlyList<string>> SafeStateDevicesAsync(IEnumerable<(DeviceConfig Device, string Key)> devices, CancellationToken ct, string? station = null)
     {
         var adapters = Pool.Adapters;
         var attempts = devices.Where(entry => adapters.TryGetValue(entry.Key, out var adapter) && adapter is ISafeStateAdapter)
-            .Select(entry => SafeStateDeviceAsync(entry.Device.Name, entry.Key, (ISafeStateAdapter)adapters[entry.Key], ct)).ToArray();
+            .Select(async entry =>
+            {
+                var problem = await SafeStateDeviceAsync(entry.Device.Name, entry.Key, (ISafeStateAdapter)adapters[entry.Key], ct).ConfigureAwait(false);
+                if (station is not null) ReportShutdownStep(new(station, new() { Name = "Sicherheitsnetz " + entry.Device.Name, Geraet = entry.Device.Id },
+                    problem is null ? ShutdownStepStatus.Bestaetigt : problem.Contains("Zeitlimit", StringComparison.Ordinal) ? ShutdownStepStatus.Zeitlimit : ShutdownStepStatus.Fehler, null, problem), false);
+                return problem;
+            }).ToArray();
         var problems = (await Task.WhenAll(attempts).ConfigureAwait(false)).OfType<string>().ToArray();
         if (problems.Length > 0) SafeStateFailed?.Invoke(problems);
         return problems;

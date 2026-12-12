@@ -24,6 +24,38 @@ public sealed class RecoveryTests : IDisposable
 
     private string Dir(string name) => Path.Combine(_dir, name);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Buffered_completed_dut_is_hidden_from_recovery_until_storage_finishes(bool failure)
+    {
+        var journal = new RunJournal(Dir("journal"));
+        var pipeline = new ResultPipeline(null, null) { Journal = journal };
+        var project = new Testumgebung.Persistence.TestProject(Test(new GroupDefinition("dut", "DUT") { IsDutRun = true }));
+        var station = new Testumgebung.Presentation.ViewModels.StationViewModel("A", () => project,
+            new Testumgebung.Hardware.ResourceManager(), results: pipeline);
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var run = new TestRun(project.Definition);
+        var recorder = new ResultRecorder(run, journal);
+        recorder.RunRecorded += result =>
+        {
+            Assert.Empty(journal.FindIncomplete());
+            typeof(Testumgebung.Presentation.ViewModels.StationViewModel).GetMethod("BufferShutdownResult", flags)!
+                .Invoke(station, [result, new StorageResolver(project.Definition)]);
+        };
+        await run.RunAsync().Within();
+        Assert.Empty(journal.FindIncomplete());
+        Assert.Single(new RunJournal(journal.Folder).FindIncomplete());
+        pipeline.RunReceived += _ =>
+        {
+            Assert.Empty(journal.FindIncomplete());
+            if (failure) throw new IOException("Speicherfehler");
+        };
+        typeof(Testumgebung.Presentation.ViewModels.StationViewModel).GetMethod("FlushShutdownResult", flags)!.Invoke(station, null);
+        await station.WaitForCompletionAsync();
+        Assert.Equal(failure ? 1 : 0, journal.FindIncomplete().Count);
+    }
+
     /// <summary>Prüfling mit Kennung, Messung, geheimem Schritt (nicht in die Datei) und einem Schritt, der hängt.</summary>
     private static (TestDefinition Definition, TaskCompletionSource Gate) Hanging()
     {
