@@ -326,8 +326,6 @@ public sealed partial class ShellViewModel : ObservableObject
         {
             if (eventArgs.PropertyName == nameof(StationViewModel.IsSimulation)) RaiseEmergencyAvailability();
             if (eventArgs.PropertyName == nameof(StationViewModel.CanStart)) PairedStations?.RaiseRunState();
-            if (eventArgs.PropertyName is nameof(StationViewModel.IsRunning) or nameof(StationViewModel.StartupBlocked))
-                StationsPage?.RefreshShutdownAvailability();
             if (ReferenceEquals(station, SelectedStation) && eventArgs.PropertyName == nameof(StationViewModel.IsRunning))
             {
                 ExecuteSelectedCommand?.RaiseCanExecuteChanged();
@@ -339,6 +337,16 @@ public sealed partial class ShellViewModel : ObservableObject
         };
         station.StorageReports.CollectionChanged += (_, _) => Results?.Refresh();
         ConnectStationDebugger(station);
+        ConnectStationShutdownEditor(station);
+    }
+
+    private void ConnectStationShutdownEditor(StationViewModel station)
+    {
+        station.PropertyChanged += (_, eventArgs) =>
+        {
+            if (eventArgs.PropertyName is nameof(StationViewModel.IsRunning) or nameof(StationViewModel.StartupBlocked))
+                StationsPage?.RefreshShutdownAvailability();
+        };
     }
 
     private void ConnectStationDebugger(StationViewModel station)
