@@ -134,7 +134,7 @@ public sealed partial class ShellViewModel : ObservableObject
                 if (Coordinator.IsSuggestion && Coordinator.RunningStations.Count == 0)
                 {
                     var setup = StationSetup.Default(Editor.Project, Stations.Select(st => st.Name).ToList());
-                    setup.Sicherheit = new() { Schleifenwaechter = Coordinator.Setup.Sicherheit.Schleifenwaechter, Notabschaltung = Coordinator.Setup.Sicherheit.Notabschaltung };
+                    setup.Sicherheit = new() { Schleifenwaechter = Coordinator.Setup.Sicherheit.Schleifenwaechter, Schrittlimit = Coordinator.Setup.Sicherheit.Schrittlimit, Notabschaltung = Coordinator.Setup.Sicherheit.Notabschaltung };
                     Coordinator.Replace(setup);
                 }
             };

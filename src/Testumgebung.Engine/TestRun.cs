@@ -17,6 +17,7 @@ namespace Testumgebung.Engine;
 public sealed class TestRunOptions
 {
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
+    public StepLimitOptions StepLimit { get; init; } = new();
     public EmergencyStopOptions EmergencyStop { get; init; } = new();
     public EmergencyRunRegistry? EmergencyRegistry { get; init; }
     public Testumgebung.Workers.ProcessCatalog? ProcessCatalog { get; init; }
@@ -125,6 +126,7 @@ public sealed partial class TestRun
         Options = options ?? new TestRunOptions();
         Processes = new(checkAccess: CheckEmergencyAccess, catalog: Options.ProcessCatalog ?? Options.EmergencyRegistry?.Processes);
         Options.LoopWatchdog.Validate();
+        Options.StepLimit.Validate();
         Options.EmergencyStop.Validate();
         IsDevelopmentRun = Options.DevelopmentRun;
         Clock = Options.Clock;

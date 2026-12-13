@@ -57,6 +57,9 @@
                             <ComboBox ItemsSource="{x:Static vm:StationsViewModel.WatchdogReactions}" SelectedItem="{Binding WatchdogReaction}" />
                             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8"
                                        Text="Gilt für alle Prüfplätze dieses PCs, auch für freigegebene Programme. Gruppen können die Vorgabe überschreiben. ERROR beendet die Schleife und fordert im regulären Prüfling dessen Exit an. Warnung bremst weitere leere Runden. Speichern übernimmt die gesamte Prüfplatzkonfiguration; alle Prüfungen müssen beendet sein. Recht Verwalten erforderlich." />
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · Schrittlimit" Margin="0,18,0,8"/>
+                            <TextBlock Style="{StaticResource Label}" Text="Standard für Schritte ohne eigenen Wert [s] (0 = aus)"/>
+                            <TextBox Text="{Binding StepLimitStandard, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Schrittlimit Standard" Margin="0,0,0,8"/>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · PC-weite Notabschaltung" Margin="0,18,0,8"/>
                             <ItemsControl ItemsSource="{Binding EmergencyTimes}">
                                 <ItemsControl.ItemTemplate><DataTemplate>

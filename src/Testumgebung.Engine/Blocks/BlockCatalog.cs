@@ -165,8 +165,8 @@ public sealed class BlockCatalog
         var label = descriptor.Type is SetRating or Evaluate ? "Bei ERROR oder FAIL zur Prüflings-Exit-Gruppe" : "Bei ERROR zur Prüflings-Exit-Gruppe";
         var configured = descriptor with
         {
-            Parameters = [.. descriptor.Parameters.Where(parameter => parameter.Name != ExitDutOnErrorParameter).Select(parameter => BlockParameterSections.Apply(descriptor.Type, parameter)), new(ExitDutOnErrorParameter, label, ParameterKind.Bool, "false",
-                Hint: "Überspringt bei einem Fehler die restlichen regulären Schritte dieses Prüflings.", Advanced: true, Section: "Ende und Exit")]
+            Parameters = [.. descriptor.Parameters.Where(parameter => parameter.Name != ExitDutOnErrorParameter && parameter.Name != StepLimitOptions.Parameter).Select(parameter => BlockParameterSections.Apply(descriptor.Type, parameter)), new(ExitDutOnErrorParameter, label, ParameterKind.Bool, "false",
+                Hint: "Überspringt bei einem Fehler die restlichen regulären Schritte dieses Prüflings.", Advanced: true, Section: "Ende und Exit"), new(StepLimitOptions.Parameter, "Maximale Dauer [s]", ParameterKind.Number, "", Hint: "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.", Advanced: true, Section: "Ende und Exit")]
         };
         _blocks[descriptor.Type] = TraceEndOptions.Applies(descriptor.Type)
             ? configured with { Parameters = TraceEndOptions.Describe(configured.Parameters) } : configured;
@@ -224,6 +224,7 @@ public sealed class BlockCatalog
         try
         {
             TraceEndOptions.Validate(step.BlockType, step.Parameters);
+            ValidateStepLimit(step);
             step.Action = block.Factory(new BlockParameters(block, step.Parameters));
             return [];
         }
@@ -232,6 +233,13 @@ public sealed class BlockCatalog
             step.Action = new ErrorAction($"Konfigurationsfehler: {ex.Message}");
             return [ex.Message];
         }
+    }
+
+    private static void ValidateStepLimit(StepDefinition step)
+    {
+        var value = step.Parameters.GetValueOrDefault(StepLimitOptions.Parameter);
+        if (!string.IsNullOrWhiteSpace(value) && !StepLimitOptions.TryParse(value, out _))
+            throw new BlockConfigurationException("Maximale Dauer: ungültige Sekundenangabe.");
     }
 
     // ------------------------------------------------------------------ Standardbausteine
