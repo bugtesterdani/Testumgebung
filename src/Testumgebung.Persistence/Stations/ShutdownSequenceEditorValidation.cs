@@ -6,16 +6,21 @@ namespace Testumgebung.Persistence.Stations;
 
 public static class ShutdownSequenceEditorValidation
 {
-    public static string Fingerprint(StationSetup setup, StationConfig station)
-        => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            station.Abschaltsequenz, station.Resources,
-            Devices = station.Resources.Select(resource => setup.Device(resource.Device)).Distinct().ToArray(),
-            setup.Sicherheit.Notabschaltung
-        }, StationSetupStore.Json)));
+    public static string Fingerprint(StationSetup setup, StationConfig station, TestProject project)
+    {
+        var devices = station.Resources.Select(resource => setup.Device(resource.Device)).Distinct().ToArray();
+        var configuration = new { station.Abschaltsequenz, station.Resources, Devices = devices, setup.Sicherheit.Notabschaltung };
+        var profiles = devices.OfType<DeviceConfig>().Where(device => device.Adapter.StartsWith(CustomDeviceProfile.Prefix, StringComparison.Ordinal))
+            .Select(device => new { device.Adapter, Signature = ProjectInstruments.Profile(project, device.Adapter)?.Signature() }).Distinct().ToArray();
+        // Keep existing test identities for stations which do not use custom profiles.
+        return profiles.Length == 0 ? Hash(configuration) : Hash(new { configuration, profiles });
+    }
 
-    public static bool NeedsTest(StationSetup setup, StationConfig station)
-        => station.Abschaltsequenz is not null && station.AbschaltsequenzTestHash != Fingerprint(setup, station);
+    private static string Hash<T>(T value)
+        => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, StationSetupStore.Json)));
+
+    public static bool NeedsTest(StationSetup setup, StationConfig station, TestProject project)
+        => station.Abschaltsequenz is not null && station.AbschaltsequenzTestHash != Fingerprint(setup, station, project);
 
     public static double WorstSeconds(ShutdownSequence sequence, int deviceSeconds)
         => sequence.Schritte.GroupBy(step => step.Gruppe).Sum(group => group.Max(step => step.Zeitbudget))

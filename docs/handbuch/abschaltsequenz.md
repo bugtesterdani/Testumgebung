@@ -36,6 +36,6 @@ Der Test verwendet die gespeicherte Konfiguration. Er ist nur möglich, wenn der
 
 Optional „Im Notfallmodus testen“ aktivieren, um den Notfallpfad mit eigenen Threads und Zeitbudgets zu erproben. Es wird dabei keine echte PC-weite Notabschaltung ausgelöst. Prüfen Sie für jeden Schritt Bestätigung, Dauer und gegebenenfalls Messwert; ein Test mit einem nicht bestätigten Schritt zählt nicht als erfolgreich.
 
-Nach Änderungen erscheint am Platz „Abschaltsequenz geändert, noch nicht getestet“. Dieser Hinweis ist kein Startverbot. Erst ein erfolgreicher Test der gespeicherten Konfiguration entfernt ihn. Änderungen und Tests werden mit Prüfplatz und Ergebnis ins Audit-Log geschrieben.
+Auch Änderungen an zugeordneten projektbezogenen Geräteprofilen (zum Beispiel Abschalt- oder Schreibbefehle) machen einen neuen Test erforderlich. Nach Änderungen erscheint am Platz „Abschaltsequenz geändert, noch nicht getestet“. Dieser Hinweis ist kein Startverbot. Erst ein erfolgreicher Test der gespeicherten Konfiguration entfernt ihn. Änderungen und Tests werden mit Prüfplatz und Ergebnis ins Audit-Log geschrieben.
 
 **Screenshot-Beschreibung:** Im Einstellungsbereich steht unter der Prüfplatzauswahl die Aktivierung und das Abschluss-Sicherheitsnetz, darunter die Bearbeitungsschaltflächen und Schritttabelle. Unter der Tabelle stehen Budget, Änderungshinweis, der Notfallmodus-Schalter, Testschaltfläche und Ergebnisliste.

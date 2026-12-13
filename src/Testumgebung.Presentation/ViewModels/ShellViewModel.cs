@@ -631,7 +631,15 @@ public sealed partial class ShellViewModel : ObservableObject
         page.ShutdownAudited += Audit;
         page.ShutdownStationRunning = name => Stations.Any(station => station.Name == name && (station.IsRunning || station.StartupBlocked));
         Emergency.Changed += () => _ui.Post(page.RefreshShutdownAvailability);
+        Editor.Changed += RefreshShutdownHints;
+        Editor.ProjectReplaced += RefreshShutdownHints;
         return page;
+    }
+
+    private void RefreshShutdownHints()
+    {
+        StationsPage.RefreshShutdownTestHint();
+        foreach (var station in Stations) station.RefreshShutdownUntestedHint();
     }
 
     private void OnStartupAcknowledged(string text)

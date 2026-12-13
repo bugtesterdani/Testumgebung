@@ -35,6 +35,7 @@ public sealed partial class StationCoordinator
         StationSetup setup;
         StationConfig config;
         long generation;
+        string testedFingerprint;
         lock (_gate)
         {
             if (ShutdownTestRefusal(station) is { } refusal) throw new InvalidOperationException(refusal);
@@ -44,6 +45,7 @@ public sealed partial class StationCoordinator
             config.Abschaltsequenz!.Validate(setup, config);
             foreach (var step in config.Abschaltsequenz.Schritte)
                 if (ShutdownSequenceEditorValidation.StepError(setup, config, step, project) is { } error) throw new StationSetupException(error);
+            testedFingerprint = ShutdownSequenceEditorValidation.Fingerprint(setup, config, project);
             generation = EmergencyGeneration;
             _shutdownStations[station] = 1;
         }
@@ -51,7 +53,7 @@ public sealed partial class StationCoordinator
         {
             var report = await Task.Run(() => RunShutdownTest(setup, config, project, emergencyMode, generation)).ConfigureAwait(false);
             if (report.Success && generation == EmergencyGeneration && !EmergencyBlocked)
-                MarkShutdownTested(setup, config, generation, persist);
+                MarkShutdownTested(setup, config, project, generation, testedFingerprint, persist);
             return report;
         }
         finally
@@ -86,13 +88,15 @@ public sealed partial class StationCoordinator
         return new(DateTimeOffset.UtcNow, emergencyMode, results);
     }
 
-    private void MarkShutdownTested(StationSetup setup, StationConfig config, long generation, Action<StationSetup>? persist)
+    private void MarkShutdownTested(StationSetup setup, StationConfig config, TestProject project, long generation, string testedFingerprint, Action<StationSetup>? persist)
     {
         lock (_gate)
         {
             if (generation != EmergencyGeneration || EmergencyBlocked) throw new EmergencyStopException("Probelauf durch PC-Notabschaltung unterbrochen.");
+            if (ShutdownSequenceEditorValidation.Fingerprint(setup, config, project) != testedFingerprint)
+                throw new StationSetupException("Konfiguration während des Probelaufs geändert. Erneut testen.");
             var old = config.AbschaltsequenzTestHash;
-            config.AbschaltsequenzTestHash = ShutdownSequenceEditorValidation.Fingerprint(setup, config);
+            config.AbschaltsequenzTestHash = testedFingerprint;
             try { persist?.Invoke(setup); }
             catch { config.AbschaltsequenzTestHash = old; throw; }
         }

@@ -147,9 +147,9 @@ public sealed class ShutdownEditorTests
             Assert.All(report.Steps, step => Assert.True(step.Duration >= TimeSpan.Zero));
             var reloaded = store.Load()!;
             var station = reloaded.Stations[0];
-            Assert.False(ShutdownSequenceEditorValidation.NeedsTest(reloaded, station));
+            Assert.False(ShutdownSequenceEditorValidation.NeedsTest(reloaded, station, project));
             station.Resources[1].Channel = "D2";
-            Assert.True(ShutdownSequenceEditorValidation.NeedsTest(reloaded, station));
+            Assert.True(ShutdownSequenceEditorValidation.NeedsTest(reloaded, station, project));
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
@@ -188,5 +188,48 @@ public sealed class ShutdownEditorTests
         Assert.Contains("Gemeinsames Gerät", coordinator.ShutdownTestRefusal("A"));
         coordinator.EndRun("B");
         Assert.Null(coordinator.ShutdownTestRefusal("A"));
+    }
+    [Fact]
+    public async Task Custom_profile_changes_invalidate_test_stamp_and_refresh_both_hints()
+    {
+        var (project, coordinator) = Fixture();
+        var profile = new CustomDeviceProfile { Id = "custom", Name = "Testgerät", SafeCommands = "*CLS",
+            Channels = [new() { Name = "OUT", Min = 0, Max = 1, WriteCommand = "OUTP {value}" }] };
+        project.DeviceProfiles.Add(profile);
+        await using var server = new ScpiSimulatorServer(new DmmSimulator("34465A", new SimulatedBench()));
+        var device = coordinator.Setup.Devices[0];
+        device.Adapter = profile.Adapter;
+        device.Resource = server.Resource;
+        var config = coordinator.Setup.Stations[0];
+        config.Resources.RemoveRange(1, config.Resources.Count - 1);
+        config.Abschaltsequenz = new() { AbschliessendAlleGeraete = false, Schritte = [new() { Geraet = "d", Zeitbudget = 2 }] };
+        var report = await coordinator.TestShutdownAsync("A", project, false, true);
+        Assert.True(report.Success);
+        var shell = new ShellViewModel(project: project, stations: coordinator);
+        var station = Assert.Single(shell.Stations);
+        Assert.Null(station.ShutdownUntestedHint);
+        Assert.False(shell.StationsPage.ShutdownNeedsTest);
+        var stationNotifications = 0; var pageNotifications = 0;
+        station.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(station.ShutdownUntestedHint)) stationNotifications++; };
+        shell.StationsPage.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(shell.StationsPage.ShutdownNeedsTest)) pageNotifications++; };
+        var unrelated = profile.Clone(); unrelated.Id = "unrelated";
+        project.DeviceProfiles.Add(unrelated);
+        Assert.False(ShutdownSequenceEditorValidation.NeedsTest(coordinator.Setup, config, project));
+        profile.SafeCommands = "*RST";
+        shell.Editor.MarkChanged();
+        Assert.NotNull(station.ShutdownUntestedHint);
+        Assert.True(shell.StationsPage.ShutdownNeedsTest);
+        Assert.True(stationNotifications > 0);
+        Assert.True(pageNotifications > 0);
+        // An existing adapter still contains the old profile; it must not certify the new commands.
+        var stale = await coordinator.TestShutdownAsync("A", project, false, true);
+        Assert.False(stale.Success);
+        Assert.True(ShutdownSequenceEditorValidation.NeedsTest(coordinator.Setup, config, project));
+        coordinator.Pool.Reset();
+        Assert.True((await coordinator.TestShutdownAsync("A", project, false, true)).Success);
+        Assert.False(ShutdownSequenceEditorValidation.NeedsTest(coordinator.Setup, config, project));
+        profile.Channels[0].WriteCommand = "NEW {value}";
+        Assert.True(ShutdownSequenceEditorValidation.NeedsTest(coordinator.Setup, config, project));
+        coordinator.Pool.Reset();
     }
 }

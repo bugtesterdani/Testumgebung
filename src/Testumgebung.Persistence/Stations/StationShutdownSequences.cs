@@ -79,6 +79,7 @@ public sealed partial class StationCoordinator
         var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, project ?? _shutdownProject);
         try
         {
+            if (project is not null) EnsureTestProfile(setup, id, project, adapter);
             if (project is not null && adapter is Testumgebung.Hardware.SimulationAdapter simulation)
                 foreach (var assignment in station.Resources.Where(resource => resource.Device == id))
                     if (Pool.FirstConfiguration(simulation, assignment.Channel))
@@ -87,6 +88,12 @@ public sealed partial class StationCoordinator
             return ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess);
         }
         finally { Pool.EndShutdown(key); }
+    }
+
+    private static void EnsureTestProfile(StationSetup setup, string id, TestProject project, IHardwareAdapter adapter)
+    {
+        if (adapter is CustomTextInstrument custom && custom.ProfileSignature != ProjectInstruments.Profile(project, setup.Device(id)!.Adapter)?.Signature())
+            throw new StationSetupException("Geräteprofil wurde geändert. Zuordnung ohne laufende Prüfung erneut speichern.");
     }
 
     private void ReportShutdownStep(ShutdownStepResult result, bool emergency)

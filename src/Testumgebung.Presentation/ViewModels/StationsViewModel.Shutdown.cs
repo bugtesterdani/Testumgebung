@@ -33,7 +33,7 @@ public sealed partial class StationsViewModel
     public bool ShutdownEmergencyTest { get; set; }
     public Func<string, bool>? ShutdownStationRunning { get; set; }
     public string? ShutdownTestStatus { get => _shutdownTestStatus; private set => SetProperty(ref _shutdownTestStatus, value); }
-    public bool ShutdownNeedsTest => ShutdownEnabled && (ShutdownSteps.Any(row => row.Error is not null) || Station is { } station && ShutdownSequenceEditorValidation.NeedsTest(_draft, station));
+    public bool ShutdownNeedsTest => ShutdownEnabled && (ShutdownSteps.Any(row => row.Error is not null) || Station is { } station && ShutdownSequenceEditorValidation.NeedsTest(_draft, station, Project));
     public double ShutdownWorst => Station?.Abschaltsequenz is { } sequence ? ShutdownSequenceEditorValidation.WorstSeconds(sequence, _draft.Sicherheit.Notabschaltung.JeGeraet) : 0;
     public double ShutdownMaximum
     {
@@ -96,6 +96,7 @@ public sealed partial class StationsViewModel
             nameof(ShutdownNeedsTest), nameof(CanEditShutdown), nameof(CanTestShutdown));
         RefreshShutdownCommands();
     }
+    internal void RefreshShutdownTestHint() => OnPropertyChanged(nameof(ShutdownNeedsTest));
     public void RefreshShutdownAvailability() { OnPropertiesChanged(nameof(CanEditShutdown), nameof(CanTestShutdown)); RefreshShutdownCommands(); }
     private void RefreshShutdownCommands()
     {

@@ -240,8 +240,9 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     }
 
     public string Name { get; }
+    internal void RefreshShutdownUntestedHint() => OnPropertyChanged(nameof(ShutdownUntestedHint));
     public string? ShutdownUntestedHint => _coordinator?.Setup is { } setup && setup.Station(Name) is { } station &&
-        ShutdownSequenceEditorValidation.NeedsTest(setup, station) ? "Abschaltsequenz geändert, noch nicht getestet" : null;
+        ShutdownSequenceEditorValidation.NeedsTest(setup, station, _projectSource()) ? "Abschaltsequenz geändert, noch nicht getestet" : null;
     public DebugViewModel Debug { get; }
     public RelayCommand StartCommand { get; }
     public RelayCommand AbortCommand { get; }
