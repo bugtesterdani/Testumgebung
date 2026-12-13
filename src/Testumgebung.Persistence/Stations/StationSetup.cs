@@ -126,18 +126,26 @@ public sealed class StationSetup
     internal void ValidateOutputLimits()
     {
         foreach (var station in Stations)
-        foreach (var resource in station.Resources)
-        {
-            if (resource.EinWenn is double invalidThreshold && !double.IsFinite(invalidThreshold))
-                throw new ArgumentException($"{station.Name}/{resource.Name}: EinWenn muss eine endliche Schwelle sein.");
-            if (resource.MaxEinschaltdauer is not double seconds) continue;
-            if (!double.IsFinite(seconds) || seconds <= 0 || seconds > int.MaxValue)
-                throw new ArgumentException($"{station.Name}/{resource.Name}: Maximale Einschaltdauer muss > 0 und höchstens 2147483647 s sein.");
-            if (Device(resource.Device) is not { } device || string.IsNullOrWhiteSpace(resource.Channel))
-                throw new ArgumentException($"{station.Name}/{resource.Name}: Gerät/Kanal für Einschaltdauer fehlt.");
-            if (!device.IsSimulation && Testumgebung.Instruments.InstrumentCatalog.IsCommunication(device.Adapter))
-                throw new ArgumentException($"{station.Name}/{resource.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.");
-        }
+            foreach (var resource in station.Resources)
+                ValidateOutputLimit(station.Name, resource);
+        ValidateOutputAliases();
+    }
+
+    private void ValidateOutputLimit(string station, ResourceAssignment resource)
+    {
+        if (resource.EinWenn is double threshold && !double.IsFinite(threshold))
+            throw new ArgumentException($"{station}/{resource.Name}: EinWenn muss eine endliche Schwelle sein.");
+        if (resource.MaxEinschaltdauer is not double seconds) return;
+        if (!double.IsFinite(seconds) || seconds <= 0 || seconds > int.MaxValue)
+            throw new ArgumentException($"{station}/{resource.Name}: Maximale Einschaltdauer muss > 0 und höchstens 2147483647 s sein.");
+        if (Device(resource.Device) is not { } device || string.IsNullOrWhiteSpace(resource.Channel))
+            throw new ArgumentException($"{station}/{resource.Name}: Gerät/Kanal für Einschaltdauer fehlt.");
+        if (!device.IsSimulation && Testumgebung.Instruments.InstrumentCatalog.IsCommunication(device.Adapter))
+            throw new ArgumentException($"{station}/{resource.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.");
+    }
+
+    private void ValidateOutputAliases()
+    {
         var configured = Stations.SelectMany(station => station.Resources.Where(r => r.MaxEinschaltdauer.HasValue)
             .Select(r => (Station: station.Name, Resource: r, Device: Device(r.Device)!)));
         foreach (var aliases in configured.SelectMany(x => DevicePool.OutputChannelKeys(x.Device, x.Resource.Channel).Select(channel => (x.Station, x.Resource, x.Device, Channel: channel)))

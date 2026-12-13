@@ -59,17 +59,19 @@ public sealed partial class DevicePool
             return ThreePhaseAcSource.Phases.Select(phase => phase + ":" + inner);
         }
         // ARB starts/stops the mapped generator output enables, not a separate physical socket.
-        if (device.Adapter == Keysight33500Generator.AdapterName && name == Keysight33500Generator.OutputChannel)
-        {
-            var model = string.IsNullOrWhiteSpace(device.Model) ? Keysight33500Generator.Models[0] : device.Model;
-            var count = model.EndsWith("0B", StringComparison.Ordinal) || model.EndsWith("2B", StringComparison.Ordinal) ||
-                model.EndsWith("2A", StringComparison.Ordinal) ? 2 : 1;
-            var map = new InstrumentOptions(device.Options).Map("Kurvenkanäle");
-            var outputs = map.Count == 0 ? Enumerable.Range(1, count).ToArray() :
-                map.Values.Select(value => int.TryParse(value, out int index) ? index : 0).Where(index => index >= 1 && index <= count).Distinct().ToArray();
-            if (outputs.Length > 0) return outputs.Select(index => $"CH{index}:OUT");
-        }
-        return [name];
+        return device.Adapter == Keysight33500Generator.AdapterName && name == Keysight33500Generator.OutputChannel
+            ? GeneratorOutputKeys(device) : [name];
+    }
+
+    private static IEnumerable<string> GeneratorOutputKeys(DeviceConfig device)
+    {
+        var model = string.IsNullOrWhiteSpace(device.Model) ? Keysight33500Generator.Models[0] : device.Model;
+        var count = model.EndsWith("0B", StringComparison.Ordinal) || model.EndsWith("2B", StringComparison.Ordinal) ||
+            model.EndsWith("2A", StringComparison.Ordinal) ? 2 : 1;
+        var map = new InstrumentOptions(device.Options).Map("Kurvenkanäle");
+        var outputs = map.Count == 0 ? Enumerable.Range(1, count).ToArray() :
+            map.Values.Select(value => int.TryParse(value, out int index) ? index : 0).Where(index => index >= 1 && index <= count).Distinct().ToArray();
+        return outputs.Length > 0 ? outputs.Select(index => $"CH{index}:OUT") : [Keysight33500Generator.OutputChannel];
     }
 
     internal void RegisterOutputLimits(StationSetup setup)
@@ -390,6 +392,8 @@ public static class StationHardware
                         return;
                     }
                     CheckChannel(assignment, device);
+                    if (OutputLimitAccessError(assignment, device, channelsOf.GetValueOrDefault(device.Id)) is { } outputError)
+                        issues.Add(new(ConfigSeverity.Error, station.Name, assignment.Name, outputError));
                     if (device.Shared && !assignment.RequiresLock)
                         issues.Add(new(ConfigSeverity.Error, station.Name, assignment.Name,
                             $"{assignment.Name} liegt auf dem gemeinsamen Gerät „{device.Name}“ ohne Sperre – widersprüchlicher Zugriff mehrerer Prüfplätze möglich.",
@@ -408,11 +412,6 @@ public static class StationHardware
                             issues.Add(new(ConfigSeverity.Error, station.Name, assignment2.Name, $"{assignment2.Name}: Kanal „{assignment2.Channel}“ ist für {device.Adapter} ungültig.",
                                 "Modbus: Unit-ID (z. B. 1) oder Punkt 1/HR100:float32."));
                     }
-                    else if (!device.IsSimulation && assignment2.MaxEinschaltdauer.HasValue &&
-                        (!channelsOf.TryGetValue(device.Id, out var outputChannels) || outputChannels is null ||
-                         !outputChannels.Any(channel => string.Equals(channel.Name, assignment2.Channel, StringComparison.OrdinalIgnoreCase) &&
-                             (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0)))
-                        issues.Add(new(ConfigSeverity.Error, station.Name, assignment2.Name, $"{assignment2.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle."));
                     else if (channelsOf.TryGetValue(device.Id, out var channels) && channels is not null)
                     {
                         if (channels.FirstOrDefault(channel2 => string.Equals(channel2.Name, assignment2.Channel, StringComparison.OrdinalIgnoreCase)) is not { } channel)
@@ -458,6 +457,14 @@ public static class StationHardware
         if (CycleRisk(setup, setup.Stations.Select(station2 => (station2.Name, project.Definition))) is { } cycle)
             issues.Add(new(ConfigSeverity.Error, null, null, cycle.Text + ". Start wird verweigert.", cycle.Suggestion));
         return issues;
+    }
+
+    private static string? OutputLimitAccessError(ResourceAssignment resource, DeviceConfig device, IReadOnlyList<InstrumentChannel>? channels)
+    {
+        if (device.IsSimulation || !resource.MaxEinschaltdauer.HasValue) return null;
+        return channels?.Any(channel => string.Equals(channel.Name, resource.Channel, StringComparison.OrdinalIgnoreCase) &&
+            (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0) == true
+            ? null : $"{resource.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.";
     }
 
     /// <summary>Kommunikationsgeräte: freie Kanalnamen, Modbus prüft Unit-ID bzw. Punktsyntax.</summary>

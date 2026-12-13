@@ -416,4 +416,32 @@ public sealed class OutputOnLimitTests
         Assert.Null(coordinator.TryBeginRun("B", definition));
         coordinator.EndRun("B");
     }
+
+    [Fact]
+    public void Invalid_device_channel_and_communication_types_cannot_configure_limit()
+    {
+        var setup = Setup(false);
+        var assignment = setup.Stations[0].Resources[0];
+        assignment.Device = "missing";
+        Assert.Throws<StationSetupException>(setup.ValidateSafety);
+        assignment.Device = "d";
+        assignment.Channel = "";
+        Assert.Throws<StationSetupException>(setup.ValidateSafety);
+        assignment.Channel = "out";
+        setup.Devices[0].Adapter = Testumgebung.Instruments.Communication.StreamDevice.TelnetAdapter;
+        Assert.Throws<StationSetupException>(setup.ValidateSafety);
+    }
+
+    [Fact]
+    public void Nonfinite_writes_do_not_falsely_confirm_output_off()
+    {
+        var tracker = new OutputOnTracker(new Clock());
+        var channel = tracker.Register("d", "out", "A", "R", 3, .5);
+        channel.Written("", "", double.NaN);
+        Assert.True(channel.IsOn);
+        Assert.Equal("A", channel.Snapshot()!.Station);
+        Assert.Equal("R", channel.Snapshot()!.Resource);
+        channel.Written("A", "R", 0);
+        Assert.False(channel.IsOn);
+    }
 }
