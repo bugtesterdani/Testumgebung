@@ -310,13 +310,17 @@ public sealed partial class TestRun
     /// <summary>
     /// Führt den Körper eines grafischen Bausteins in der Phase des aufrufenden Schritts aus
     /// (Werkerabbruch, Exit-Gruppen und Haltepunkte gelten wie im Hauptablauf).
+    /// Ein eigenes Zeitlimit des Aufrufers begrenzt den Körper, ohne die äußere Phase abzubrechen.
+    /// Die reguläre Exit-Abfolge verwendet weiterhin separat verwaltete Exit-Phasen.
     /// </summary>
     internal async Task<(ResultRating Rating, IReadOnlyDictionary<string, object?> Outputs)> ExecuteGroupBlockAsync(
-        GroupBlockDefinition block, IReadOnlyDictionary<string, object?> inputs, ExecutionPhase phase, string callerPath, int iteration)
+        GroupBlockDefinition block, IReadOnlyDictionary<string, object?> inputs, ExecutionPhase phase, string callerPath, int iteration, StepDeadline? deadline)
     {
+        using var callingStep = EnterCallingStep(deadline);
+        using var nestedPhase = deadline is null ? null : new ExecutionPhase(phase.Name, phase.IsExit, phase.ExitNodeId, deadline);
         var scope = PortScope(block, inputs);
         var accumulator = new ResultAccumulator();
-        await ExecuteNodeAsync(block.Body, scope, phase, accumulator, callerPath, iteration, forceEnter: false).ConfigureAwait(false);
+        await ExecuteNodeAsync(block.Body, scope, nestedPhase ?? phase, accumulator, callerPath, iteration, forceEnter: false).ConfigureAwait(false);
         var outputs = block.Ports.Where(port => port.IsOutput).ToDictionary(port => port.Name, port => (object?)scope.Get(port.Name), StringComparer.Ordinal);
         return (accumulator.Rating, outputs);
     }
@@ -364,7 +368,7 @@ public sealed partial class TestRun
 
     private bool DutExitPending(ExecutionPhase phase) => !phase.IsExit && _dutFlow.Value?.ExitRequested == true;
 
-    private bool CanContinue(ExecutionPhase phase) => !IsEmergencyStopped && !phase.IsCancelled && !DutExitPending(phase);
+    private bool CanContinue(ExecutionPhase phase) => !IsEmergencyStopped && phase.CallerDeadline?.CheckLimit() != true && !phase.IsCancelled && !DutExitPending(phase);
 
     private bool ShouldFinishIteration(Repetition repetition, ExecutionPhase phase, Expression? condition,
         Scope scope, GroupDefinition group, ResultAccumulator accumulator)
@@ -452,7 +456,7 @@ public sealed partial class TestRun
 
     private async Task<ResultRating?> ExecuteStepAsync(StepDefinition step, Scope scope, ExecutionPhase phase, string path, int iteration)
     {
-        if (phase.IsCancelled || DutExitPending(phase)) return null;
+        if (!CanContinue(phase)) return null;
 
         if (!phase.IsExit) RecordRegularStepStart();
         Emit(new StepStarted { Time = Clock.Now, RunId = RunId, NodeId = step.Id, Path = path, Iteration = iteration });
@@ -472,7 +476,7 @@ public sealed partial class TestRun
         }
         catch (OperationCanceledException) when (phase.IsCancelled)
         {
-            outcome = StepOutcome.Unrated(message: "Durch Werkerabbruch abgebrochen");
+            outcome = CancelledStepOutcome(phase);
             cancelled = true;
         }
         catch (Exception ex)
@@ -501,6 +505,9 @@ public sealed partial class TestRun
             flow.ExitRequested = true;
         return outcome.Rating;
     }
+
+    private static StepOutcome CancelledStepOutcome(ExecutionPhase phase)
+        => StepOutcome.Unrated(message: phase.IsLimitCancellation ? "Durch Zeitlimit des aufrufenden Schritts abgebrochen" : "Durch Werkerabbruch abgebrochen");
 
     /// <summary>Versionswechsel ausschließlich vor Beginn eines Prüflingstests.</summary>
     private int _dutsCompleted;
@@ -701,7 +708,7 @@ public sealed partial class TestRun
                 catch (OperationCanceledException) when (phase.IsCancelled)
                 {
                     regularAllowed = false;
-                    Emit(new ResourceNotAcquired(group.Resources.ToList(), "Werkerabbruch während des Wartens") { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = parentIteration });
+                    Emit(new ResourceNotAcquired(group.Resources.ToList(), phase.IsLimitCancellation ? "Zeitlimit des aufrufenden Schritts während des Wartens" : "Werkerabbruch während des Wartens") { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = parentIteration });
                 }
             }
 

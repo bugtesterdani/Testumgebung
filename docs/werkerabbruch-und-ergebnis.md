@@ -79,7 +79,9 @@ werden mit Verwalten-Recht gespeichert; laufende Prüfungen behalten ihren Start
 Ohne eigenen Wert bleibt die Projektdatei unverändert.
 
 Nur aktive Schrittzeit zählt. Werkerdialoge mit Antwortpflicht und Debug-Pausen unterbrechen die
-Zeitmessung. Anzeige ohne Antwortpflicht zählt weiterhin zur Arbeitszeit.
+Zeitmessung. Anzeige ohne Antwortpflicht zählt weiterhin zur Arbeitszeit. Bei grafischen Gruppenbausteinen
+gilt das Zeitlimit auch für die aufgerufenen Schritte; ein Werkerdialog pausiert die gesamte aufrufende
+Kette, nicht jedoch unabhängige parallele Schritte.
 Nach Ablauf des Limits fordert die Engine nur den Abbruch dieses Schritts an. Der Schritt erhält
 ERROR mit der Zeitlimit-Meldung; im Prüfling werden reguläre Folgeschritte übersprungen und
 die Prüflings-Exit-Gruppe ausgeführt. Das ist kein Werkerabbruch und erzeugt kein WERROR.

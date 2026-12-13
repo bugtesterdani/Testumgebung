@@ -9,23 +9,26 @@ namespace Testumgebung.Engine;
 /// Ausführungsphase mit eigenem Abbruchsignal. Die reguläre Phase gilt für den gesamten regulären Ablauf;
 /// jede gestartete Exit-Gruppe erhält eine neue Phase (Abschnitt 2.4).
 /// </summary>
-internal sealed class ExecutionPhase(string name, bool isExit, string? exitNodeId = null) : IDisposable
+internal sealed class ExecutionPhase(string name, bool isExit, string? exitNodeId = null, StepDeadline? callerDeadline = null) : IDisposable
 {
-    private readonly CancellationTokenSource _cts = new();
+    // A group-block body borrows its caller token; only registered run/exit phases own a source.
+    private readonly CancellationTokenSource? _cts = callerDeadline is null ? new() : null;
 
     public string Name { get; } = name;
     public bool IsExit { get; } = isExit;
     public string? ExitNodeId { get; } = exitNodeId;
-    public CancellationToken Token => _cts.Token;
-    public bool IsCancelled => _cts.IsCancellationRequested;
+    public CancellationToken Token => CallerDeadline?.Token ?? _cts!.Token;
+    public StepDeadline? CallerDeadline { get; } = callerDeadline;
+    public bool IsCancelled => Token.IsCancellationRequested || CallerDeadline?.ChainExpired == true;
+    public bool IsLimitCancellation => CallerDeadline?.ChainExpired == true;
 
     /// <summary>
     /// Signal setzen. Callbacks laufen asynchron, damit der Aufrufer (z. B. UI-Thread des Abbruchknopfs)
     /// nicht die Engine-Fortsetzung synchron ausführt. <see cref="IsCancelled"/> ist sofort wahr.
     /// </summary>
-    public void Cancel() => _ = _cts.CancelAsync();
+    public void Cancel() => _ = _cts?.CancelAsync();
 
-    public void Dispose() => _cts.Dispose();
+    public void Dispose() => _cts?.Dispose();
 }
 
 /// <summary>

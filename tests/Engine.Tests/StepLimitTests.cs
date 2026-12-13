@@ -311,4 +311,129 @@ public sealed class StepLimitTests
         }
         finally { release.TrySetResult(); }
     }
+    private static StepDefinition GroupCall(string id, string block, string? limit)
+    {
+        var parameters = new Dictionary<string, string> { ["Baustein"] = block };
+        if (limit is not null) parameters[StepLimitOptions.Parameter] = limit;
+        return BlockCatalog.Default.Create(BlockCatalog.GroupBlock, id, id, parameters);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("20")]
+    public async Task Caller_deadline_cancels_nested_cooperative_virtual_wait_and_preserves_exits(string? innerLimit)
+    {
+        var clock = new VirtualClock();
+        var start = clock.Now;
+        var leaf = Limited("leaf", ctx => Wait(ctx, 10), innerLimit);
+        var inner = Group("inner-body").Add(leaf, Steps.Rate("leaf-after", ResultRating.Pass));
+        inner.ExitGroup = Group("inner-exit").Add(Steps.Rate("inner-cleanup", ResultRating.Pass));
+        var outer = Group("outer-body").Add(GroupCall("inner-call", "inner", innerLimit), Steps.Rate("outer-after", ResultRating.Pass));
+        outer.ExitGroup = Group("outer-exit").Add(Steps.Rate("outer-cleanup", ResultRating.Pass));
+        var definition = Test(Group("loop").Add(Dut(GroupCall("outer-call", "outer", "2")), Steps.Rate("next-outside-dut", ResultRating.Pass)));
+        definition.GroupLibrary.Add(new("inner", "Inner", inner));
+        definition.GroupLibrary.Add(new("outer", "Outer", outer));
+        var run = new TestRun(definition, new() { Clock = clock });
+        await run.RunAsync().Within();
+
+        var result = Assert.Single(run.Steps("outer-call"));
+        Assert.Equal(ResultRating.Error, result.Rating);
+        Assert.Contains("Zeitlimit von 2 s", result.Message);
+        Assert.Equal(TimeSpan.FromSeconds(2), result.Time - start);
+        Assert.True(Assert.Single(run.Steps("leaf")).Cancelled);
+        Assert.Empty(run.Steps("leaf-after"));
+        Assert.Empty(run.Steps("outer-after"));
+        Assert.Empty(run.Steps("after"));
+        Assert.Single(run.Steps("inner-cleanup"));
+        Assert.Single(run.Steps("outer-cleanup"));
+        Assert.Single(run.Steps("cleanup"));
+        Assert.Single(run.Steps("next-outside-dut"));
+        Assert.False(run.OperatorAborted);
+        Assert.Empty(run.StepLimits);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("0", false)]
+    [InlineData(null, true)]
+    public async Task Operator_dialog_pauses_all_enclosing_callers_and_restarts_active_time(string? childLimit, bool expires)
+    {
+        var clock = new VirtualClock();
+        var leaf = Limited("dialog-leaf", async ctx =>
+        {
+            await ctx.Clock.Delay(TimeSpan.FromSeconds(1), ctx.CancellationToken);
+            await ctx.AskOperatorAsync(new(OperatorPromptKind.Instruction, "OK?"));
+            return await Wait(ctx, expires ? 10 : 2);
+        }, childLimit);
+        var definition = Test(Group("loop").Add(Dut(GroupCall("outer-call", "outer", null))));
+        definition.GroupLibrary.Add(new("inner", "Inner", Group("inner-body").Add(leaf)));
+        definition.GroupLibrary.Add(new("outer", "Outer", Group("outer-body").Add(GroupCall("inner-call", "inner", null))));
+        var run = new TestRun(definition, new() { Clock = clock, Operator = new Operator(clock), StepLimit = new(5) });
+        await run.RunAsync().Within();
+        Assert.Equal(expires ? ResultRating.Error : ResultRating.Pass, Assert.Single(run.Steps("outer-call")).Rating);
+        Assert.False(run.OperatorAborted);
+    }
+
+    private sealed class WaitingOperator : IOperatorInterface
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<object?> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<object?> AskAsync(string runId, OperatorPrompt prompt, CancellationToken token)
+        {
+            Entered.TrySetResult();
+            return Answer.Task.WaitAsync(token);
+        }
+    }
+
+    [Fact]
+    public async Task Dialog_in_group_block_does_not_pause_unrelated_parallel_step()
+    {
+        var clock = new VirtualClock(autoAdvance: false);
+        var op = new WaitingOperator();
+        var leaf = Limited("dialog", async ctx => { await ctx.AskOperatorAsync(new(OperatorPromptKind.Instruction, "OK?")); return StepOutcome.Pass(); }, "0");
+        var siblingStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sibling = Limited("sibling", async ctx => { siblingStarted.TrySetResult(); return await Wait(ctx, 10); }, "2");
+        var loop = Group("loop").Add(GroupCall("call", "block", "2"), sibling); loop.Parallel = true;
+        var definition = Test(loop);
+        definition.GroupLibrary.Add(new("block", "Block", Group("body").Add(leaf)));
+        var run = new TestRun(definition, new() { Clock = clock, Operator = op });
+        var executing = run.RunAsync();
+        try
+        {
+            await op.Entered.Task.Within(); await siblingStarted.Task.Within();
+            clock.Advance(TimeSpan.FromSeconds(3));
+            var siblingResult = await run.WaitFor<StepCompleted>(item => item.NodeId == "sibling");
+            Assert.Equal(ResultRating.Error, siblingResult.Rating);
+            Assert.Null(Assert.Single(run.StepLimits, item => item.NodeId == "call").SinceCancellation);
+            Assert.Empty(run.Steps("call"));
+        }
+        finally { op.Answer.TrySetResult(true); await executing.Within(); }
+        Assert.Equal(ResultRating.Pass, Assert.Single(run.Steps("call")).Rating);
+        Assert.False(run.OperatorAborted);
+    }
+    [Fact]
+    public async Task Caller_deadline_passes_cancellation_to_nested_tokens_without_cancelling_surrounding_phase()
+    {
+        var clock = new VirtualClock(autoAdvance: false);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leaf = Limited("cooperative-leaf", async ctx =>
+        {
+            entered.TrySetResult();
+            await Task.Delay(System.Threading.Timeout.InfiniteTimeSpan, ctx.CancellationToken);
+            return StepOutcome.Pass();
+        }, "0");
+        var body = Group("body").Add(leaf, Steps.Rate("forbidden", ResultRating.Pass));
+        var definition = Test(Group("loop").Add(GroupCall("call", "block", "2"), Steps.Rate("following", ResultRating.Pass)));
+        definition.GroupLibrary.Add(new("block", "Block", body));
+        var run = new TestRun(definition, new() { Clock = clock });
+        var executing = run.RunAsync();
+        await entered.Task.Within();
+        clock.Advance(TimeSpan.FromSeconds(2));
+        await executing.Within();
+        Assert.True(Assert.Single(run.Steps("cooperative-leaf")).Cancelled);
+        Assert.Equal(ResultRating.Error, Assert.Single(run.Steps("call")).Rating);
+        Assert.Empty(run.Steps("forbidden"));
+        Assert.Single(run.Steps("following"));
+        Assert.False(run.OperatorAborted);
+    }
 }
