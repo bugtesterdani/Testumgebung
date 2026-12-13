@@ -19,8 +19,10 @@ Invoke-WebRequest -Uri ($url + 'w64devkit-x64-2.12.0.7z.exe') -OutFile $archive
 $expected = '1d4842404cc394b15e49978707e8995c8ba29da366bcd2c34561381ddd556d5e'
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Toolchain-Prüfsumme falsch.' }
 $extract = Join-Path $stage 'extracted'
-$process = Start-Process -FilePath $archive -ArgumentList @('-y', ('-o"' + $extract + '"')) -WindowStyle Hidden -Wait -PassThru
-if ($process.ExitCode -ne 0) { throw "Entpacken fehlgeschlagen: $($process.ExitCode)" }
+# Das SFX ist auch ein 7z-Archiv; direkt entpacken statt den GUI-Extraktor zu starten.
+New-Item -ItemType Directory -Path $extract | Out-Null
+& tar.exe -xf $archive -C $extract
+if ($LASTEXITCODE -ne 0) { throw "Entpacken fehlgeschlagen: $LASTEXITCODE" }
 $sourceDir = [IO.Path]::GetFullPath((Join-Path $extract 'w64devkit'))
 $destination = [IO.Path]::GetFullPath($destination)
 if (-not $sourceDir.StartsWith($toolRoot + [IO.Path]::DirectorySeparatorChar) -or
