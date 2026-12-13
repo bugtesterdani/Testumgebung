@@ -122,8 +122,13 @@ internal sealed class StepContext(
                 await output.TransferAsync(binding.Channel, token).ConfigureAwait(false);
                 break;
             case CurveCommand.Start:
-                await output.StartAsync(binding.Channel, token).ConfigureAwait(false);
-                binding.ReportCurve(true);
+                if (binding.OutputActivity is not null && output is IChannelAwareWaveformOutputAdapter channelAware)
+                    await channelAware.StartAsync(binding.Channel, binding.ReportCurveChannelEnabled, token).ConfigureAwait(false);
+                else
+                {
+                    await output.StartAsync(binding.Channel, token).ConfigureAwait(false);
+                    binding.ReportCurve(true);
+                }
                 break;
             default:
                 await output.StopAsync(binding.Channel, CancellationToken.None).ConfigureAwait(false); // Stoppen auch in der Abbruchfolge

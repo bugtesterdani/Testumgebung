@@ -303,7 +303,7 @@ public sealed class KeysightAc6800Source : ScpiInstrument, IOutputWatchdogConfig
 /// ergeben sich aus Minimum/Maximum der Kurve (keine Skalierung der Werte, nur Darstellung im Gerät).
 /// Option „Last“: 50 (Standard) oder HighZ (Ausgangsbereich verdoppelt sich).
 /// </summary>
-public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdapter
+public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdapter, IChannelAwareWaveformOutputAdapter
 {
     public const string AdapterName = "Keysight 33500B/33600A Generator";
     public const string OutputChannel = "ARB";
@@ -460,7 +460,13 @@ public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdap
         }
     }
 
-    public async Task StartAsync(string channel, CancellationToken cancellationToken)
+    public Task StartAsync(string channel, CancellationToken cancellationToken)
+        => StartCoreAsync(channel, null, cancellationToken);
+
+    public Task StartAsync(string channel, Action<string> outputEnabled, CancellationToken cancellationToken)
+        => StartCoreAsync(channel, outputEnabled, cancellationToken);
+
+    private async Task StartCoreAsync(string channel, Action<string>? outputEnabled, CancellationToken cancellationToken)
     {
         CheckOutput(channel);
         OutputCurve curve;
@@ -471,7 +477,11 @@ public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdap
             curve = _inDevice;
         }
         foreach (var data in curve.Channels)
-            await Session.WriteAsync($"OUTP{_map[data.Id]} ON", cancellationToken).ConfigureAwait(false);
+        {
+            var output = _map[data.Id];
+            await Session.WriteAsync($"OUTP{output} ON", cancellationToken).ConfigureAwait(false);
+            outputEnabled?.Invoke($"CH{output}:OUT");
+        }
         lock (_gate) _state = OutputState.Running;
     }
 

@@ -84,3 +84,22 @@ public sealed class OutputOnGroup(IReadOnlyList<OutputOnChannel> channels) : IOu
         foreach (var channel in channels) channel.CurveChanged(station, resource, on);
     }
 }
+
+/// <summary>A mapped waveform channel has a set of possible outputs, but starts only its selected physical channels.</summary>
+public sealed class MappedOutputOnGroup(IReadOnlyDictionary<string, OutputOnChannel> channels) : IOutputActivity
+{
+    public void Written(string station, string resource, double value)
+    {
+        foreach (var channel in channels.Values) channel.Written(station, resource, value);
+    }
+
+    public void CurveChanged(string station, string resource, bool on)
+    {
+        foreach (var channel in channels.Values) channel.CurveChanged(station, resource, on);
+    }
+
+    public void CurveChannelEnabled(string station, string resource, string channel)
+    {
+        if (channels.TryGetValue(channel, out var output)) output.CurveChanged(station, resource, true);
+    }
+}

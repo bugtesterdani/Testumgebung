@@ -58,6 +58,10 @@ public sealed partial class DevicePool
             var inner = name.StartsWith("ALLE:", StringComparison.Ordinal) ? name[5..] : name;
             return ThreePhaseAcSource.Phases.Select(phase => phase + ":" + inner);
         }
+        // The E3631A uses a single global OUTP enable command for all three outputs.
+        if (device.Adapter == KeysightE36300Supply.AdapterName && device.Model?.Trim() == "E3631A" &&
+            name is "CH1:OUT" or "CH2:OUT" or "CH3:OUT")
+            return ["CH1:OUT"];
         // ARB starts/stops the mapped generator output enables, not a separate physical socket.
         return device.Adapter == Keysight33500Generator.AdapterName && name == Keysight33500Generator.OutputChannel
             ? GeneratorOutputKeys(device) : [name];
@@ -65,7 +69,7 @@ public sealed partial class DevicePool
 
     private static IEnumerable<string> GeneratorOutputKeys(DeviceConfig device)
     {
-        var model = string.IsNullOrWhiteSpace(device.Model) ? Keysight33500Generator.Models[0] : device.Model;
+        var model = string.IsNullOrWhiteSpace(device.Model) ? Keysight33500Generator.Models[0] : device.Model.Trim();
         var count = model.EndsWith("0B", StringComparison.Ordinal) || model.EndsWith("2B", StringComparison.Ordinal) ||
             model.EndsWith("2A", StringComparison.Ordinal) ? 2 : 1;
         var map = new InstrumentOptions(device.Options).Map("Kurvenkanäle");
@@ -98,8 +102,20 @@ public sealed partial class DevicePool
     {
         if (setup.Device(assignment.Device) is not { } device) return null;
         var key = InstanceKey(device, station);
-        var channels = OutputChannelKeys(device, assignment.Channel).Select(channel => Outputs.Find(key, channel)).OfType<OutputOnChannel>().ToArray();
+        var keys = OutputChannelKeys(device, assignment.Channel);
+        if (device.Adapter == Keysight33500Generator.AdapterName &&
+            assignment.Channel.Equals(Keysight33500Generator.OutputChannel, StringComparison.OrdinalIgnoreCase))
+            return MappedOutputActivity(key, keys);
+        var channels = keys.Select(channel => Outputs.Find(key, channel)).OfType<OutputOnChannel>().ToArray();
         return channels.Length switch { 0 => null, 1 => channels[0], _ => new OutputOnGroup(channels) };
+    }
+
+    private IOutputActivity? MappedOutputActivity(string device, IEnumerable<string> keys)
+    {
+        var mapped = new Dictionary<string, OutputOnChannel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in keys)
+            if (Outputs.Find(device, key) is { } channel) mapped[key] = channel;
+        return mapped.Count == 0 ? null : new MappedOutputOnGroup(mapped);
     }
 
     /// <summary>Instanzschlüssel: reale Geräte gibt es physisch einmal, Simulationen lokal je Prüfplatz.</summary>

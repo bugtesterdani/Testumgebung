@@ -475,4 +475,89 @@ public sealed class OutputOnLimitTests
             new ImmediateDispatcher(), () => false);
         Assert.False(page.Rows.First().CanEditOutputLimit);
     }
+
+    [Theory]
+    [InlineData("E3631A", true)]
+    [InlineData(" E3631A ", true)]
+    [InlineData("E36312A", false)]
+    public async Task Supply_enable_aliases_track_actual_global_or_individual_output(string model, bool sharedEnable)
+    {
+        await using var lab = new SimulatedLab();
+        var clock = new Clock();
+        var pool = new DevicePool { Outputs = new(clock) };
+        var setup = Setup();
+        setup.Devices[0].Adapter = KeysightE36300Supply.AdapterName;
+        setup.Devices[0].Model = model;
+        setup.Devices[0].Resource = lab.Supply.Resource;
+        setup.Stations[0].Resources[0].Channel = "CH1:OUT";
+        setup.Stations[0].Resources[1].Channel = "CH3:OUT";
+        setup.Stations[1].Resources[0].Channel = "ch2:out";
+        var project = new TestProject(Test(Group("loop")));
+        var a = StationHardware.Build(setup, "A", project, pool);
+        var b = StationHardware.Build(setup, "B", project, pool);
+        var monitored = Assert.IsType<OutputOnChannel>(a.Resolve("CH1:OUT").OutputActivity);
+        var alias = b.Resolve("Alias");
+        Assert.Equal(sharedEnable, ReferenceEquals(monitored, alias.OutputActivity));
+        await alias.WriteAsync(1, default);
+        clock.Advance(3);
+        Assert.Equal(sharedEnable, monitored.IsOn);
+        Assert.Equal(sharedEnable, new OutputOnWatchdogRule(pool.Outputs).Evaluate([], clock.GetUtcNow()) is not null);
+        await a.Resolve("unlimited").WriteAsync(0, default);
+        Assert.False(monitored.IsOn);
+        setup.Stations[1].Resources[0].MaxEinschaltdauer = 4;
+        if (sharedEnable) Assert.Throws<StationSetupException>(setup.ValidateSafety);
+        else setup.ValidateSafety();
+        setup.Stations[1].Resources[0].MaxEinschaltdauer = 3;
+        setup.ValidateSafety();
+        pool.Reset();
+    }
+
+    [Theory]
+    [InlineData(false, "L1", null, false)]
+    [InlineData(true, "L1", null, false)]
+    [InlineData(true, "L2", null, true)]
+    [InlineData(false, "L1", "L1=2;L2=1", true)]
+    public async Task Generator_start_reports_only_channels_enabled_by_transferred_curve(bool monitorBoth, string selected, string? map, bool secondEnabled)
+    {
+        await using var lab = new SimulatedLab();
+        var setup = Setup(false);
+        var device = setup.Devices[0];
+        device.Adapter = Keysight33500Generator.AdapterName;
+        device.Model = "33522B";
+        device.Resource = lab.Generator.Resource;
+        setup.Stations.RemoveAt(1);
+        if (map is not null) device.Options = new() { ["Kurvenkanäle"] = map };
+        var station = setup.Stations[0];
+        station.Resources = [
+            new() { Name = "curve", Device = "d", Channel = "ARB" },
+            new() { Name = "first", Device = "d", Channel = "CH1:OUT", MaxEinschaltdauer = monitorBoth ? 3 : null },
+            new() { Name = "second", Device = "d", Channel = "CH2:OUT", MaxEinschaltdauer = 3 }
+        ];
+        var clock = new Clock();
+        var pool = new DevicePool { Outputs = new(clock) };
+        var project = new TestProject(Test(Group("loop")));
+        var registry = StationHardware.Build(setup, "A", project, pool);
+        var first = pool.Outputs.Find("d", "CH1:OUT");
+        var second = pool.Outputs.Find("d", "CH2:OUT")!;
+        var curve = new OutputCurve("c", 1000, null, [new(selected, "V", [1d, 2d])]);
+        var work = new StepDefinition("curve", "curve", new DelegateAction(async ctx =>
+        {
+            await ctx.CurveOutputAsync("curve", CurveCommand.Load, curve);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Transfer, null);
+            Assert.False(pool.Outputs.HasActive);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Start, null);
+            Assert.Equal(secondEnabled, second.IsOn);
+            if (first is not null) Assert.Equal(!secondEnabled, first.IsOn);
+            Assert.Equal(secondEnabled, lab.Bench.Generator[1].On);
+            clock.Advance(3);
+            Assert.Equal(monitorBoth || secondEnabled, pool.Outputs.HasExpired);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Stop, null);
+            Assert.False(pool.Outputs.HasActive);
+            return StepOutcome.Pass();
+        }));
+        var run = new TestRun(Test(Group("loop").Add(work)), new() { Hardware = registry });
+        await run.RunAsync().Within();
+        Assert.Equal(ResultRating.Pass, Assert.Single(run.Steps("curve")).Rating);
+        pool.Reset();
+    }
 }

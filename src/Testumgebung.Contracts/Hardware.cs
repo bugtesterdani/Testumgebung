@@ -94,6 +94,7 @@ public interface IOutputActivity
 {
     void Written(string station, string resource, double value);
     void CurveChanged(string station, string resource, bool on);
+    void CurveChannelEnabled(string station, string resource, string channel) => CurveChanged(station, resource, true);
 }
 
 /// <summary>Zuordnung eines abstrakten Namens (z. B. <c>Spannung_Pruefling</c>) zu Adapter und Kanal.</summary>
@@ -116,6 +117,7 @@ public sealed record ResourceBinding(string Name, IHardwareAdapter Adapter, stri
     }
 
     public void ReportCurve(bool on) => OutputActivity?.CurveChanged(Station, Name, on);
+    public void ReportCurveChannelEnabled(string channel) => OutputActivity?.CurveChannelEnabled(Station, Name, channel);
 }
 
 /// <summary>Zugriff auf Hardware ohne gültige Reservierung.</summary>
