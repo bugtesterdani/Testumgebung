@@ -231,7 +231,7 @@ public sealed class StepLimitTests
     }
 
     [Fact]
-    public async Task Incident_writer_creates_both_json_files()
+    public void Incident_writer_creates_both_json_files()
     {
         var directory = Path.Combine(Path.GetTempPath(), "tu-step-diagnostics-" + Guid.NewGuid().ToString("N"));
         try
@@ -242,10 +242,9 @@ public sealed class StepLimitTests
             writer.ScheduleIncident(incident);
             writer.ScheduleIncident(incident with { Kind = "schleifenwaechter" });
             Assert.True(SpinWait.SpinUntil(() => Directory.Exists(directory) && Directory.GetFiles(directory, "*.json").Length == 2 &&
-                Directory.GetFiles(directory, "*.json").All(file => new FileInfo(file).Length > 0), TimeSpan.FromSeconds(5)));
+                Directory.GetFiles(directory, "*.json").All(CompletedJsonFile), TimeSpan.FromSeconds(5)));
             Assert.Single(Directory.GetFiles(directory, "schrittlimit-*.json"));
             Assert.Single(Directory.GetFiles(directory, "schleifenwaechter-*.json"));
-            await Task.Yield();
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
@@ -258,5 +257,54 @@ public sealed class StepLimitTests
     {
         var step = BlockCatalog.Default.Create(BlockCatalog.Wait, "wait", parameters: new Dictionary<string, string> { [StepLimitOptions.Parameter] = value });
         Assert.Contains(BlockCatalog.Default.Rebuild(step), error => error.Contains("Maximale Dauer"));
+    }
+    private static bool CompletedJsonFile(string file)
+    {
+        try
+        {
+            using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            using var document = System.Text.Json.JsonDocument.Parse(stream);
+            return document.RootElement.TryGetProperty("Incident", out _);
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { return false; }
+    }
+
+    [Fact]
+    public async Task Watchdog_escalation_detaches_ignored_step_via_pc_emergency_stop()
+    {
+        var clock = new VirtualClock(autoAdvance: false);
+        var safety = new Monotonic();
+        var coordinator = new StationCoordinator(new StationSetup(), new ResourceManager());
+        var emergency = new EmergencyStop(coordinator, () => { }, _ => { });
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var step = Limited("stuck", async ctx =>
+        {
+            using var registration = ctx.CancellationToken.Register(() => cancelled.TrySetResult());
+            entered.TrySetResult();
+            await release.Task;
+            return StepOutcome.Pass();
+        });
+        var run = new TestRun(Test(Group("loop").Add(Dut(step))), new() { Clock = clock, SafetyTimeProvider = safety,
+            EmergencyRegistry = coordinator.EmergencyRuns });
+        using var watchdog = new SafetyWatchdog(new ImmediateDispatcher(), () => [SafetyRunSnapshot.FromRun(run)],
+            trip => emergency.Trigger(trip.Cause), safety, [new StepLimitWatchdogRule()]);
+        var executing = run.RunAsync();
+        try
+        {
+            await entered.Task.Within();
+            safety.Advance(2); clock.Advance(TimeSpan.FromSeconds(2));
+            await cancelled.Task.Within();
+            safety.Advance(3);
+            watchdog.Check();
+            Assert.True(emergency.IsActive);
+            Assert.True(coordinator.EmergencyBlocked);
+            Assert.Equal(ResultRating.Error, (await executing.Within()).Rating);
+            Assert.Empty(run.Steps("cleanup"));
+            Assert.Contains("Schritt stuck", emergency.Cause!.Message);
+            await emergency.Completion!.Within();
+        }
+        finally { release.TrySetResult(); }
     }
 }
