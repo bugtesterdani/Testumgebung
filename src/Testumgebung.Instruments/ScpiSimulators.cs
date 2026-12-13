@@ -378,16 +378,27 @@ public sealed class AcSourceSimulator(string model, SimulatedBench bench) : Scpi
     protected override object? Handle(string command, string upper, byte[]? block)
     {
         var parts = upper.Split(' ', 2);
+        return TryHandleWatchdog(parts, out var reply) ? reply : HandleSource(parts, upper);
+    }
+
+    private bool TryHandleWatchdog(string[] parts, out object? reply)
+    {
+        reply = null;
         switch (parts[0])
         {
             case "OUTP:PROT:WDOG:DEL":
                 var seconds = Num(parts[1]);
                 if (InRange(seconds, 1, 3600)) _watchdogDelay = seconds;
-                return null;
-            case "OUTP:PROT:WDOG:DEL?": return _watchdogDelay;
-            case "OUTP:PROT:WDOG": _watchdog = Num(parts[1]) >= .5; return null;
-            case "OUTP:PROT:WDOG?": return _watchdog ? "1" : "0";
+                return true;
+            case "OUTP:PROT:WDOG:DEL?": reply = _watchdogDelay; return true;
+            case "OUTP:PROT:WDOG": _watchdog = Num(parts[1]) >= .5; return true;
+            case "OUTP:PROT:WDOG?": reply = _watchdog ? "1" : "0"; return true;
+            default: return false;
         }
+    }
+
+    private object? HandleSource(string[] parts, string upper)
+    {
         switch (Commands.GetValueOrDefault(parts[0], Command.Unknown))
         {
             case Command.Volt:
