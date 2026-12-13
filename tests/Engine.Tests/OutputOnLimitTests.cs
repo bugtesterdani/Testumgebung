@@ -444,4 +444,35 @@ public sealed class OutputOnLimitTests
         channel.Written("A", "R", 0);
         Assert.False(channel.IsOn);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Invalid_output_limit_draft_does_not_break_shutdown_fingerprint_hint(bool threshold)
+    {
+        var setup = Setup(false);
+        var station = setup.Stations[0];
+        station.Abschaltsequenz = new();
+        var project = new TestProject(Test(Group("loop")));
+        station.AbschaltsequenzTestHash = ShutdownSequenceEditorValidation.Fingerprint(setup, station, project);
+        Assert.False(ShutdownSequenceEditorValidation.NeedsTest(setup, station, project));
+        if (threshold) station.Resources[0].EinWenn = double.NaN;
+        else station.Resources[0].MaxEinschaltdauer = double.NaN;
+        Assert.True(ShutdownSequenceEditorValidation.NeedsTest(setup, station, project));
+        Assert.Throws<StationSetupException>(setup.ValidateSafety);
+    }
+
+    [Fact]
+    public void Simulation_protocol_resources_are_not_offered_as_scalar_outputs()
+    {
+        var setup = Setup(false);
+        var assignment = setup.Stations[0].Resources[0];
+        var project = new TestProject(Test(Group("loop")));
+        project.SimulationComm.Add(new SimulatedComm(assignment.Name, assignment.Channel, CommKind.Stream, ""));
+        Assert.Contains(StationHardware.Check(setup, project), issue => issue.IsError && issue.Text.Contains("Kommunikationskanäle"));
+        assignment.MaxEinschaltdauer = null;
+        var page = new StationsViewModel(new StationCoordinator(setup, new ResourceManager()), new(project), null,
+            new ImmediateDispatcher(), () => false);
+        Assert.False(page.Rows.First().CanEditOutputLimit);
+    }
 }

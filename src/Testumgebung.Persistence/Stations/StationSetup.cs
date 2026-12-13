@@ -140,7 +140,7 @@ public sealed class StationSetup
             throw new ArgumentException($"{station}/{resource.Name}: Maximale Einschaltdauer muss > 0 und höchstens 2147483647 s sein.");
         if (Device(resource.Device) is not { } device || string.IsNullOrWhiteSpace(resource.Channel))
             throw new ArgumentException($"{station}/{resource.Name}: Gerät/Kanal für Einschaltdauer fehlt.");
-        if (!device.IsSimulation && Testumgebung.Instruments.InstrumentCatalog.IsCommunication(device.Adapter))
+        if (!device.IsSimulation && Testumgebung.Instruments.InstrumentCatalog.IsProtocolAdapter(device.Adapter))
             throw new ArgumentException($"{station}/{resource.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.");
     }
 

@@ -392,7 +392,7 @@ public static class StationHardware
                         return;
                     }
                     CheckChannel(assignment, device);
-                    if (OutputLimitAccessError(assignment, device, channelsOf.GetValueOrDefault(device.Id)) is { } outputError)
+                    if (OutputLimitAccessError(assignment, device, channelsOf.GetValueOrDefault(device.Id), project) is { } outputError)
                         issues.Add(new(ConfigSeverity.Error, station.Name, assignment.Name, outputError));
                     if (device.Shared && !assignment.RequiresLock)
                         issues.Add(new(ConfigSeverity.Error, station.Name, assignment.Name,
@@ -459,9 +459,11 @@ public static class StationHardware
         return issues;
     }
 
-    private static string? OutputLimitAccessError(ResourceAssignment resource, DeviceConfig device, IReadOnlyList<InstrumentChannel>? channels)
+    private static string? OutputLimitAccessError(ResourceAssignment resource, DeviceConfig device, IReadOnlyList<InstrumentChannel>? channels, TestProject project)
     {
-        if (device.IsSimulation || !resource.MaxEinschaltdauer.HasValue) return null;
+        if (!resource.MaxEinschaltdauer.HasValue) return null;
+        if (device.IsSimulation) return project.SimulationComm.Any(entry => entry.Name == resource.Name)
+            ? $"{resource.Name}: Einschaltdauer nicht für Kommunikationskanäle." : null;
         return channels?.Any(channel => string.Equals(channel.Name, resource.Channel, StringComparison.OrdinalIgnoreCase) &&
             (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0) == true
             ? null : $"{resource.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.";

@@ -40,7 +40,8 @@ public sealed partial class StationsViewModel
     }
 
     internal bool WritableOutput(ResourceAssignment a)
-        => _draft.Device(a.Device) is { } device && (device.IsSimulation ||
+        => _draft.Device(a.Device) is { } device && (device.IsSimulation
+            ? !Project.SimulationComm.Any(resource => resource.Name == a.Name) :
             Channels(a.Device)?.Any(channel => string.Equals(channel.Name, a.Channel, StringComparison.OrdinalIgnoreCase) &&
                 (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0) == true);
 
