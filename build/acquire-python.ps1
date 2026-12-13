@@ -2,8 +2,8 @@
 # Offizielles, fest versioniertes Python-Embed-Paket; keine globale Installation.
 param()
 $ErrorActionPreference = 'Stop'
-$version = '3.15.2'
-$expected = 'd012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62'
+$version = '3.15.3'
+$expected = '7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50'
 $toolRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../toolchains'))
 $destination = Join-Path $toolRoot 'python'
 # Not used by the supported embedded standard library (no Tcl/Tk distribution).
@@ -38,7 +38,7 @@ Remove-UnverifiedPythonExtra $extracted
 # Isoliert von globalem PYTHONPATH und Benutzerpaketen; optionale Pakete neben der Laufzeit.
 @('python315.zip', '.', 'Lib/site-packages', '..') | Set-Content (Join-Path $extracted 'python315._pth') -Encoding ascii
 New-Item -ItemType Directory -Path (Join-Path $extracted 'Lib/site-packages') -Force | Out-Null
-& (Join-Path $extracted 'python.exe') -c 'import sys,json,ssl,ctypes,sqlite3,importlib.metadata; assert sys.version_info[:3] == (3,15,2); print(sys.version)'
+& (Join-Path $extracted 'python.exe') -c 'import sys,json,ssl,ctypes,sqlite3,importlib.metadata; assert sys.version_info[:3] == (3,15,3); print(sys.version)'
 if ($LASTEXITCODE) { throw 'Portable Python-Laufzeit konnte nicht geprüft werden.' }
 @{ distribution='CPython embeddable'; version=$version; architecture='x64'; archiveSha256=$expected; archiveUrl=$url } |
     ConvertTo-Json | Set-Content (Join-Path $extracted 'runtime.json') -Encoding utf8

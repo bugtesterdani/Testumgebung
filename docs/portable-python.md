@@ -1,6 +1,6 @@
 # Portable Python-Laufzeit
 
-Die Windows-x64-Ausgabe enthält CPython 3.15.2 einschließlich Standardbibliothek und Lizenztexten unter `workers/python/runtime`. Python-Codebausteine, Auftragsauswertung und Python-Debugging verwenden automatisch diese Laufzeit. Eine globale Python-Installation oder PATH-Änderung ist nicht erforderlich.
+Die Windows-x64-Ausgabe enthält CPython 3.15.3 einschließlich Standardbibliothek und Lizenztexten unter `workers/python/runtime`. Python-Codebausteine, Auftragsauswertung und Python-Debugging verwenden automatisch diese Laufzeit. Eine globale Python-Installation oder PATH-Änderung ist nicht erforderlich.
 
 Zusatzpakete für eine neue Kopie dieser Laufzeit müssen Python 3.15 unterstützen. Native Erweiterungen (`.pyd`) aus Python 3.14 bitte über pip passend neu installieren, statt sie in die neue Umgebung zu kopieren. Bereits separat ausgewählte externe Interpreter und Umgebungen können weiterhin mit ihrer eigenen Python-Version verwendet werden.
 

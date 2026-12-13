@@ -5,9 +5,9 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $output = [IO.Path]::GetFullPath($Report, $root)
 New-Item -ItemType Directory -Force ([IO.Path]::GetDirectoryName($output)) | Out-Null
 Push-Location $root
-try {
+function Invoke-NuGetAudit([string]$solution, [string]$output) {
     # Includes transitive packages; do not equate a successful restore with a clean audit.
-    $json = & dotnet list Testumgebung.sln package --vulnerable --include-transitive --format json
+    $json = & dotnet list $solution package --vulnerable --include-transitive --format json
     $auditExitCode = $LASTEXITCODE
     # Persist diagnostics even when NuGet cannot complete the audit (for example, an unavailable feed).
     Set-Content -LiteralPath $output -Value ($json -join "`n") -Encoding utf8
@@ -22,6 +22,11 @@ try {
     $vulnerable = @($audit.projects.frameworks.topLevelPackages | Where-Object vulnerabilities)
     $vulnerable += @($audit.projects.frameworks.transitivePackages | Where-Object vulnerabilities)
     if ($vulnerable.Count) { throw "Bekannte verwundbare Paketauflösungen: $($vulnerable.Count). Bericht: $output" }
+}
+try {
+    Invoke-NuGetAudit Testumgebung.sln $output
+    $entraOutput = Join-Path ([IO.Path]::GetDirectoryName($output)) ([IO.Path]::GetFileNameWithoutExtension($output) + '-entra.json')
+    Invoke-NuGetAudit Testumgebung.EntraBroker.slnx $entraOutput
     # SDK-generated runtime downloads are not ordinary NuGet PackageReferences.
     $runtimeEntries = 0
     foreach ($folder in @('src', 'tests')) {
@@ -31,7 +36,7 @@ try {
                 foreach ($dependency in $framework.downloadDependencies) {
                     if ($dependency.name -match '^Microsoft\.(AspNetCore|NETCore|WindowsDesktop)\.App\.Runtime\.') {
                         $runtimeEntries++
-                        if ($dependency.version -ne '[10.0.15, 10.0.15]') {
+                        if ($dependency.version -ne '[10.0.16, 10.0.16]') {
                             throw "Nicht freigegebener Runtime-Download: $($dependency.name) $($dependency.version)"
                         }
                     }
@@ -40,5 +45,5 @@ try {
         }
     }
     if (-not $runtimeEntries) { throw 'Keine Runtime-Nachweise gefunden; zuerst die Solution wiederherstellen.' }
-    Write-Host "Keine bekannten verwundbaren NuGet-Pakete; $runtimeEntries Runtime-Downloads auf 10.0.15 geprüft."
+    Write-Host "Keine bekannten verwundbaren NuGet-Pakete; $runtimeEntries Runtime-Downloads auf 10.0.16 geprüft."
 } finally { Pop-Location }

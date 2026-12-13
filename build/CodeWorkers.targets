@@ -49,6 +49,8 @@
 
   <!-- dotnet publish: Worker aus dem Build-Ausgabeordner in den Veröffentlichungsordner übernehmen. -->
   <Target Name="PublishCodeWorkers" AfterTargets="Publish">
+    <!-- Prevent removed tools from older toolchain releases remaining in incremental publish layouts. -->
+    <RemoveDir Directories="$(PublishDir)toolchains\w64devkit" />
     <ItemGroup>
       <_WorkerOutput Include="$(OutDir)workers\**\*" />
       <_BundledToolchain Include="$(MSBuildThisFileDirectory)..\toolchains\w64devkit\**\*" />

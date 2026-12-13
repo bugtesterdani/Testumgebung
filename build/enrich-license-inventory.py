@@ -25,7 +25,7 @@ SOURCE_PATTERNS={
 'Npgsql':r'\bNpgsql\b','MySqlConnector':r'\bMySqlConnector\b','Microsoft.Data.Sqlite':r'Microsoft\.Data\.Sqlite',
 'System.Security.Cryptography.ProtectedData':r'\bProtectedData\b|\bDataProtectionScope\b'}
 TOOLS=[
-('w64devkit','2.11.0','Unlicense for kit glue; component licenses separately','toolchains/w64devkit','build/acquire-toolchain.ps1; build/CodeWorkers.targets'),
+('w64devkit','2.12.0','Unlicense for kit glue; component licenses separately','toolchains/w64devkit','build/acquire-toolchain.ps1; build/CodeWorkers.targets'),
 ('GCC','16.2.0','GPL-3.0-or-later; runtime exception for eligible runtime use','toolchains/w64devkit/bin/g++.exe','src/Testumgebung.Workers.Native/Toolchain.cs'),
 ('NSIS','3.13','zlib/libpng; bzip2 and CPL-1.0 compression modules; see COPYING','toolchains/w64devkit/bin/makensis.exe','Kit installer compiler; corresponding sources included'),
 ('aas-sign','1.1.1','Unlicense','toolchains/w64devkit/bin/aas-sign.exe','Optional kit Authenticode utility; not used for MSIX signing'),
@@ -33,33 +33,34 @@ TOOLS=[
 ('GNU Binutils','2.47','GPL family, subcomponent licenses in source','toolchains/w64devkit/bin','GCC linker/assembler/toolchain'),
 ('GNU Make','4.4.1','GPL-3.0-or-later','toolchains/w64devkit/bin/make.exe','Shipped as part of full kit; not directly called by application'),
 ('BusyBox-w32','FRP-6354-g5f09fb446','GPL-2.0-only with component exceptions','toolchains/w64devkit/bin/busybox.exe','Full-kit utilities and launcher aliases'),
-('CMake','4.4.4','BSD-3-Clause plus bundled-library licenses','toolchains/w64devkit/bin/cmake.exe','Shipped as part of full kit'),
+('CMake','4.5.1','BSD-3-Clause plus bundled-library licenses','toolchains/w64devkit/bin/cmake.exe','Shipped as part of full kit'),
 ('Ninja','1.13.2','Apache-2.0','toolchains/w64devkit/bin/ninja.exe','Shipped as part of full kit'),
-('CCache','4.14.1','GPL-3.0-or-later','toolchains/w64devkit/bin/ccache.exe','Full-kit compiler cache'),
-('Universal Ctags','6.2.1','GPL-2.0 family; see source notices','toolchains/w64devkit/bin/ctags.exe','Shipped as part of full kit'),
+('CCache','4.14.4','GPL-3.0-or-later','toolchains/w64devkit/bin/ccache.exe','Full-kit compiler cache'),
+('quicktags','0.2.0','Unlicense','toolchains/w64devkit/bin/ctags.exe','Shipped as part of full kit'),
+('unabashed','0.9.0','Unlicense','toolchains/w64devkit/bin/sh.exe; bash.exe; ash.exe; lash.exe','Shell replacing BusyBox shell in the full kit'),
 ('Vim','9.0','Vim license','toolchains/w64devkit/bin/vim.exe','Full-kit editor and alias launchers'),
 ('MinGW-w64','14.0.0','Mixed permissive/public-domain/LGPL parts; see COPYING','toolchains/w64devkit/include; toolchains/w64devkit/lib','Native compiler headers, import/static libraries, gendef/widl'),
 ('GMP','6.3.0','LGPL-3.0-or-later OR GPL-2.0-or-later','toolchains/w64devkit','Linked into GNU tools'),
 ('MPFR','4.2.2','LGPL-3.0-or-later','toolchains/w64devkit','Linked into GNU tools'),
 ('MPC','1.4.1','LGPL-3.0-or-later','toolchains/w64devkit','Linked into GNU tools'),
-('Expat (kit)','2.9.0','MIT','toolchains/w64devkit','Linked into GDB'),
-('libiconv','1.19','LGPL-2.1-or-later library; GPL utility','toolchains/w64devkit/bin/iconv.exe','Kit utility and GDB dependency'),
+('Expat (kit)','2.11.0','MIT','toolchains/w64devkit','Linked into GDB'),
+('libiconv','1.19.1','LGPL-2.1-or-later library; GPL utility','toolchains/w64devkit/bin/iconv.exe','Kit utility and GDB dependency'),
 ('PDCurses','3.9','Public domain core; port-specific licenses','toolchains/w64devkit','Windows-console support in Vim'),
-('xxHash','0.8.3','BSD-2-Clause library; GPL utility portions','toolchains/w64devkit','Dependency of kit tools'),
-('Zstandard','1.5.7','BSD-3-Clause OR GPL-2.0-only','toolchains/w64devkit/bin/zstd.exe','Kit tools and BusyBox dependency'),
-('dcmake','1.7.1','Unlicense plus bundled MIT/Zlib library notices','toolchains/w64devkit/bin/dcmake.exe','Shipped as part of full kit'),
-('7-Zip SFX','23.01','LGPL and unRAR restriction; see source DOC/License.txt','toolchains/.stage-*/w64devkit-x64-2.11.0.7z.exe','Build-only archive extractor; not shipped as an EXE in MSIX'),
-('CPython','3.15.2','PSF and included third-party notices','workers/python/runtime/python.exe','src/Testumgebung.Workers/CodeRuntime.cs; PythonEnvironmentResolver.cs'),
-('OpenSSL','3.5.9','Apache-2.0','workers/python/runtime/libssl-3.dll; libcrypto-3.dll','Python ssl/hashlib; PE version verified'),
+('xxHash','0.8.4','BSD-2-Clause library; GPL utility portions','toolchains/w64devkit','Dependency of kit tools'),
+('Zstandard','1.6.0','BSD-3-Clause OR GPL-2.0-only','toolchains/w64devkit/bin/zstd.exe','Kit tools and BusyBox dependency'),
+('dcmake','1.9.0','Unlicense plus bundled MIT/Zlib library notices','toolchains/w64devkit/bin/dcmake.exe','Shipped as part of full kit'),
+('7-Zip SFX','23.01','LGPL and unRAR restriction; see source DOC/License.txt','toolchains/.stage-*/w64devkit-x64-2.12.0.7z.exe','Build-only archive extractor; not shipped as an EXE in MSIX'),
+('CPython','3.15.3','PSF and included third-party notices','workers/python/runtime/python.exe','src/Testumgebung.Workers/CodeRuntime.cs; PythonEnvironmentResolver.cs'),
+('OpenSSL','3.5.10','Apache-2.0','workers/python/runtime/libssl-3.dll; libcrypto-3.dll','Python ssl/hashlib; PE version verified'),
 ('SQLite (Python)','3.53.4','Public domain','workers/python/runtime/sqlite3.dll','Python sqlite3; PE version verified'),
-('libffi','3.4.4','MIT','workers/python/runtime/libffi-8.dll','Python ctypes; version from CPython v3.15.2 build specification'),
-('Expat (Python)','2.8.5','MIT','workers/python/runtime/pyexpat.pyd','Version reported by bundled pyexpat.EXPAT_VERSION'),
-('libmpdec','5.1.0','BSD-2-Clause','workers/python/runtime/_decimal.pyd','Version reported by bundled _decimal.__libmpdec_version__'),
+('libffi','3.4.4','MIT','workers/python/runtime/libffi-8.dll','Python ctypes; version from CPython v3.15.3 build specification'),
+('Expat (Python)','2.11.0','MIT','workers/python/runtime/pyexpat.pyd','Version reported by bundled pyexpat.EXPAT_VERSION'),
+('libmpdec','4.0.0','BSD-2-Clause','workers/python/runtime/_decimal.pyd','Version reported by bundled _decimal.__libmpdec_version__'),
 
 ('bzip2','1.0.8','bzip2 license','workers/python/runtime/_bz2.pyd','CPython build specification; notices in Python LICENSE.txt'),
-('XZ/liblzma','5.2.5','Public-domain core plus component GPL/LGPL notices','workers/python/runtime/_lzma.pyd','CPython build specification; determine linked portions before assuming every source-license applies'),
-('zlib-ng','2.2.4','Zlib','workers/python/runtime/python315.dll','CPython build specification'),
-('zstd (Python)','1.5.7','BSD-3-Clause OR GPL-2.0-only','workers/python/runtime/_zstd.pyd','CPython build specification'),
+('XZ/liblzma','5.8.1.1','Public-domain core plus component GPL/LGPL notices','workers/python/runtime/_lzma.pyd','CPython build specification; determine linked portions before assuming every source-license applies'),
+('zlib-ng','2.2.5','Zlib','workers/python/runtime/python315.dll','CPython build specification'),
+('zstd (Python)','1.6.0','BSD-3-Clause OR GPL-2.0-only','workers/python/runtime/_zstd.pyd','CPython build specification'),
 ('MSVC runtime','14.51.36247.0','Microsoft redistributable terms, not MIT','workers/python/runtime/vcruntime140.dll; vcruntime140_1.dll','Bundled by official Python ZIP; PE version verified'),
 ('pip','26.3','MIT plus vendor licenses','workers/python/runtime/pip-bootstrap/pip.whl','build/acquire-pip.ps1; PythonEnvironments.cs'),
 ('ReportGenerator','5.5.12','Apache-2.0','artifacts/tools/reportgenerator','build/coverage.ps1; development only'),
@@ -68,9 +69,9 @@ TOOLS=[
 ('ReportLab','5.1.0','BSD-3-Clause','Documentation workflow Python environment','build/create-complete-manual.py; documentation only'),
 ('Pillow (CI documentation)','13.0.0 in local dependency review','HPND/Pillow license plus codec notices','GitHub runner Python environment','ReportLab 5.1.0 dependency; locally resolved on 2026-11-03'),
 ('charset-normalizer (CI documentation)','3.5.2 in audited Actions run','MIT','GitHub runner Python environment','ReportLab 5.1.0 dependency; locally resolved on 2026-11-03'),
-('Python (CI documentation)','3.15.2','PSF','GitHub runner','actions/setup-python; exact patch depends on runner'),
-('.NET SDK (local)','10.0.404','MIT and third-party/MS build tool terms','External installed SDK','dotnet build/test/publish; not itself shipped'),
-('.NET SDK (CI)','10.0.404','MIT and third-party/MS build tool terms','GitHub runner','actions/setup-dotnet; SDK pinned via global.json and workflow'),
+('Python (CI documentation)','3.15.3','PSF','GitHub runner','actions/setup-python; exact patch depends on runner'),
+('.NET SDK (local)','10.0.405','MIT and third-party/MS build tool terms','External installed SDK','dotnet build/test/publish; not itself shipped'),
+('.NET SDK (CI)','10.0.405','MIT and third-party/MS build tool terms','GitHub runner','actions/setup-dotnet; SDK pinned via global.json and workflow'),
 ('Windows SDK MakeAppx/SignTool','Externally installed; chosen SDK directory','Microsoft SDK terms','Windows Kits/10/bin/<SDK>/x64','build/msix.ps1; build only'),
 ('PowerShell','7.x for builds; Windows PowerShell external for console','MIT for PowerShell 7; OS terms for Windows PowerShell','External installed runtime','build scripts; PythonEnvironments.cs'),
 ('Inno Setup','6.x, exact version not pinned','Inno Setup license','External ISCC.exe','build/publish.ps1 -Installer; not used by MSIX workflow'),
@@ -106,10 +107,21 @@ def normalize_license(row):
     name=row['name'];value=row['metadata'].get('license','UNRESOLVED')
     expected=None
     if name in ('runtimepack.Microsoft.NETCore.App.Runtime.win-x64','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64'):
-        if row['version']!='10.0.15':raise ValueError('Windows runtime version needs a new license review: '+row['version'])
+        if row['version']!='10.0.16':raise ValueError('Windows runtime version needs a new license review: '+row['version'])
         return 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
-    if name.startswith('OPCFoundation.NetStandard.Opc.Ua.') and row['version']=='2.0.1':
-        expected='3927c73bc0abbd9327364bcfdcbb7d8a7be50c05c2948fcfb49a45b165bda737'
+    if name.startswith('OPCFoundation.NetStandard.Opc.Ua.') and row['version']=='2.0.3':
+        # 2.0.3 declares SPDX MIT instead of shipping LICENSE.txt in the NuGet.
+        # Verify both that exact declaration and the original upstream copyright/license.
+        meta=row['metadata']
+        if value!='MIT' or meta.get('license_type')!='expression' or meta.get('repository',{}).get('commit')!='de5e8b6acf5fba0bedfaa92769ad19ee956ca973':
+            raise ValueError('Reviewed OPC license declaration or source revision changed: '+name)
+        original='licenses/third-party/opc-ua/2.0.3/LICENSE'
+        original_hash='4f407bc00f7b28152c701cc6f4c9e0f9fcc1133cc662c43d6e801857a4bd8f3e'
+        if hashlib.sha256((ROOT/original).read_bytes()).hexdigest()!=original_hash:
+            raise ValueError('Reviewed OPC upstream MIT license changed: '+name)
+        record={'path':original,'sha256':original_hash}
+        meta['license_files']=[f for f in meta.get('license_files',[]) if f['path']!=original]+[record]
+        expected='b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5'
     elif name=='BitFaster.Caching' and row['version']=='2.6.1':
         expected='f3bf474c62109fbe7b81345419eff56bfd6e5b539accc877a9b840e2e7a5176b'
     if expected:
@@ -163,14 +175,14 @@ def map_manifests(data):
             component,license=kit_component(path)
             row['component']=component;row['license']=license;row['attribution_evidence']='w64devkit Dockerfile/source archives; file role inferred from path'
         elif path.startswith('workers/python/runtime/'):
-            component='CPython/3.15.2';license='PSF plus relevant native component notices'
-            if name.startswith('libssl') or name.startswith('libcrypto'):component='OpenSSL/3.5.9';license='Apache-2.0'
+            component='CPython/3.15.3';license='PSF plus relevant native component notices'
+            if name.startswith('libssl') or name.startswith('libcrypto'):component='OpenSSL/3.5.10';license='Apache-2.0'
             elif name=='sqlite3.dll':component='SQLite/3.53.4';license='Public domain'
             elif name=='libffi-8.dll':component='libffi/3.4.4';license='MIT'
             elif name=='libtommath.dll':component='libtommath/UNRESOLVED';license='Exact attribution unresolved; upstream Unlicense not treated as proof'
             elif name.startswith('vcruntime'):component='Microsoft VC runtime/14.51.36247.0';license='Microsoft redistributable terms'
             elif name=='pip.whl':component='pip/26.3 and vendored packages';license='MIT plus vendor notices'
-            row['component']=component;row['license']=license;row['attribution_evidence']='Official CPython 3.15.2 ZIP + PE versions + CPython build specification'
+            row['component']=component;row['license']=license;row['attribution_evidence']='Official CPython 3.15.3 ZIP + PE versions + CPython build specification'
         elif name.startswith('Testumgebung.'):
             row['component']=name.split('.exe')[0].split('.dll')[0]+'/'+data['release_version'];row['license']='MIT (own project; LICENSE)';row['attribution_evidence']='Own project + MSIX PE version'
         row.setdefault('attribution_evidence','UNRESOLVED')
@@ -195,12 +207,12 @@ def kit_component(path):
     for pattern,component,license in [
       ('makensis','NSIS/3.13','zlib/libpng; bzip2 and CPL-1.0 compression modules'),('aas-sign','aas-sign/1.1.1','Unlicense'),
       ('gdb','GDB/18.1','GPL-3.0-or-later'),('binutils','Binutils/2.47','GNU component licenses'),
-      ('dcmake','dcmake/1.8.0','Unlicense plus bundled library notices'),
-      ('ccache','CCache/4.14.1','GPL-3.0-or-later'),('cmake','CMake/4.4.4','BSD-3-Clause plus dependencies'),
-      ('ctest','CMake/4.4.4','BSD-3-Clause plus dependencies'),('cpack','CMake/4.4.4','BSD-3-Clause plus dependencies'),
-      ('ninja','Ninja/1.13.2','Apache-2.0'),('dcmake','dcmake/1.8.0','Unlicense plus bundled library notices'),
-      ('ctags','Universal Ctags/6.2.1','GPL-2.0 family'),('vim','Vim/9.0','Vim license'),
-      ('zstd','Zstandard/1.5.7','BSD-3-Clause OR GPL-2.0-only')]:
+      ('dcmake','dcmake/1.9.0','Unlicense plus bundled library notices'),
+      ('ccache','CCache/4.14.4','GPL-3.0-or-later'),('cmake','CMake/4.5.1','BSD-3-Clause plus dependencies'),
+      ('ctest','CMake/4.5.1','BSD-3-Clause plus dependencies'),('cpack','CMake/4.5.1','BSD-3-Clause plus dependencies'),
+      ('ninja','Ninja/1.13.2','Apache-2.0'),('dcmake','dcmake/1.9.0','Unlicense plus bundled library notices'),
+      ('ctags','quicktags/0.2.0','Unlicense'),('vim','Vim/9.0','Vim license'),
+      ('zstd','Zstandard/1.6.0','BSD-3-Clause OR GPL-2.0-only')]:
         if pattern in name:return component,license
     if '/gcc/' in path or any(x in name for x in ['gcc','g++','c++','gfortran','gcov','cc1','f951','collect2','lto-','libstdc++','libgomp','libquadmath','libatomic','libssp']):
         return 'GCC/16.2.0','GPL-3.0-or-later for tools; runtime exceptions/component licenses for libraries'
@@ -210,10 +222,11 @@ def kit_component(path):
     if stem in {'make','mingw32-make'}:return 'GNU Make/4.4.1','GPL-3.0-or-later'
     if stem in {'gendef','widl'} or path.endswith('.a') or '/include/' in path:
         return 'MinGW-w64/14.0.0','Mixed permissive/public-domain/LGPL parts; COPYING.MinGW-w64-runtime.txt'
-    if stem=='iconv':return 'libiconv/1.19','GPL utility / LGPL library'
+    if stem in {'sh','bash','ash','lash','unabashed'}:return 'unabashed/0.9.0','Unlicense'
+    if stem=='iconv':return 'libiconv/1.19.1','GPL utility / LGPL library'
     if stem in {'w64devkit','peports','vc++filt','pkg-config','debugbreak','uuidgen','recycle','quilt'}:
-        return 'w64devkit-glue/2.11.0','Unlicense / embedded-source notices (verify individual file)'
-    return 'w64devkit/2.11.0 (BusyBox or launcher/utility role)','Mixed licenses; detailed source and aliases apply, not a single kit-wide Unlicense'
+        return 'w64devkit-glue/2.12.0','Unlicense / embedded-source notices (verify individual file)'
+    return 'w64devkit/2.12.0 (BusyBox or launcher/utility role)','Mixed licenses; detailed source and aliases apply, not a single kit-wide Unlicense'
 
 def pip_vendors():
     licenses={'CacheControl':'Apache-2.0','distlib':'Python-2.0','distro':'Apache-2.0','msgpack':'Apache-2.0','packaging':'Apache-2.0 OR BSD-2-Clause','platformdirs':'MIT','pyproject-hooks':'MIT','requests':'Apache-2.0','certifi':'MPL-2.0','idna':'BSD-3-Clause','urllib3':'MIT','rich':'MIT','pygments':'BSD-2-Clause','resolvelib':'ISC','setuptools':'MIT','tomli':'MIT','tomli-w':'MIT','truststore':'MIT'}
@@ -239,11 +252,11 @@ def write_notices(data):
         for file in meta.get('license_files',[]):lines.append('- Lizenztext: ['+Path(file['path']).name+']('+file['path']+')')
         lines.append('')
     lines+=['## Python, pip und native Komponenten','',
-      'CPython 3.15.2: [Originaltext](licenses/third-party/python/LICENSE.txt). Die pip-Vendor-Lizenzen liegen vollständig unter `licenses/third-party/pip-26.3/`. Die zusätzlichen nativen Texte liegen unter `licenses/third-party/python-native/`. Native Microsoft-Laufzeiten behalten ihre eigenen Weitergabebedingungen.','',
+      'CPython 3.15.3: [Originaltext](licenses/third-party/python/LICENSE.txt). Die pip-Vendor-Lizenzen liegen vollständig unter `licenses/third-party/pip-26.3/`. Die zusätzlichen nativen Texte liegen unter `licenses/third-party/python-native/`. Native Microsoft-Laufzeiten behalten ihre eigenen Weitergabebedingungen.','',
       'libtommath.dll wird seit dem bereinigten Build nicht mehr mitgeliefert; das Originalarchiv bleibt als historische Nachweisquelle erhalten.','',
       '## GNU-/w64devkit-Werkzeuge','',
       'Die gesamte Toolchain wird weitergegeben, nicht nur GCC und GDB. Das Gesamtpaket hat unterschiedliche Lizenzen. Volltexte und Copyright-Hinweise wurden aus den passenden Source-Archiven übernommen: `licenses/third-party/w64devkit/`.','',
-      'Die zum Binärpaket 2.11.0 passenden Archive, Anpassungen und Buildskripte befinden sich im MSIX unter `toolchains/w64devkit/source/source.tar`, `toolchains/w64devkit/src/` und `toolchains/w64devkit/Dockerfile`. Der Quellen-SHA256 ist `50ee43ca02b9ca49e0e16da7eaf9701c9a396a019ebb2416a93d16769d53e5ff`.','',
+      'Die zum Binärpaket 2.12.0 passenden Archive, Anpassungen und Buildskripte befinden sich im MSIX unter `toolchains/w64devkit/source/source.tar`, `toolchains/w64devkit/src/` und `toolchains/w64devkit/Dockerfile`. Der Quellen-SHA256 ist `7d9f8ec6afaac7f62b779f1734d28c31e94e76ddff28081e8e48f5a3457b9ed1`.','',
       'Bei jeder Weitergabe müssen diese Quellen und Hinweise erhalten bleiben. GNU-Bibliotheken mit LGPL können weitere Bedingungen für Modifikationen beziehungsweise Relinking haben; die Komponentenzuordnung ist im Prüfbericht erläutert.','',
       '## Extern installierte Treiber','',
       'NI-DAQmx/VISA, PEAK, Kvaser, Vector und benutzerdefinierte DLLs sind nicht Bestandteil des geprüften MSIX. Ihre Installation und Nutzung unterliegen den jeweiligen Hersteller-/Projektlizenzen.','']

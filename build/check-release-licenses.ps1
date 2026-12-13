@@ -19,7 +19,7 @@ if ($forbidden) { throw "Nicht freigegebene native Datei im Release: $($forbidde
 # Incremental builds must not ship an older embedded interpreter alongside the current one.
 $pythonRoot = Join-Path $base 'workers/python/runtime'
 $pythonMetadata = Get-Content -LiteralPath (Join-Path $pythonRoot 'runtime.json') -Raw | ConvertFrom-Json
-if ($pythonMetadata.version -ne '3.15.2') { throw 'Nicht freigegebene Python-Laufzeit im Release.' }
+if ($pythonMetadata.version -ne '3.15.3') { throw 'Nicht freigegebene Python-Laufzeit im Release.' }
 $stalePython = Get-ChildItem -LiteralPath $pythonRoot -File | Where-Object { $_.Name -match '^python3\d+\.(dll|zip|_pth)$' -and $_.BaseName -ne 'python315' }
 if ($stalePython) { throw "Veraltete Python-Dateien im Release: $($stalePython.Name -join ', ')" }
 
@@ -34,7 +34,7 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
         if ($deps.libraries[$key].type -in @('package','runtimepack')) {
             if (-not $inventory.packages.ContainsKey($key)) { throw "Abhängigkeit fehlt im Lizenzinventar: $key" }
             $package = $inventory.packages[$key]
-            $reviewedWindowsRuntime = $key -in @('runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.15','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.15') -and $package.license_effective -eq 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
+            $reviewedWindowsRuntime = $key -in @('runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.16') -and $package.license_effective -eq 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
             if (-not $reviewedWindowsRuntime -and $package.license_effective -notin @('MIT','Apache-2.0','PostgreSQL','BSD-3-Clause')) { throw "Nicht freigegebene NuGet-Lizenz: $key / $($package.license_effective)" }
             foreach ($record in $package.metadata.license_files) {
                 $notice = Join-Path $base $record.path
@@ -42,7 +42,7 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
             }
         }
 
-        if ($key -like 'OPCFoundation.NetStandard.Opc.Ua.*/*' -and $key -notlike '*/2.0.1') { throw "Nicht geprüfter OPC-Stand: $key" }
+        if ($key -like 'OPCFoundation.NetStandard.Opc.Ua.*/*' -and $key -notlike '*/2.0.3') { throw "Nicht geprüfter OPC-Stand: $key" }
 
         if ($key -match '^SQLitePCLRaw\.lib\.e_sqlite3/2\.1\.(10|11)$') { throw "Veraltete SQLite-Binärversion: $key" }
 
@@ -50,9 +50,11 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
 
 }
 
+$toolchainMetadata = Get-Content -LiteralPath (Join-Path $base 'toolchains/w64devkit/toolchain.json') -Raw | ConvertFrom-Json
+if ($toolchainMetadata.version -ne '2.12.0' -or $toolchainMetadata.binarySha256 -ne '1d4842404cc394b15e49978707e8995c8ba29da366bcd2c34561381ddd556d5e') { throw 'Nicht freigegebene C++-Toolchain im Release.' }
 $source = Join-Path $base 'toolchains/w64devkit/source/source.tar'
 
-if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne '50ee43ca02b9ca49e0e16da7eaf9701c9a396a019ebb2416a93d16769d53e5ff') { throw 'Toolchain-Quellen passen nicht zum geprüften Kit.' }
+if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7d9f8ec6afaac7f62b779f1734d28c31e94e76ddff28081e8e48f5a3457b9ed1') { throw 'Toolchain-Quellen passen nicht zum geprüften Kit.' }
 
 
 
