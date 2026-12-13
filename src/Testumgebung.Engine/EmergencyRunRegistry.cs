@@ -12,6 +12,13 @@ public sealed class EmergencyRunRegistry
     private long _epoch;
     internal long Epoch => Volatile.Read(ref _epoch);
     private EmergencyCause? _cause;
+    public event Action<RunSafetyIncident>? SafetyIncident;
+    internal void ReportSafetyIncident(RunSafetyIncident incident)
+    {
+        try { SafetyIncident?.Invoke(incident); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Sicherheitsdiagnose: " + ex.Message); }
+    }
+
     public void Register(TestRun run)
     {
         run.EmergencyEpoch = Epoch;

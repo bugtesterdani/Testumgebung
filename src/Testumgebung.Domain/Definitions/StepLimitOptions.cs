@@ -13,7 +13,8 @@ public sealed record StepLimitOptions(double Standard = 0)
     }
 
     public static bool TryParse(string? text, out double seconds)
-        => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds) && Valid(seconds);
+        => (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds) ||
+            double.TryParse(text, NumberStyles.Float, CultureInfo.GetCultureInfo("de-DE"), out seconds)) && Valid(seconds);
 
     public double Resolve(StepDefinition step)
     {

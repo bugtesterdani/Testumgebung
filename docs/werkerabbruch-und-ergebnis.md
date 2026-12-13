@@ -1,4 +1,4 @@
-﻿# Werkerabbruch und Gesamtstatus ABORT
+# Werkerabbruch und Gesamtstatus ABORT
 
 Bricht der Werker einen begonnenen Prüflingstest ab, lautet dessen Gesamtstatus **ABORT**. Das gilt auch dann, wenn einzelne bereits ausgeführte Schritte PASS, FAIL oder ERROR geliefert haben. Exit-/Aufräumfolgen laufen weiterhin nach den vorhandenen Abbruchregeln.
 
@@ -70,9 +70,31 @@ Zeitbudget von 1 s; ein Schreibfehler wird protokolliert und verhindert die
 Notabschaltung nicht. Sobald die Oberfläche wieder reagiert, zeigt das bestehende
 Notabschaltungsbanner die Ursache. Die begründete Quittierung bleibt PC-weit nötig.
 
-Schritt-Zeitlimits und maximale Einschaltdauern sind noch nicht Bestandteil dieser
-Erkennung. Weitere Auslöser können über `ISafetyWatchdogRule` ergänzt werden; diese
-Regeln müssen ohne blockierende Zugriffe auf bereits veröffentlichte Zustände arbeiten.
+## Schritt-Zeitlimit
+
+Jeder Baustein besitzt unter „Ende und Exit“ die allgemeine Eigenschaft **Maximale Dauer [s]**.
+Ein leerer Wert übernimmt den PC-weiten Standard unter Einstellungen → Sicherheit · Schrittlimit;
+ein explizites 0 deaktiviert das Limit für diesen Schritt. Der Standard ist 0. Die Einstellungen
+werden mit Verwalten-Recht gespeichert; laufende Prüfungen behalten ihren Startwert.
+Ohne eigenen Wert bleibt die Projektdatei unverändert.
+
+Nur aktive Schrittzeit zählt. Werkerdialoge mit Antwortpflicht und Debug-Pausen unterbrechen die
+Zeitmessung. Anzeige ohne Antwortpflicht zählt weiterhin zur Arbeitszeit.
+Nach Ablauf des Limits fordert die Engine nur den Abbruch dieses Schritts an. Der Schritt erhält
+ERROR mit der Zeitlimit-Meldung; im Prüfling werden reguläre Folgeschritte übersprungen und
+die Prüflings-Exit-Gruppe ausgeführt. Das ist kein Werkerabbruch und erzeugt kein WERROR.
+Wenn der Schritt nach der konfigurierten Karenz nicht zurückkehrt, löst der Sicherheits-Watchdog
+die PC-weite Notabschaltung aus. Der normale Exit-Pfad darf dabei nicht mehr auf einen hängenden
+Schritt warten.
+
+Schrittlimit und Schleifenwächter schreiben zusätzlich unter
+`%LOCALAPPDATA%\Testumgebung\diagnose` die Dateien `schrittlimit-*.json` bzw.
+`schleifenwaechter-*.json`. Sie enthalten Auslöser, Programm, Version, Schritt bzw. Gruppe,
+Ausführungsstack und offene Gerätezugriffe. Die Schreibaufträge laufen außerhalb des Laufs
+mit eigenem Zeitbudget. Schreibfehler werden protokolliert und beeinflussen den Lauf nicht.
+
+Maximale Einschaltdauern werden separat ergänzt. Weitere Auslöser können über
+`ISafetyWatchdogRule` ergänzt werden; diese Regeln lesen veröffentlichte Zustände ohne blockierende Zugriffe.
 
 ## Speicherung und ältere Ergebnisse
 

@@ -282,7 +282,7 @@ Aufnahme werden weitere Messpunkte auch nach einer normalen Grenzverletzung aufg
 Ein ERROR des so konfigurierten Bausteins führt ebenfalls direkt zur Exit-Gruppe.
 
 Für die PSU-Prüfung an fehlerrelevanten Standard-Schritten unter **Erweitert** die Option
-**Bei ERROR zur Prüflings-Exit-Gruppe** aktivieren. Bei der festen Bewertung kann die Option
+**Bei ERROR zur Prüflings-Exit-Gruppe** aktivieren. Für die aktive Zeit jedes Schritts kann zusätzlich **Maximale Dauer [s]** unter „Ende und Exit“ gesetzt werden (leer = Platzstandard, 0 = aus). Bei der festen Bewertung kann die Option
 auch beim expliziten FAIL auslösen. Die Engine überspringt weitere reguläre Schritte des
 Prüflings und führt dessen aktive Exit-Gruppen von innen nach außen aus. In der Exit-Gruppe
 die für den Prüfplatz konfigurierten Standard-Ausgabeschritte zum Abschalten von Quelle,

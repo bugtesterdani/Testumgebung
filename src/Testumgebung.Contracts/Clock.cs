@@ -49,6 +49,7 @@ public sealed class VirtualClock(DateTimeOffset start, bool autoAdvance) : IPara
     private readonly List<(DateTimeOffset Due, TaskCompletionSource Tcs)> _timers = [];
     private DateTimeOffset _now = start;
     private readonly AsyncLocal<BranchTime?> _branch = new();
+    public bool AutoAdvances => autoAdvance;
     public bool AdvancesBranches => autoAdvance && _branch.Value is not null;
 
     public VirtualClock(bool autoAdvance = true)
@@ -59,6 +60,13 @@ public sealed class VirtualClock(DateTimeOffset start, bool autoAdvance) : IPara
     public DateTimeOffset Now
     {
         get { lock (_gate) return _branch.Value?.Time ?? _now; }
+    }
+
+    /// <summary>Read the current virtual timeline even from another branch or callback thread.</summary>
+    public Func<DateTimeOffset> CaptureTimeline()
+    {
+        var branch = _branch.Value;
+        return () => { lock (_gate) return branch?.Time ?? _now; };
     }
 
     /// <summary>Anzahl aktuell wartender Timer (für Tests).</summary>

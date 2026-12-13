@@ -14,6 +14,7 @@ public sealed partial class ShellViewModel
         if (_watchdog is not null) throw new InvalidOperationException("Watchdog läuft bereits.");
         var writer = new SafetyDiagnosisWriter(diagnosisDirectory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "diagnose"), Emergency.LogSafetyError);
+        Coordinator.EmergencyRuns.SafetyIncident += writer.ScheduleIncident;
         Volatile.Write(ref _watchdogStations, Stations.ToArray());
         Emergency.AfterShutdown = cause =>
         {
@@ -34,7 +35,7 @@ public sealed partial class ShellViewModel
                 }
                 catch (Exception ex) { Emergency.LogSafetyError(ex); }
                 finally { Emergency.Trigger(trip.Cause); }
-            }, log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive));
+            }, rules: [new StepLimitWatchdogRule()], log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive));
         _watchdog.Start();
     }
 

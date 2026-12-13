@@ -459,11 +459,13 @@ public sealed partial class TestRun
         PushFrame(new ExecutionFrame(step.Id, step.Name, path, iteration, phase.IsExit, false, null));
         StepOutcome outcome;
         var cancelled = false;
+        StepDeadline? deadline = null;
         try
         {
             using (EnterTransientState(EngineState.Executing))
             {
-                await using var context = new StepContext(this, step, path, scope, phase, iteration);
+                deadline = BeginStepDeadline(step, path, phase);
+                await using var context = new StepContext(this, step, path, scope, phase, iteration, deadline);
                 outcome = await step.Action.ExecuteAsync(context).ConfigureAwait(false)
                           ?? StepOutcome.Error("Baustein lieferte kein Ergebnis.");
             }
@@ -479,9 +481,11 @@ public sealed partial class TestRun
         }
         finally
         {
+            await EndStepDeadlineAsync(deadline).ConfigureAwait(false);
             PopFrame(step.Id);
         }
 
+        if (deadline?.Expired == true) { outcome = StepOutcome.Error(deadline.Message) with { ExitDut = true }; cancelled = false; }
         if (outcome.Rating != ResultRating.NResult && !outcome.IsPropagatedGroupResult) ReportProgress();
         Emit(new StepCompleted(outcome.Rating, outcome.Value, outcome.Unit, outcome.LowLimit, outcome.HighLimit, outcome.Message, cancelled)
         {
@@ -884,7 +888,10 @@ public sealed partial class TestRun
     private async Task<bool> ApplyWatchdogAsync(LoopWatchdog? watchdog, WatchdogDecision decision, GroupDefinition group, ExecutionPhase phase, ResultAccumulator accumulator)
     {
         if (decision is WatchdogDecision.Error or WatchdogDecision.Warn)
-            Emit(new Diagnostic(group.Id, watchdog!.Message) { Time = Clock.Now, RunId = RunId });
+        {
+            ReportSafetyIncident("schleifenwaechter", group.Id, watchdog!.Message);
+            Emit(new Diagnostic(group.Id, watchdog.Message) { Time = Clock.Now, RunId = RunId });
+        }
         if (decision == WatchdogDecision.Error)
         {
             accumulator.Merge(ResultRating.Error);
