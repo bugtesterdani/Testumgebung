@@ -89,6 +89,13 @@ public interface ISafeStateAdapter
     Task SafeStateAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>Optional successful-output observation; no hardware access by the observer.</summary>
+public interface IOutputActivity
+{
+    void Written(string station, string resource, double value);
+    void CurveChanged(string station, string resource, bool on);
+}
+
 /// <summary>Zuordnung eines abstrakten Namens (z. B. <c>Spannung_Pruefling</c>) zu Adapter und Kanal.</summary>
 /// <param name="RequiresLock">Gemeinsam genutzte Hardware: Zugriff nur mit eigener Reservierung.</param>
 /// <param name="LockKey">Sperrschlüssel des physischen Geräts/Kanals; ohne Angabe der abstrakte Name.</param>
@@ -96,6 +103,19 @@ public sealed record ResourceBinding(string Name, IHardwareAdapter Adapter, stri
 {
     /// <summary>Schlüssel für die Ressourcenvermittlung.</summary>
     public string Key => LockKey ?? Name;
+    public IOutputActivity? OutputActivity { get; init; }
+    public string Station { get; init; } = "";
+
+    public Task WriteAsync(double value, CancellationToken cancellationToken)
+        => OutputActivity is null ? Adapter.WriteAsync(Channel, value, cancellationToken) : WriteTrackedAsync(value, cancellationToken);
+
+    private async Task WriteTrackedAsync(double value, CancellationToken cancellationToken)
+    {
+        await Adapter.WriteAsync(Channel, value, cancellationToken).ConfigureAwait(false);
+        OutputActivity?.Written(Station, Name, value);
+    }
+
+    public void ReportCurve(bool on) => OutputActivity?.CurveChanged(Station, Name, on);
 }
 
 /// <summary>Zugriff auf Hardware ohne gültige Reservierung.</summary>

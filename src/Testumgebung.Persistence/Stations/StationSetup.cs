@@ -73,6 +73,12 @@ public sealed class ResourceAssignment
 
     /// <summary>Zugriff nur mit Reservierung an einer Gruppe (bei gemeinsamen Geräten Pflicht).</summary>
     public bool RequiresLock { get; set; }
+
+    /// <summary>Maximale aktive Dauer in Sekunden; null deaktiviert die Überwachung.</summary>
+    public double? MaxEinschaltdauer { get; set; }
+
+    /// <summary>null: ungleich 0; ansonsten strikt größer als diese Schwelle.</summary>
+    public double? EinWenn { get; set; }
 }
 
 public sealed class StationConfig
@@ -112,10 +118,32 @@ public sealed class StationSetup
             (Sicherheit.Schrittlimit ?? throw new ArgumentException("Schrittlimit: Sicherheitskonfiguration fehlt.")).Validate();
             if (Sicherheit.Notabschaltung is not { } emergency) throw new ArgumentException("Notabschaltung: Sicherheitskonfiguration fehlt.");
             emergency.Validate();
+            ValidateOutputLimits();
             foreach (var station in Stations) station.Abschaltsequenz?.Validate(this, station);
         }
         catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
     }
+    private void ValidateOutputLimits()
+    {
+        foreach (var station in Stations)
+        foreach (var resource in station.Resources.Where(r => r.MaxEinschaltdauer.HasValue))
+        {
+            if (resource.MaxEinschaltdauer is not double seconds || !double.IsFinite(seconds) || seconds <= 0 || seconds > 86400)
+                throw new ArgumentException($"{station.Name}/{resource.Name}: Maximale Einschaltdauer muss > 0 und höchstens 86400 s sein.");
+            if (resource.EinWenn is double threshold && !double.IsFinite(threshold))
+                throw new ArgumentException($"{station.Name}/{resource.Name}: EinWenn muss eine endliche Schwelle sein.");
+            if (Device(resource.Device) is not { } device || string.IsNullOrWhiteSpace(resource.Channel))
+                throw new ArgumentException($"{station.Name}/{resource.Name}: Gerät/Kanal für Einschaltdauer fehlt.");
+            if (!device.IsSimulation && Testumgebung.Instruments.InstrumentCatalog.IsCommunication(device.Adapter))
+                throw new ArgumentException($"{station.Name}/{resource.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.");
+        }
+        var configured = Stations.SelectMany(station => station.Resources.Where(r => r.MaxEinschaltdauer.HasValue)
+            .Select(r => (Station: station.Name, Resource: r, Device: Device(r.Device)!)));
+        foreach (var aliases in configured.GroupBy(x => (DevicePool.InstanceKey(x.Device, x.Station), DevicePool.OutputChannelKey(x.Device, x.Resource.Channel))))
+            if (aliases.Select(x => (x.Resource.MaxEinschaltdauer, x.Resource.EinWenn)).Distinct().Count() > 1)
+                throw new ArgumentException($"Widersprüchliche Einschaltdauer/EinWenn für denselben Kanal {aliases.Key}.");
+    }
+
     /// <summary>Nur für den lokalen Simulationsstart; wird nicht als Produktionskonfiguration gespeichert.</summary>
     [JsonIgnore]
     public IReadOnlyList<TestProject> ExampleProjects { get; set; } = [];

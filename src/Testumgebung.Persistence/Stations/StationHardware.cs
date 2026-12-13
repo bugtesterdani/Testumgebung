@@ -46,6 +46,23 @@ public sealed partial class DevicePool
     private readonly Dictionary<string, int> _shutdowns = new(StringComparer.Ordinal);
 
     public IClock? Clock { get; init; }
+    public OutputOnTracker Outputs { get; init; } = new();
+
+    internal static string OutputChannelKey(DeviceConfig device, string channel)
+        => device.IsSimulation ? channel : channel.ToUpperInvariant();
+
+    internal void RegisterOutputLimits(StationSetup setup)
+    {
+        foreach (var station in setup.Stations)
+        foreach (var assignment in station.Resources)
+            if (assignment.MaxEinschaltdauer is { } seconds && setup.Device(assignment.Device) is { } device)
+                Outputs.Register(InstanceKey(device, station.Name), OutputChannelKey(device, assignment.Channel),
+                    station.Name, assignment.Name, seconds, assignment.EinWenn);
+    }
+
+    internal OutputOnChannel? OutputActivity(StationSetup setup, string station, ResourceAssignment assignment)
+        => setup.Device(assignment.Device) is { } device
+            ? Outputs.Find(InstanceKey(device, station), OutputChannelKey(device, assignment.Channel)) : null;
 
     /// <summary>Instanzschlüssel: reale Geräte gibt es physisch einmal, Simulationen lokal je Prüfplatz.</summary>
     public static string InstanceKey(DeviceConfig device, string station)
@@ -141,7 +158,9 @@ public sealed partial class DevicePool
             if (EmergencyLocked) throw new InvalidOperationException("PC-weite Notabschaltung: Gerätepool bis zur Quittierung gesperrt.");
             if (_shutdowns.Count > 0)
                 throw new InvalidOperationException("Gerätekonfiguration kann nicht ersetzt werden: Abschaltaufträge laufen noch (" + string.Join(", ", _shutdowns.Keys) + ").");
+            if (Outputs.HasActive) throw new InvalidOperationException("Gerätekonfiguration kann nicht ersetzt werden: überwachte Ausgänge sind noch eingeschaltet oder nicht bestätigt.");
             persist?.Invoke();
+            Outputs.ClearConfiguration();
             old = _devices.Values.ToList();
             _devices.Clear();
             PublishAdapters();
@@ -185,6 +204,7 @@ public static class StationHardware
     {
         var config = setup.Station(station) ?? throw new StationSetupException($"Prüfplatz '{station}' ist nicht konfiguriert.");
         var random = new Random(seed);
+        pool.RegisterOutputLimits(setup);
         var registry = new HardwareRegistry();
         foreach (var assignment in config.Resources)
         {
@@ -192,7 +212,11 @@ public static class StationHardware
             var key = setup.LockKey(station, assignment);
             if (adapter is SimulationAdapter sim && pool.FirstConfiguration(sim, assignment.Channel))
                 Configure(sim, assignment, project, random, seed);
-            registry.Bind(assignment.Name, adapter, assignment.Channel, assignment.RequiresLock, key);
+            if (assignment.MaxEinschaltdauer.HasValue && adapter is IInstrumentDriver driver &&
+                !driver.Channels.Any(channel => string.Equals(channel.Name, assignment.Channel, StringComparison.OrdinalIgnoreCase)
+                    && (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0))
+                throw new StationSetupException($"{station}/{assignment.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.");
+            registry.Bind(assignment.Name, adapter, assignment.Channel, assignment.RequiresLock, key, pool.OutputActivity(setup, station, assignment), station);
         }
         return registry;
     }
@@ -346,6 +370,11 @@ public static class StationHardware
                             issues.Add(new(ConfigSeverity.Error, station.Name, assignment2.Name, $"{assignment2.Name}: Kanal „{assignment2.Channel}“ ist für {device.Adapter} ungültig.",
                                 "Modbus: Unit-ID (z. B. 1) oder Punkt 1/HR100:float32."));
                     }
+                    else if (assignment2.MaxEinschaltdauer.HasValue &&
+                        (!channelsOf.TryGetValue(device.Id, out var outputChannels) || outputChannels is null ||
+                         !outputChannels.Any(channel => string.Equals(channel.Name, assignment2.Channel, StringComparison.OrdinalIgnoreCase) &&
+                             (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0)))
+                        issues.Add(new(ConfigSeverity.Error, station.Name, assignment2.Name, $"{assignment2.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle."));
                     else if (channelsOf.TryGetValue(device.Id, out var channels) && channels is not null)
                     {
                         if (channels.FirstOrDefault(channel2 => string.Equals(channel2.Name, assignment2.Channel, StringComparison.OrdinalIgnoreCase)) is not { } channel)
@@ -605,7 +634,7 @@ public sealed partial class StationCoordinator
         // Do not invoke driver code on the caller: even its synchronous entry may block.
         var work = Task.Run(async () =>
         {
-            try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); return (Exception?)null; }
+            try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); Pool.Outputs.ConfirmSafe(key); return (Exception?)null; }
             catch (Exception ex) { return ex; }
             finally { deadline.Dispose(); Pool.EndShutdown(key); }
         }, CancellationToken.None);

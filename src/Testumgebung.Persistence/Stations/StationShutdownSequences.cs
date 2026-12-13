@@ -76,6 +76,7 @@ public sealed partial class StationCoordinator
         if (step.Art == ShutdownStepKind.Warten) return ShutdownSequenceRunner.Execute(step, null, "", token, checkAccess: checkAccess);
         var id = StepDevice(station, step);
         var key = DevicePool.InstanceKey(setup.Device(id)!, station.Name);
+        Pool.RegisterOutputLimits(setup);
         var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, project ?? _shutdownProject);
         try
         {
@@ -85,7 +86,12 @@ public sealed partial class StationCoordinator
                     if (Pool.FirstConfiguration(simulation, assignment.Channel))
                         StationHardware.Configure(simulation, assignment, project, new Random(1), 1);
             var channel = step.Art == ShutdownStepKind.GeraetSicher ? "" : station.Resources.First(resource => resource.Name == step.Ressource).Channel;
-            return ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess);
+            var result = ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess);
+            if (step.Art == ShutdownStepKind.GeraetSicher) Pool.Outputs.ConfirmSafe(key);
+            else if (step.Art == ShutdownStepKind.Setzen)
+                Pool.OutputActivity(setup, station.Name, station.Resources.First(resource => resource.Name == step.Ressource))
+                    ?.Written(station.Name, step.Ressource, step.Wert);
+            return result;
         }
         finally { Pool.EndShutdown(key); }
     }

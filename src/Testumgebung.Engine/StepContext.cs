@@ -84,7 +84,7 @@ internal sealed class StepContext(
     {
         var binding = await CheckAccessAsync(resource).ConfigureAwait(false);
         using (Track(binding, "schreiben"))
-            await binding.Adapter.WriteAsync(binding.Channel, value, token).ConfigureAwait(false);
+            await binding.WriteAsync(value, token).ConfigureAwait(false);
     }
 
     public async Task<T> UseDeviceAsync<T>(string resource, string operation, Func<IHardwareAdapter, string, CancellationToken, Task<T>> action)
@@ -123,9 +123,11 @@ internal sealed class StepContext(
                 break;
             case CurveCommand.Start:
                 await output.StartAsync(binding.Channel, token).ConfigureAwait(false);
+                binding.ReportCurve(true);
                 break;
             default:
                 await output.StopAsync(binding.Channel, CancellationToken.None).ConfigureAwait(false); // Stoppen auch in der Abbruchfolge
+                binding.ReportCurve(false);
                 break;
         }
         return output.GetOutputState(binding.Channel);

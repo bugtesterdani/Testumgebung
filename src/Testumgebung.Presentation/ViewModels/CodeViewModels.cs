@@ -331,7 +331,7 @@ internal sealed class LibraryTestHost(TestProject project, List<string> log) : I
     public Task WriteAsync(string resource, double value)
     {
         var binding = _hardware.Resolve(resource);
-        return binding.Adapter.WriteAsync(binding.Channel, value, CancellationToken.None);
+        return binding.WriteAsync(value, CancellationToken.None);
     }
 
     public Task<object?> AskAsync(OperatorPrompt prompt)

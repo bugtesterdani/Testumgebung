@@ -87,7 +87,7 @@ public sealed partial class StationCoordinator
             {
                 using var scope = HardwareExecution.EnterEmergency();
                 using var deadline = new CancellationTokenSource(perDevice);
-                try { safe.SafeStateAsync(deadline.Token).GetAwaiter().GetResult(); }
+                try { safe.SafeStateAsync(deadline.Token).GetAwaiter().GetResult(); Pool.Outputs.ConfirmSafe(key); }
                 catch (Exception ex) { problem = $"{name}: Notabschaltung nicht bestätigt – {ex.Message}"; }
                 finally { Pool.EndShutdown(key); }
             }) { IsBackground = true, Name = "Notabschaltung " + key };

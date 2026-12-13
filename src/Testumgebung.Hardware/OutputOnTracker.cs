@@ -1,0 +1,71 @@
+using System.Collections.Concurrent;
+using Testumgebung.Contracts;
+
+namespace Testumgebung.Hardware;
+
+/// <summary>One monotonic clock per physical channel, shared by every alias of that channel.</summary>
+public sealed class OutputOnTracker(TimeProvider? clock = null)
+{
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ConcurrentDictionary<(string Device, string Channel), OutputOnChannel> _channels = new();
+
+    public OutputOnChannel Register(string device, string channel, string station, string resource, double seconds, double? greaterThan)
+        => _channels.GetOrAdd((device, channel), _ => new(_clock, station, resource, seconds, greaterThan));
+
+    public OutputOnChannel? Find(string device, string channel)
+        => _channels.GetValueOrDefault((device, channel));
+
+    public IEnumerable<OutputOnChannel> Channels => _channels.Select(entry => entry.Value);
+
+    public bool HasActive => _channels.Any(entry => entry.Value.IsOn);
+
+    public void ConfirmSafe(string device)
+    {
+        foreach (var entry in _channels)
+            if (entry.Key.Device == device) entry.Value.ConfirmOff();
+    }
+
+    public void ClearConfiguration() => _channels.Clear();
+}
+
+public sealed record OutputOnSnapshot(string Station, string Resource, TimeSpan Elapsed, double LimitSeconds, bool WarningIssued);
+
+/// <summary>Atomic state; neither the watchdog nor an output callback waits for a device or UI lock.</summary>
+public sealed class OutputOnChannel(TimeProvider clock, string station, string resource, double limitSeconds, double? greaterThan) : IOutputActivity
+{
+    private sealed record Active(long Started, string Station, string Resource, bool Warned);
+    private Active? _active;
+    public bool IsOn => Volatile.Read(ref _active) is not null;
+
+    public void Written(string sourceStation, string sourceResource, double value)
+        => SetOn(sourceStation, sourceResource, greaterThan is { } threshold ? value > threshold : value != 0);
+
+    public void CurveChanged(string sourceStation, string sourceResource, bool on) => SetOn(sourceStation, sourceResource, on);
+
+    private void SetOn(string sourceStation, string sourceResource, bool on)
+    {
+        if (!on) { ConfirmOff(); return; }
+        if (Volatile.Read(ref _active) is not null) return;
+        Interlocked.CompareExchange(ref _active, new(clock.GetTimestamp(),
+            string.IsNullOrEmpty(sourceStation) ? station : sourceStation,
+            string.IsNullOrEmpty(sourceResource) ? resource : sourceResource, false), null);
+    }
+
+    public void ConfirmOff() => Interlocked.Exchange(ref _active, null);
+
+    public OutputOnSnapshot? Snapshot()
+    {
+        var active = Volatile.Read(ref _active);
+        return active is null ? null : new(active.Station, active.Resource, clock.GetElapsedTime(active.Started), limitSeconds, active.Warned);
+    }
+
+    public OutputOnSnapshot? TakeWarning()
+    {
+        var active = Volatile.Read(ref _active);
+        if (active is null || active.Warned) return null;
+        var elapsed = clock.GetElapsedTime(active.Started);
+        if (elapsed.TotalSeconds < limitSeconds * .8 || elapsed.TotalSeconds >= limitSeconds) return null;
+        if (!ReferenceEquals(Interlocked.CompareExchange(ref _active, active with { Warned = true }, active), active)) return null;
+        return new(active.Station, active.Resource, elapsed, limitSeconds, true);
+    }
+}

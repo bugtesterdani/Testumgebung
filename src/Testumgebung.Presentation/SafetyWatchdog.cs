@@ -20,6 +20,7 @@ public sealed record SafetyWatchdogTrip(EmergencyCause Cause, TimeSpan ProbeWait
 /// <summary>Additional safety rules run on the watchdog thread and must only read nonblocking snapshots.</summary>
 public interface ISafetyWatchdogRule
 {
+    bool MonitorWhenIdle => false;
     EmergencyCause? Evaluate(IReadOnlyList<SafetyRunSnapshot> runs, DateTimeOffset now);
 }
 
@@ -87,6 +88,13 @@ public sealed class SafetyWatchdog : IDisposable
         var runs = _readRuns();
         if (CheckEscape()) return;
         var active = runs.Where(run => !run.Paused).ToArray();
+        var independentCause = _rules.Where(rule => rule.MonitorWhenIdle)
+            .Select(rule => rule.Evaluate(runs, _clock.GetUtcNow())).FirstOrDefault(cause => cause is not null);
+        if (independentCause is not null)
+        {
+            if (!_fired) Fire(independentCause, TimeSpan.Zero);
+            return;
+        }
         if (active.Length == 0)
         {
             if (_escape is null) _pendingProbe = 0;
@@ -96,7 +104,7 @@ public sealed class SafetyWatchdog : IDisposable
         }
         if (_fired) return;
         if (CheckAbort(active)) return;
-        foreach (var rule in _rules)
+        foreach (var rule in _rules.Where(rule => !rule.MonitorWhenIdle))
             if (rule.Evaluate(active, _clock.GetUtcNow()) is { } cause) { Fire(cause, TimeSpan.Zero); return; }
         CheckInput(active, now);
     }

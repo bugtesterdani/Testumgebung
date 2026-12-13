@@ -35,7 +35,8 @@ public sealed partial class ShellViewModel
                 }
                 catch (Exception ex) { Emergency.LogSafetyError(ex); }
                 finally { Emergency.Trigger(trip.Cause); }
-            }, rules: [new StepLimitWatchdogRule()], log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive));
+            }, rules: [new StepLimitWatchdogRule(), new OutputOnWatchdogRule(Coordinator.Pool.Outputs, notice =>
+                _ui.PostBackground(() => Stations.FirstOrDefault(station => station.Name == notice.Station)?.ReportOutputWarning(notice)))], log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive));
         _watchdog.Start();
     }
 
