@@ -1,0 +1,380 @@
+using Testumgebung.Contracts;
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+using Testumgebung.Hardware;
+using Testumgebung.Instruments;
+using Testumgebung.Persistence;
+using Testumgebung.Persistence.Stations;
+using Testumgebung.Presentation;
+using Testumgebung.Presentation.Mvvm;
+using Testumgebung.Presentation.ViewModels;
+using static Testumgebung.Engine.Tests.Kit;
+
+namespace Testumgebung.Engine.Tests;
+
+public sealed class OutputOnLimitTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+        public void Advance(double seconds) => Interlocked.Add(ref _ticks, TimeSpan.FromSeconds(seconds).Ticks);
+    }
+
+    private static StationSetup Setup(bool shared = true) => new()
+    {
+        Devices = [new() { Id = "d", Name = "Quelle", Shared = shared }],
+        Stations = [
+            new() { Name = "A", Resources = [new() { Name = "CH1:OUT", Device = "d", Channel = "out", MaxEinschaltdauer = 3, RequiresLock = shared },
+                new() { Name = "unlimited", Device = "d", Channel = "other", RequiresLock = shared }] },
+            new() { Name = "B", Resources = [new() { Name = "Alias", Device = "d", Channel = "out", RequiresLock = shared }] }
+        ]
+    };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Watchdog_observes_idle_and_paused_outputs_warns_once_and_trips_at_limit(bool paused)
+    {
+        var clock = new Clock();
+        var tracker = new OutputOnTracker(clock);
+        var channel = tracker.Register("d", "out", "A", "CH1:OUT", 3, null);
+        var trips = new List<SafetyWatchdogTrip>();
+        var warnings = new List<OutputOnSnapshot>();
+        IReadOnlyList<SafetyRunSnapshot> runs = paused ? [new("run", "A", true, new())] : [];
+        using var watchdog = new SafetyWatchdog(new ImmediateDispatcher(), () => runs, trips.Add, clock,
+            [new OutputOnWatchdogRule(tracker, warnings.Add)]);
+        channel.Written("A", "CH1:OUT", 1);
+        clock.Advance(2); watchdog.Check();
+        Assert.Empty(warnings); Assert.Empty(trips);
+        clock.Advance(.4); watchdog.Check(); watchdog.Check();
+        Assert.Single(warnings);
+        channel.Written("B", "Alias", 2); // does not restart or change original on-time
+        clock.Advance(.6); watchdog.Check(); watchdog.Check();
+        Assert.Contains("CH1:OUT (A)", Assert.Single(trips).Cause.Message);
+        Assert.Contains("erlaubt 3 s", trips[0].Cause.Message);
+    }
+
+    [Fact]
+    public async Task Aliases_share_time_and_unlimited_and_local_channels_do_not()
+    {
+        var clock = new Clock();
+        var tracker = new OutputOnTracker(clock);
+        var pool = new DevicePool { Outputs = tracker };
+        var setup = Setup();
+        var project = new TestProject(Test(Group("loop")));
+        var a = StationHardware.Build(setup, "A", project, pool);
+        var b = StationHardware.Build(setup, "B", project, pool);
+        var channel = Assert.IsType<OutputOnChannel>(a.Resolve("CH1:OUT").OutputActivity);
+        Assert.Same(channel, b.Resolve("Alias").OutputActivity);
+        Assert.Null(a.Resolve("unlimited").OutputActivity);
+        await b.Resolve("Alias").WriteAsync(1, default);
+        clock.Advance(2);
+        await a.Resolve("CH1:OUT").WriteAsync(0, default);
+        Assert.Null(channel.Snapshot());
+        await a.Resolve("CH1:OUT").WriteAsync(1, default);
+        clock.Advance(1);
+        Assert.Equal(TimeSpan.FromSeconds(1), channel.Snapshot()!.Elapsed);
+        Assert.Equal("A", channel.Snapshot()!.Station);
+        await a.Resolve("unlimited").WriteAsync(1, default);
+        Assert.Single(tracker.Channels);
+        Assert.Throws<InvalidOperationException>(pool.Reset);
+        tracker.ConfirmSafe("other");
+        Assert.True(channel.IsOn);
+        tracker.ConfirmSafe("d");
+        pool.Reset();
+        Assert.Empty(tracker.Channels);
+        var local = Setup(false);
+        a = StationHardware.Build(local, "A", project, pool);
+        b = StationHardware.Build(local, "B", project, pool);
+        Assert.NotNull(a.Resolve("CH1:OUT").OutputActivity);
+        Assert.Null(b.Resolve("Alias").OutputActivity);
+    }
+
+    [Fact]
+    public async Task Actual_engine_write_and_curve_commands_are_observed_only_after_success()
+    {
+        var clock = new Clock();
+        var tracker = new OutputOnTracker(clock);
+        var channel = tracker.Register("d", "out", "A", "R", 3, .5);
+        var adapter = new SimulationAdapter();
+        adapter.Channel("out", new("V", 0, 5));
+        adapter.ConfigureOutput("out", new("fixture", "V", 0, 5, ["x"], [10], false, 10), new Dictionary<string, string>());
+        var registry = new HardwareRegistry().Bind("R", adapter, "out", outputActivity: channel, station: "A");
+        var curve = new OutputCurve("c", 10, null, [new("x", "V", [1d, 2d])]);
+        var work = new StepDefinition("write", "write", new DelegateAction(async ctx =>
+        {
+            await ctx.WriteAsync("R", .5);
+            Assert.False(channel.IsOn);
+            await ctx.WriteAsync("R", .51);
+            clock.Advance(2);
+            Assert.Equal(TimeSpan.FromSeconds(2), channel.Snapshot()!.Elapsed);
+            await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => ctx.WriteAsync("R", -1));
+            Assert.True(channel.IsOn);
+            await ctx.WriteAsync("R", 0);
+            Assert.False(channel.IsOn);
+            await ctx.CurveOutputAsync("R", CurveCommand.Load, curve);
+            await ctx.CurveOutputAsync("R", CurveCommand.Transfer, null);
+            Assert.False(channel.IsOn);
+            await ctx.CurveOutputAsync("R", CurveCommand.Start, null);
+            Assert.True(channel.IsOn);
+            clock.Advance(3);
+            Assert.NotNull(new OutputOnWatchdogRule(tracker).Evaluate([], clock.GetUtcNow()));
+            await ctx.CurveOutputAsync("R", CurveCommand.Stop, null);
+            Assert.False(channel.IsOn);
+            return StepOutcome.Pass();
+        }));
+        var run = new TestRun(Test(Group("loop").Add(work)), new() { Hardware = registry });
+        await run.RunAsync().Within();
+        Assert.Equal(ResultRating.Pass, Assert.Single(run.Steps("write")).Rating);
+    }
+
+    [Fact]
+    public async Task Confirmed_safe_state_and_emergency_clear_all_outputs()
+    {
+        var setup = Setup(false);
+        setup.Stations[0].Resources[1].MaxEinschaltdauer = 6;
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        var registry = coordinator.BuildRegistry("A", new TestProject(Test(Group("loop"))));
+        foreach (var binding in registry.Bindings) await binding.WriteAsync(1, default);
+        Assert.All(coordinator.Pool.Outputs.Channels, channel => Assert.True(channel.IsOn));
+        Assert.Empty(await coordinator.SafeStateAsync("A"));
+        Assert.All(coordinator.Pool.Outputs.Channels, channel => Assert.False(channel.IsOn));
+        foreach (var binding in registry.Bindings) await binding.WriteAsync(1, default);
+        Assert.Empty(coordinator.SafeStateAllEmergency());
+        Assert.False(coordinator.Pool.Outputs.HasActive);
+    }
+
+    [Fact]
+    public void Configuration_validation_clone_and_admin_audit()
+    {
+        var setup = Setup(false);
+        setup.Stations[0].Resources[0].MaxEinschaltdauer = null;
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        var project = new TestProject(Test(Group("loop")));
+        var admin = false;
+        var page = new StationsViewModel(coordinator, new(project), null, new ImmediateDispatcher(), () => false, canManage: () => admin);
+        var output = page.Rows.First();
+        var audit = new List<string>();
+        page.ShutdownAudited += (_, action, detail) => audit.Add(action + " " + detail);
+        output.OutputLimitText = "3";
+        Assert.Null(output.Assignment.MaxEinschaltdauer);
+        admin = true;
+        Assert.True(output.CanEditOutputLimit);
+        output.OutputLimitText = "abc";
+        page.Save();
+        Assert.Null(coordinator.Setup.Stations[0].Resources[0].MaxEinschaltdauer);
+        output.OutputLimitText = "3";
+        output.OutputThresholdText = "1";
+        page.Save();
+        Assert.Equal(3, coordinator.Setup.Clone().Stations[0].Resources[0].MaxEinschaltdauer);
+        Assert.Equal(1, coordinator.Setup.Stations[0].Resources[0].EinWenn);
+        Assert.Contains("Einschaltdauer geändert", Assert.Single(audit));
+        var mismatch = Setup();
+        mismatch.Stations[1].Resources[0].MaxEinschaltdauer = 2;
+        Assert.Throws<StationSetupException>(mismatch.ValidateSafety);
+        mismatch.Stations[1].Resources[0].MaxEinschaltdauer = 3;
+        mismatch.ValidateSafety();
+        mismatch.Stations[0].Resources[0].EinWenn = double.NaN;
+        Assert.Throws<StationSetupException>(mismatch.ValidateSafety);
+    }
+    [Theory]
+    [InlineData("AC6802B", "OUT", 3, true)]
+    [InlineData("AC6802B", "out", .1, true)]
+    [InlineData("AC6802B", "VOLT", 3, false)]
+    [InlineData("AC6802B", "OUT", 3600, false)]
+    [InlineData("UNKNOWN", "OUT", 3, false)]
+    public async Task Documented_ac_watchdog_is_armed_before_output_and_disarmed_on_off(string model, string channel, double seconds, bool supported)
+    {
+        await using var lab = new SimulatedLab();
+        using var session = new ScpiSession(lab.AcSource.Resource, TimeSpan.FromSeconds(2));
+        using var driver = new KeysightAc6800Source(model, session);
+        driver.ConfigureOutputWatchdog(channel, seconds);
+        await driver.WriteAsync("OUT", 1, default);
+        var commands = driver.Log.ToArray();
+        Assert.Equal(supported, commands.Any(line => line.Contains("OUTP:PROT:WDOG ON", StringComparison.Ordinal)));
+        if (supported)
+        {
+            Assert.Contains(commands, line => line.Contains($"OUTP:PROT:WDOG:DEL {Math.Ceiling(seconds + 1)}", StringComparison.Ordinal));
+            Assert.True(Array.FindIndex(commands, line => line.Contains("OUTP:PROT:WDOG ON", StringComparison.Ordinal)) <
+                        Array.FindIndex(commands, line => line.Contains("OUTP ON", StringComparison.Ordinal)));
+            Assert.Equal(1, await session.QueryDoubleAsync("OUTP:PROT:WDOG?"));
+        }
+        await driver.WriteAsync("OUT", 1, default);
+        Assert.Equal(supported ? 1 : 0, driver.Log.Count(line => line.Contains("OUTP:PROT:WDOG ON", StringComparison.Ordinal)));
+        await driver.WriteAsync("OUT", 0, default);
+        Assert.False(lab.Bench.AcOn);
+        if (supported) Assert.Equal(0, await session.QueryDoubleAsync("OUTP:PROT:WDOG?"));
+        await driver.WriteAsync("OUT", 1, default);
+        await driver.SafeStateAsync(default);
+        Assert.False(lab.Bench.AcOn);
+        if (supported) Assert.Equal(0, await session.QueryDoubleAsync("OUTP:PROT:WDOG?"));
+    }
+
+    [Fact]
+    public async Task Shared_three_phase_group_maps_to_the_same_physical_phase_watchdogs()
+    {
+        await using var lab = new SimulatedLab();
+        var setup = Setup();
+        setup.Devices[0].Adapter = ThreePhaseAcSource.AdapterName;
+        setup.Devices[0].Model = "AC6802B";
+        setup.Devices[0].Resource = string.Join(';', Enumerable.Repeat(lab.AcSource.Resource, 3));
+        setup.Stations[0].Resources[0].Channel = "ALLE:OUT";
+        setup.Stations[1].Resources[0].Channel = "L1:OUT";
+        setup.Stations[0].Resources.RemoveAt(1);
+        var clock = new Clock();
+        var pool = new DevicePool { Outputs = new(clock) };
+        var project = new TestProject(Test(Group("loop")));
+        var first = StationHardware.Build(setup, "A", project, pool);
+        var second = StationHardware.Build(setup, "B", project, pool);
+        await first.Resolve("CH1:OUT").WriteAsync(1, default);
+        Assert.Equal(3, pool.Outputs.Channels.Count());
+        Assert.All(pool.Outputs.Channels, channel => Assert.True(channel.IsOn));
+        await second.Resolve("Alias").WriteAsync(0, default);
+        Assert.Equal(2, pool.Outputs.Channels.Count(channel => channel.IsOn));
+        await first.Resolve("CH1:OUT").WriteAsync(0, default);
+        Assert.False(pool.Outputs.HasActive);
+        pool.Reset();
+    }
+
+    [Fact]
+    public async Task Expired_output_triggers_actual_pc_emergency_and_confirms_simulation_off()
+    {
+        var clock = new Clock();
+        var setup = Setup(false);
+        var coordinator = new StationCoordinator(setup, new ResourceManager(), outputTimeProvider: clock);
+        var binding = coordinator.BuildRegistry("A", new TestProject(Test(Group("loop")))).Resolve("CH1:OUT");
+        var emergency = new EmergencyStop(coordinator, () => { }, _ => { });
+        using var watchdog = new SafetyWatchdog(new ImmediateDispatcher(), () => [],
+            trip => emergency.Trigger(trip.Cause), clock, [new OutputOnWatchdogRule(coordinator.Pool.Outputs)]);
+        await binding.WriteAsync(1, default);
+        clock.Advance(2.99); watchdog.Check();
+        Assert.False(emergency.IsActive);
+        clock.Advance(.01); watchdog.Check();
+        var result = await emergency.Completion!.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Empty(result.Problems);
+        Assert.Equal(0, ((SimulationAdapter)binding.Adapter).GetOutput(binding.Channel));
+        Assert.False(coordinator.Pool.Outputs.HasActive);
+    }
+
+    [Fact]
+    public void Read_only_invalid_thresholds_and_duration_are_rejected()
+    {
+        var project = new TestProject(Test(Group("loop")));
+        var setup = Setup(false);
+        var assignment = setup.Stations[0].Resources[0];
+        foreach (var invalid in new[] { 0d, -1, double.PositiveInfinity, int.MaxValue + 1d })
+        {
+            assignment.MaxEinschaltdauer = invalid;
+            Assert.Throws<StationSetupException>(setup.ValidateSafety);
+        }
+        assignment.MaxEinschaltdauer = 3;
+        setup.Devices[0].Adapter = Keysight3446xDmm.AdapterName;
+        setup.Devices[0].Model = "34465A";
+        setup.Devices[0].Resource = "TCPIP::localhost::5025::SOCKET";
+        setup.Devices[0].Shared = true;
+        foreach (var station in setup.Stations)
+            foreach (var r in station.Resources) { r.Channel = "VDC"; r.RequiresLock = true; }
+        Assert.Contains(StationHardware.Check(setup, project), issue => issue.IsError && issue.Text.Contains("Einschaltdauer"));
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        var page = new StationsViewModel(coordinator, new(project), null, new ImmediateDispatcher(), () => false);
+        var readOnly = page.Rows.First();
+        readOnly.OutputLimitText = "10";
+        Assert.Equal(3, readOnly.Assignment.MaxEinschaltdauer);
+        readOnly.OutputLimitText = "";
+        Assert.Null(readOnly.Assignment.MaxEinschaltdauer);
+        Assert.False(readOnly.CanEditOutputLimit);
+        readOnly.OutputLimitText = "3";
+        Assert.Null(readOnly.Assignment.MaxEinschaltdauer);
+        Assert.Throws<StationSetupException>(() => coordinator.BuildRegistry("A", project));
+    }
+
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("L1=1", 1)]
+    public async Task Generator_curve_and_scalar_output_enable_share_mapping(string? map, int count)
+    {
+        await using var lab = new SimulatedLab();
+        var setup = Setup();
+        var device = setup.Devices[0];
+        device.Adapter = Keysight33500Generator.AdapterName;
+        device.Model = "33522B";
+        device.Resource = lab.Generator.Resource;
+        if (map is not null) device.Options = new() { ["Kurvenkanäle"] = map };
+        setup.Stations[0].Resources[0].Channel = "ARB";
+        setup.Stations[0].Resources.RemoveAt(1);
+        setup.Stations[1].Resources[0].Channel = "CH1:OUT";
+        var pool = new DevicePool();
+        var project = new TestProject(Test(Group("loop")));
+        var a = StationHardware.Build(setup, "A", project, pool).Resolve("CH1:OUT");
+        var b = StationHardware.Build(setup, "B", project, pool).Resolve("Alias");
+        Assert.Equal(count, pool.Outputs.Channels.Count());
+        a.ReportCurve(true);
+        Assert.All(pool.Outputs.Channels, channel => Assert.True(channel.IsOn));
+        await b.WriteAsync(0, default);
+        Assert.Equal(count - 1, pool.Outputs.Channels.Count(channel => channel.IsOn));
+        a.ReportCurve(false);
+        Assert.False(pool.Outputs.HasActive);
+        pool.Reset();
+    }
+
+    [Fact]
+    public async Task Unsupported_reported_model_does_not_receive_watchdog_or_output_on()
+    {
+        var bench = new SimulatedBench();
+        await using var server = new ScpiSimulatorServer(new AcSourceSimulator("not-AC6800B", bench));
+        using var driver = new KeysightAc6800Source("AC6802B", new ScpiSession(server.Resource, TimeSpan.FromSeconds(2)));
+        driver.ConfigureOutputWatchdog("OUT", 3);
+        await Assert.ThrowsAsync<InstrumentException>(() => driver.WriteAsync("OUT", 1, default));
+        Assert.False(bench.AcOn);
+        Assert.DoesNotContain(driver.Log, line => line.Contains("OUTP:PROT:WDOG ON", StringComparison.Ordinal));
+    }
+
+    private sealed class UnconfirmedWatchdog : ScpiDeviceSimulator
+    {
+        public UnconfirmedWatchdog(SimulatedBench bench) : base("AC6802B", bench) { }
+        protected override object? Handle(string command, string upper, byte[]? block)
+        {
+            if (upper == "OUTP:PROT:WDOG:DEL?") return 4;
+            if (upper == "OUTP:PROT:WDOG?") return 0;
+            return null;
+        }
+    }
+
+    [Fact]
+    public async Task Unconfirmed_device_timer_prevents_output_on_and_is_not_treated_as_armed()
+    {
+        await using var server = new ScpiSimulatorServer(new UnconfirmedWatchdog(new SimulatedBench()));
+        using var driver = new KeysightAc6800Source("AC6802B", new ScpiSession(server.Resource, TimeSpan.FromSeconds(2)));
+        driver.ConfigureOutputWatchdog("OUT", 3);
+        await Assert.ThrowsAsync<InstrumentException>(() => driver.WriteAsync("OUT", 1, default));
+        await Assert.ThrowsAsync<InstrumentException>(() => driver.WriteAsync("OUT", 1, default));
+        Assert.Equal(2, driver.Log.Count(line => line.Contains("OUTP:PROT:WDOG ON", StringComparison.Ordinal)));
+        Assert.DoesNotContain(driver.Log, line => line.Contains("OUTP ON", StringComparison.Ordinal));
+        await driver.SafeStateAsync(default);
+        Assert.Contains(driver.Log, line => line.Contains("OUTP:PROT:WDOG OFF", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Shutdown_sequence_tracks_successful_set_and_device_safe_operations()
+    {
+        var setup = Setup(false);
+        var station = setup.Stations[0];
+        station.Abschaltsequenz = new() { AbschliessendAlleGeraete = false, Schritte =
+            [new() { Art = ShutdownStepKind.Setzen, Ressource = "CH1:OUT", Wert = 1, Zeitbudget = 1 }] };
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        var registry = coordinator.BuildRegistry("A", new TestProject(Test(Group("loop"))));
+        var monitored = Assert.IsType<OutputOnChannel>(registry.Resolve("CH1:OUT").OutputActivity);
+        Assert.Empty(await coordinator.SafeStateAsync("A"));
+        Assert.True(monitored.IsOn);
+        station.Abschaltsequenz.Schritte =
+            [new() { Art = ShutdownStepKind.Setzen, Ressource = "CH1:OUT", Wert = 0, Zeitbudget = 1 }];
+        Assert.Empty(await coordinator.SafeStateAsync("A"));
+        Assert.False(monitored.IsOn);
+        await registry.Resolve("CH1:OUT").WriteAsync(1, default);
+        station.Abschaltsequenz.Schritte = [new() { Art = ShutdownStepKind.GeraetSicher, Geraet = "d", Zeitbudget = 1 }];
+        Assert.Empty(await coordinator.SafeStateAsync("A"));
+        Assert.False(monitored.IsOn);
+    }
+}

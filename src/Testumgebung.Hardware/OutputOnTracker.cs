@@ -38,7 +38,7 @@ public sealed class OutputOnChannel(TimeProvider clock, string station, string r
     public bool IsOn => Volatile.Read(ref _active) is not null;
 
     public void Written(string sourceStation, string sourceResource, double value)
-        => SetOn(sourceStation, sourceResource, greaterThan is { } threshold ? value > threshold : value != 0);
+        => SetOn(sourceStation, sourceResource, !double.IsFinite(value) || (greaterThan is { } threshold ? value > threshold : value != 0));
 
     public void CurveChanged(string sourceStation, string sourceResource, bool on) => SetOn(sourceStation, sourceResource, on);
 
@@ -64,8 +64,22 @@ public sealed class OutputOnChannel(TimeProvider clock, string station, string r
         var active = Volatile.Read(ref _active);
         if (active is null || active.Warned) return null;
         var elapsed = clock.GetElapsedTime(active.Started);
-        if (elapsed.TotalSeconds < limitSeconds * .8 || elapsed.TotalSeconds >= limitSeconds) return null;
+        if (elapsed < TimeSpan.FromSeconds(limitSeconds * .8) || elapsed >= TimeSpan.FromSeconds(limitSeconds)) return null;
         if (!ReferenceEquals(Interlocked.CompareExchange(ref _active, active with { Warned = true }, active), active)) return null;
         return new(active.Station, active.Resource, elapsed, limitSeconds, true);
+    }
+}
+
+/// <summary>One logical group command may affect multiple physical output channels.</summary>
+public sealed class OutputOnGroup(IReadOnlyList<OutputOnChannel> channels) : IOutputActivity
+{
+    public void Written(string station, string resource, double value)
+    {
+        foreach (var channel in channels) channel.Written(station, resource, value);
+    }
+
+    public void CurveChanged(string station, string resource, bool on)
+    {
+        foreach (var channel in channels) channel.CurveChanged(station, resource, on);
     }
 }

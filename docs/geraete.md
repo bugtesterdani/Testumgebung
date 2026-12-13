@@ -219,3 +219,30 @@ keine passende Regel = der Prüfling schweigt. Zum Prüfen der echten Treiber oh
 (zwei Geräte am selben Bus) sowie die Gegenstellen `ModbusTcpSimulatorServer`, `ModbusRtuResponder` und `LineServer`
 (Tests). Die Treiber für COM-Ports, PCAN, Kvaser, Vector XL und PLIN sind ohne Hardware nur übersetzt, nicht am Gerät
 erprobt. Beispieldateien: `docs/beispiele/antrieb.dbc`, `docs/beispiele/fensterheber.ldf`.
+
+## Einschaltdauer und geräteinterner Watchdog (P3-2)
+
+Die PC-weite Zeitgrenze gehört zu einer Ressourcenzuordnung, nicht zum Prüfprogramm
+(siehe [Betriebsmodus und Laufzeit](betriebsmodus-und-laufzeit.md#maximale-einschaltdauer-je-ausgang-p3-2)).
+Bei Spannungsquellen zählt die Ressource des Aus-Schalters, nicht die Einstellung
+von Sollwert, Frequenz oder Stromgrenze. Die Software unterscheidet Gerätepool-Instanz
+und Kanal; die Gruppe `ALLE:OUT` einer dreiphasigen Quelle wird auf L1/L2/L3 abgebildet.
+Der Generator-Kurvenausgang `ARB` wird den konfigurierten Ausgangsfreigaben zugeordnet.
+Bei DAQ-Kurvenausgabe `AO` bezieht sich die Start-/Stopp-Erfassung auf den Kurvenvorgang;
+ein Stopp garantiert keine Spannung von 0 V an den einzelnen Analogausgängen.
+
+| Treiber/Modelle | Geräteinterne zusätzliche Zeitbegrenzung | Verifikation |
+|---|---|---|
+| Keysight AC6801B/AC6802B/AC6803B/AC6804B | Bei Limit am Kanal `OUT` bis 3599 s: I/O-Watchdog mit aufgerundeter Grenze + 1 s Reserve vor `OUTP ON`; nach bestätigtem Aus-Befehl wird der von der Anwendung aktivierte Watchdog deaktiviert. Bei 3 s z. B. Geräte-Watchdog 4 s. | [Operating and Service Guide S. 148](https://www.keysight.com/us/en/assets/9018-04661/user-manuals/9018-04661.pdf#page=148), tatsächliches Modell vor Aktivierung abgefragt; Befehlsfolge gegen SCPI-Simulator getestet, **nicht am realen Gerät**. |
+| Dreiphasige AC-Quelle (3 × AC6800B) | Je betroffener Phase wie oben; gemeinsame Kanäle werden auf die Phasen verteilt. | Einzelbefehle und Zuordnung im Simulator; nicht real verifiziert. |
+| Keysight E36300/E3631A, 33500B/33600A, Chroma 61602, ET EAQ-1000 | Kein automatisch gesetzter Ausgangs-Timer: kein für die unterstützten Modelle und die geforderte Einschaltdauer ausreichend belegter Befehl. | PC-Überwachung; keine reale Timer-Verifikation. |
+| NI-DAQmx und Nachbildung | Kein automatisches Konfigurieren eines Hardware-Watchdogs. Der [NI-DAQmx-Watchdog](https://www.ni.com/en/support/documentation/supplemental/13/how-to-use-and-implement-the-watchdog-timer-with-ni-daqmx.html) ist modell-/kanalabhängig und verwendet explizite Ablaufzustände und Tasks. | PC-Überwachung, keine reale Watchdog-Verifikation. |
+| LabJack (T-Serie, UD, U12) und RedLab/MCC, DAQ-Nachbildung | Kein automatischer Geräte-Watchdog; z. B. setzt [LabJack T-Serie](https://support.labjack.com/docs/23-0-watchdog-t-series-datasheet) den Kommunikationstimer bei gültigem Verkehr zurück und konfiguriert dauerhafte Geräteaktionen. | PC-Überwachung; keine reale Watchdog-Verifikation. |
+| Multimeter, Oszilloskope, eigene Textprofile, Kommunikationsadapter (TCP/seriell, Modbus, CAN/LIN, OPC UA usw.), Simulation | Kein belegter, automatisch nutzbarer physischer Ausgangs-Timer. Überwachung nur für schreibbare Host-Ausgangskanäle bzw. Kurvenausgaben, nicht für beliebige Protokollbefehle. | Simulation und Treiber-Vertragstests; kein realer Timer-Nachweis. |
+
+Der AC6800B-I/O-Watchdog ist **kein unabhängiger Maximal-Einschalt-Timer**: Remote-I/O
+setzt ihn erneut zurück. Er hilft bei ausbleibender Kommunikation als Rückfallebene,
+nicht gegen fortlaufende I/O bei einem logischen Fehler. Eine verriegelte Schutzmeldung
+wird nicht automatisch gelöscht; den Fehler am Gerät prüfen und quittieren. Limits
+außerhalb des belegten Gerätebereichs bleiben PC-seitig wirksam. Eine unabhängige
+Zeitabschaltung muss im realen Aufbau separat nachgewiesen werden.

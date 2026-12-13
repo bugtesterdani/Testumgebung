@@ -80,6 +80,7 @@ public sealed partial class StationCoordinator
         var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, project ?? _shutdownProject);
         try
         {
+            Pool.ConfigureOutputWatchdog(setup, station.Name, setup.Device(id)!, adapter);
             if (project is not null) EnsureTestProfile(setup, id, project, adapter);
             if (project is not null && adapter is Testumgebung.Hardware.SimulationAdapter simulation)
                 foreach (var assignment in station.Resources.Where(resource => resource.Device == id))

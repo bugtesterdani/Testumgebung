@@ -39,6 +39,11 @@ public sealed partial class StationsViewModel
         RefreshLive();
     }
 
+    internal bool WritableOutput(ResourceAssignment a)
+        => _draft.Device(a.Device) is { } device && (device.IsSimulation ||
+            Channels(a.Device)?.Any(channel => string.Equals(channel.Name, a.Channel, StringComparison.OrdinalIgnoreCase) &&
+                (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0) == true);
+
     internal string UnitOf(ResourceAssignment a)
         => Channels(a.Device)?.FirstOrDefault(channel => string.Equals(channel.Name, a.Channel, StringComparison.OrdinalIgnoreCase))?.Unit
            ?? Project.Simulation.FirstOrDefault(resource => resource.Name == a.Name)?.Unit

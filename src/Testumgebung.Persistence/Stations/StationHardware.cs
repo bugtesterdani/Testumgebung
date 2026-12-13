@@ -48,21 +48,57 @@ public sealed partial class DevicePool
     public IClock? Clock { get; init; }
     public OutputOnTracker Outputs { get; init; } = new();
 
-    internal static string OutputChannelKey(DeviceConfig device, string channel)
-        => device.IsSimulation ? channel : channel.ToUpperInvariant();
+    // A group command writes each phase; aliases with ALLE and L1/L2/L3 must share the physical clock.
+    internal static IEnumerable<string> OutputChannelKeys(DeviceConfig device, string channel)
+    {
+        var name = device.IsSimulation ? channel : channel.ToUpperInvariant();
+        if (device.Adapter == ThreePhaseAcSource.AdapterName &&
+            (name.StartsWith("ALLE:", StringComparison.Ordinal) || !name.Contains(':')))
+        {
+            var inner = name.StartsWith("ALLE:", StringComparison.Ordinal) ? name[5..] : name;
+            return ThreePhaseAcSource.Phases.Select(phase => phase + ":" + inner);
+        }
+        // ARB starts/stops the mapped generator output enables, not a separate physical socket.
+        if (device.Adapter == Keysight33500Generator.AdapterName && name == Keysight33500Generator.OutputChannel)
+        {
+            var model = string.IsNullOrWhiteSpace(device.Model) ? Keysight33500Generator.Models[0] : device.Model;
+            var count = model.EndsWith("0B", StringComparison.Ordinal) || model.EndsWith("2B", StringComparison.Ordinal) ||
+                model.EndsWith("2A", StringComparison.Ordinal) ? 2 : 1;
+            var map = new InstrumentOptions(device.Options).Map("Kurvenkanäle");
+            var outputs = map.Count == 0 ? Enumerable.Range(1, count).ToArray() :
+                map.Values.Select(value => int.TryParse(value, out int index) ? index : 0).Where(index => index >= 1 && index <= count).Distinct().ToArray();
+            if (outputs.Length > 0) return outputs.Select(index => $"CH{index}:OUT");
+        }
+        return [name];
+    }
 
     internal void RegisterOutputLimits(StationSetup setup)
     {
+        try { setup.ValidateOutputLimits(); }
+        catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
         foreach (var station in setup.Stations)
         foreach (var assignment in station.Resources)
             if (assignment.MaxEinschaltdauer is { } seconds && setup.Device(assignment.Device) is { } device)
-                Outputs.Register(InstanceKey(device, station.Name), OutputChannelKey(device, assignment.Channel),
-                    station.Name, assignment.Name, seconds, assignment.EinWenn);
+                foreach (var channel in OutputChannelKeys(device, assignment.Channel))
+                    Outputs.Register(InstanceKey(device, station.Name), channel, station.Name, assignment.Name, seconds, assignment.EinWenn);
     }
 
-    internal OutputOnChannel? OutputActivity(StationSetup setup, string station, ResourceAssignment assignment)
-        => setup.Device(assignment.Device) is { } device
-            ? Outputs.Find(InstanceKey(device, station), OutputChannelKey(device, assignment.Channel)) : null;
+    internal void ConfigureOutputWatchdog(StationSetup setup, string station, DeviceConfig device, IHardwareAdapter adapter)
+    {
+        if (adapter is not IOutputWatchdogConfigurable watchdog) return;
+        var key = InstanceKey(device, station);
+        foreach (var config in setup.Stations.Where(config => InstanceKey(device, config.Name) == key))
+            foreach (var assignment in config.Resources.Where(resource => resource.Device == device.Id && resource.MaxEinschaltdauer.HasValue))
+                watchdog.ConfigureOutputWatchdog(assignment.Channel, assignment.MaxEinschaltdauer!.Value);
+    }
+
+    internal IOutputActivity? OutputActivity(StationSetup setup, string station, ResourceAssignment assignment)
+    {
+        if (setup.Device(assignment.Device) is not { } device) return null;
+        var key = InstanceKey(device, station);
+        var channels = OutputChannelKeys(device, assignment.Channel).Select(channel => Outputs.Find(key, channel)).OfType<OutputOnChannel>().ToArray();
+        return channels.Length switch { 0 => null, 1 => channels[0], _ => new OutputOnGroup(channels) };
+    }
 
     /// <summary>Instanzschlüssel: reale Geräte gibt es physisch einmal, Simulationen lokal je Prüfplatz.</summary>
     public static string InstanceKey(DeviceConfig device, string station)
@@ -81,6 +117,7 @@ public sealed partial class DevicePool
             {
                 if (adapter is CustomTextInstrument custom && custom.ProfileSignature != ProjectInstruments.Profile(project, device.Adapter)?.Signature())
                     throw new StationSetupException($"Gerät „{device.Name}“: Geräteprofil wurde geändert. Zuordnung ohne laufende Prüfung erneut speichern.");
+                ConfigureOutputWatchdog(setup, station, device, adapter);
                 if (!ContainsAdapter(adapter)) PublishAdapters();
                 return adapter;
             }
@@ -101,6 +138,7 @@ public sealed partial class DevicePool
                     throw new StationSetupException($"Gerät „{device.Name}“: {ex.Message}", ex);
                 }
             }
+            ConfigureOutputWatchdog(setup, station, device, adapter);
             _devices[key] = adapter;
             PublishAdapters();
             return adapter;
@@ -370,7 +408,7 @@ public static class StationHardware
                             issues.Add(new(ConfigSeverity.Error, station.Name, assignment2.Name, $"{assignment2.Name}: Kanal „{assignment2.Channel}“ ist für {device.Adapter} ungültig.",
                                 "Modbus: Unit-ID (z. B. 1) oder Punkt 1/HR100:float32."));
                     }
-                    else if (assignment2.MaxEinschaltdauer.HasValue &&
+                    else if (!device.IsSimulation && assignment2.MaxEinschaltdauer.HasValue &&
                         (!channelsOf.TryGetValue(device.Id, out var outputChannels) || outputChannels is null ||
                          !outputChannels.Any(channel => string.Equals(channel.Name, assignment2.Channel, StringComparison.OrdinalIgnoreCase) &&
                              (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0)))
@@ -468,12 +506,12 @@ public sealed partial class StationCoordinator
     private readonly Dictionary<string, TestDefinition> _running = new(StringComparer.Ordinal);
     private StationSetup _setup;
 
-    public StationCoordinator(StationSetup setup, IResourceManager resources, IClock? clock = null, WearCounterStore? wear = null)
+    public StationCoordinator(StationSetup setup, IResourceManager resources, IClock? clock = null, WearCounterStore? wear = null, TimeProvider? outputTimeProvider = null)
     {
         _setup = setup;
         Wear = wear ?? new();
         Resources = resources;
-        Pool = new DevicePool { Clock = clock };
+        Pool = new DevicePool { Clock = clock, Outputs = new(outputTimeProvider) };
         Journal = new HardwareAccessJournal(resources, clock);
     }
 

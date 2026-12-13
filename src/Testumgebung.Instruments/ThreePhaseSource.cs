@@ -13,7 +13,7 @@ namespace Testumgebung.Instruments;
 /// <c>L1:VOLT</c>, <c>L2:FREQ</c>, …; ohne Präfix oder mit <c>ALLE:</c> wird auf alle drei Phasen gewirkt (Schreiben an alle,
 /// Lesen von L1). Ressource: drei durch „;“ getrennte Adressen; Phasenlage über Optionen informativ.
 /// </summary>
-public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter
+public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter, IOutputWatchdogConfigurable
 {
     public void Preempt(string reason)
     {
@@ -66,6 +66,14 @@ public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter
         if (prefix.Equals("ALLE", StringComparison.OrdinalIgnoreCase)) return (-1, rest);
         var index = Array.FindIndex(Phases, path => path.Equals(prefix, StringComparison.OrdinalIgnoreCase));
         return index >= 0 ? (index, rest) : (-1, channel);
+    }
+
+    public void ConfigureOutputWatchdog(string channel, double seconds)
+    {
+        var (phase, inner) = Split(channel);
+        if (phase < 0)
+            foreach (var component in _phases.OfType<IOutputWatchdogConfigurable>()) component.ConfigureOutputWatchdog(inner, seconds);
+        else if (_phases[phase] is IOutputWatchdogConfigurable component) component.ConfigureOutputWatchdog(inner, seconds);
     }
 
     public ChannelCapabilities GetCapabilities(string channel)

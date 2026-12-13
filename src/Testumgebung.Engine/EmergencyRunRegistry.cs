@@ -31,7 +31,8 @@ public sealed class EmergencyRunRegistry
     public IReadOnlyList<TestRun> Snapshot()
     {
         var live = new List<TestRun>();
-        foreach (var pair in _runs.ToArray())
+        // ConcurrentDictionary enumeration does not acquire all segment locks (unlike ToArray).
+        foreach (var pair in _runs)
             if (pair.Value.TryGetTarget(out var run) && !run.IsFinished) live.Add(run);
             else _runs.TryRemove(pair.Key, out _);
         return live;

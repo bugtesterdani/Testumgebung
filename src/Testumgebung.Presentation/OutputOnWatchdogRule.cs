@@ -15,9 +15,10 @@ public sealed class OutputOnWatchdogRule(OutputOnTracker tracker, Action<OutputO
             if (channel.Snapshot() is { } active && active.Elapsed.TotalSeconds >= active.LimitSeconds)
                 return new(EmergencyTrigger.Watchdog, now, active.Station,
                     $"{active.Resource} ({active.Station}) seit {active.Elapsed.TotalSeconds:0.###} s eingeschaltet, erlaubt {active.LimitSeconds:0.###} s.");
-            if (warning is not null && channel.TakeWarning() is { } notice)
-                warning(notice);
         }
+        if (warning is not null)
+            foreach (var channel in tracker.Channels)
+                if (channel.TakeWarning() is { } notice) warning(notice);
         return null;
     }
 }
