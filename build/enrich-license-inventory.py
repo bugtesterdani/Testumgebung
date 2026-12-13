@@ -110,7 +110,18 @@ def normalize_license(row):
         if row['version']!='10.0.16':raise ValueError('Windows runtime version needs a new license review: '+row['version'])
         return 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
     if name.startswith('OPCFoundation.NetStandard.Opc.Ua.') and row['version']=='2.0.3':
-        expected='3927c73bc0abbd9327364bcfdcbb7d8a7be50c05c2948fcfb49a45b165bda737'
+        # 2.0.3 declares SPDX MIT instead of shipping LICENSE.txt in the NuGet.
+        # Verify both that exact declaration and the original upstream copyright/license.
+        meta=row['metadata']
+        if value!='MIT' or meta.get('license_type')!='expression' or meta.get('repository',{}).get('commit')!='de5e8b6acf5fba0bedfaa92769ad19ee956ca973':
+            raise ValueError('Reviewed OPC license declaration or source revision changed: '+name)
+        original='licenses/third-party/opc-ua/2.0.3/LICENSE'
+        original_hash='4f407bc00f7b28152c701cc6f4c9e0f9fcc1133cc662c43d6e801857a4bd8f3e'
+        if hashlib.sha256((ROOT/original).read_bytes()).hexdigest()!=original_hash:
+            raise ValueError('Reviewed OPC upstream MIT license changed: '+name)
+        record={'path':original,'sha256':original_hash}
+        meta['license_files']=[f for f in meta.get('license_files',[]) if f['path']!=original]+[record]
+        expected='b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5'
     elif name=='BitFaster.Caching' and row['version']=='2.6.1':
         expected='f3bf474c62109fbe7b81345419eff56bfd6e5b539accc877a9b840e2e7a5176b'
     if expected:

@@ -84,6 +84,8 @@ jobs:
         run: |
           python -m unittest discover -s tests/ReleaseAutomation -p 'test_*.py'
           if ($LASTEXITCODE) { throw 'Release-Automation fehlerhaft.' }
+          python -m unittest discover -s build/tests -p test_license_review.py
+          if ($LASTEXITCODE) { throw 'Lizenzprüfungs-Regression fehlerhaft.' }
           ./build/tests/verify-ai-package.ps1
       - name: Git-Historie auf ausgewählte Geheimnismuster prüfen
         shell: pwsh
