@@ -572,6 +572,7 @@ public sealed partial class StationCoordinator
         lock (_gate)
         {
             if (EmergencyBlocked) return "PC-weite Notabschaltung muss zuerst mit Begründung quittiert werden.";
+            if (Pool.Outputs.HasExpired) return "Einschaltdauer überschritten: sicherer Zustand des Ausgangs nicht bestätigt.";
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
             if (_startupPending) return "Sicherer Zustand beim Start wird noch geprüft.";

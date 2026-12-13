@@ -377,4 +377,43 @@ public sealed class OutputOnLimitTests
         Assert.Empty(await coordinator.SafeStateAsync("A"));
         Assert.False(monitored.IsOn);
     }
+
+    [Fact]
+    public void Unconfirmed_output_retrips_after_acknowledgement_but_not_during_emergency()
+    {
+        var clock = new Clock();
+        var tracker = new OutputOnTracker(clock);
+        var channel = tracker.Register("d", "out", "A", "R", 3, null);
+        var trips = 0;
+        var emergencyActive = false;
+        using var watchdog = new SafetyWatchdog(new ImmediateDispatcher(), () => [],
+            _ => { trips++; emergencyActive = true; }, clock, [new OutputOnWatchdogRule(tracker)],
+            emergencyActive: () => emergencyActive);
+        channel.Written("A", "R", 1);
+        clock.Advance(3);
+        watchdog.Check(); watchdog.Check();
+        Assert.Equal(1, trips);
+        emergencyActive = false;
+        watchdog.Check();
+        Assert.Equal(2, trips);
+        channel.ConfirmOff();
+        emergencyActive = false;
+        watchdog.Check();
+        Assert.Equal(2, trips);
+    }
+
+    [Fact]
+    public void Expired_output_blocks_new_run_even_before_watchdog_trip_or_after_acknowledgement()
+    {
+        var clock = new Clock();
+        var coordinator = new StationCoordinator(Setup(), new ResourceManager(), outputTimeProvider: clock);
+        var channel = coordinator.Pool.Outputs.Register("d", "out", "A", "R", 3, null);
+        channel.Written("A", "R", 1);
+        clock.Advance(3);
+        var definition = Test(Group("loop"));
+        Assert.Contains("Einschaltdauer", coordinator.TryBeginRun("B", definition));
+        channel.ConfirmOff();
+        Assert.Null(coordinator.TryBeginRun("B", definition));
+        coordinator.EndRun("B");
+    }
 }

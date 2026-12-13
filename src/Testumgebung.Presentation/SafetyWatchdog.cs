@@ -35,6 +35,7 @@ public sealed class SafetyWatchdog : IDisposable
     private readonly TimeProvider _clock;
     private readonly IReadOnlyList<ISafetyWatchdogRule> _rules;
     private readonly IEscapeKeySource? _escape;
+    private readonly Func<bool>? _emergencyActive;
     private readonly EscapeSafetyStateMachine _escapeState;
     private sealed record ProbeAnswer(long Probe, long Time);
     private ProbeAnswer _answer = new(0, 0);
@@ -48,7 +49,8 @@ public sealed class SafetyWatchdog : IDisposable
 
     public SafetyWatchdog(IUiDispatcher dispatcher, Func<IReadOnlyList<SafetyRunSnapshot>> readRuns,
         Action<SafetyWatchdogTrip> trip, TimeProvider? timeProvider = null,
-        IReadOnlyList<ISafetyWatchdogRule>? rules = null, Action<Exception>? log = null, IEscapeKeySource? escape = null)
+        IReadOnlyList<ISafetyWatchdogRule>? rules = null, Action<Exception>? log = null, IEscapeKeySource? escape = null,
+        Func<bool>? emergencyActive = null)
     {
         _dispatcher = dispatcher;
         _readRuns = readRuns;
@@ -56,6 +58,7 @@ public sealed class SafetyWatchdog : IDisposable
         _clock = timeProvider ?? TimeProvider.System;
         _rules = rules ?? [];
         _escape = escape;
+        _emergencyActive = emergencyActive;
         _escapeState = new(_clock);
         _log = log ?? (error => System.Diagnostics.Trace.TraceError(error.ToString()));
     }
@@ -91,7 +94,10 @@ public sealed class SafetyWatchdog : IDisposable
             .Select(rule => rule.Evaluate([], _clock.GetUtcNow())).FirstOrDefault(cause => cause is not null);
         if (independentCause is not null)
         {
-            if (!_fired) Fire(independentCause, TimeSpan.Zero);
+            // An unresolved expired output may not silently pass after acknowledgement.
+            // The emergency coordinator latches synchronously and releases only on acknowledgement.
+            if (_emergencyActive is null ? !_fired : !_emergencyActive())
+                Fire(independentCause, TimeSpan.Zero);
             return;
         }
         var runs = _readRuns();

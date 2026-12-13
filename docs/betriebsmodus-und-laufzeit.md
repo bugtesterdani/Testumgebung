@@ -280,7 +280,7 @@ Watchdog die PC-weite Notabschaltung aus, auch bei Pause, Debug-Pause, Werkerdia
 Abschaltsequenz oder ohne laufende Prüfung. Die Meldung nennt den auslösenden Namen,
 Prüfplatz, Dauer und Limit. Erst ein erfolgreicher Aus-Schreibzugriff, Kurvenstopp oder
 bestätigter sicherer Zustand setzt die entsprechende Zeit zurück; ein fehlgeschlagener
-Abschaltversuch gilt nicht als Bestätigung.
+Abschaltversuch gilt nicht als Bestätigung. Bleibt ein abgelaufenes Limit unbestätigt, löst die Überwachung nach einer Quittierung erneut aus.
 
 **Grenzen:** Das Limit ist eine softwareseitige Überwachung erfolgreicher, über den Host
 vermittelter Befehle, keine direkte Strom- oder Spannungsmessung. Ein externer Prozess,
