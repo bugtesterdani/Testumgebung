@@ -165,6 +165,10 @@ public sealed class StepLimitTests
         step.Parameters[StepLimitOptions.Parameter] = "";
         Assert.Equal(before, serializer.Serialize(project));
         Assert.Equal(before, serializer.Serialize(serializer.Deserialize(before)));
+        // Preserve explicitly entered whitespace just like other editable parameters; it still inherits the standard.
+        step.Parameters[StepLimitOptions.Parameter] = "  ";
+        Assert.Equal(2, new StepLimitOptions(2).Resolve(step));
+        Assert.Equal("  ", ((StepDefinition)serializer.Clone(project).Definition.Find("wait")!).Parameters[StepLimitOptions.Parameter]);
         step.Parameters[StepLimitOptions.Parameter] = "0";
         var explicitZero = serializer.Serialize(project);
         Assert.Contains(StepLimitOptions.Parameter, explicitZero);
