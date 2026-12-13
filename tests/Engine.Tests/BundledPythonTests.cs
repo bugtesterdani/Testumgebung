@@ -40,7 +40,7 @@ public sealed class BundledPythonTests
             RedirectStandardOutput = true, RedirectStandardError = true,
         };
         start.ArgumentList.Add("-c");
-        start.ArgumentList.Add("import sys,json,ssl,ctypes,sqlite3,importlib.metadata; assert sys.version_info[:3] == (3,15,2); assert sys.flags.isolated; print(json.dumps({'version':sys.version.split()[0]}))");
+        start.ArgumentList.Add("import sys,json,ssl,ctypes,sqlite3,importlib.metadata; assert sys.version_info[:3] == (3,15,3); assert sys.flags.isolated; print(json.dumps({'version':sys.version.split()[0]}))");
         start.Environment["PATH"] = "";
         start.Environment["PYTHONHOME"] = "C:/missing-python-home";
         start.Environment["PYTHONPATH"] = "C:/missing-python-path";
