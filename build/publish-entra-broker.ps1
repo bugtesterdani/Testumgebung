@@ -25,6 +25,7 @@ try {
     Copy-Item (Join-Path $root 'LICENSE') $stage
     Copy-Item (Join-Path $root 'docs/entra-dienst.md') $stage
     $origins = @{
+        '70751fcf866e05a69b085a8d9e233b5da81aef80' = 'https://github.com/dotnet/dotnet/blob/70751fcf866e05a69b085a8d9e233b5da81aef80/LICENSE.TXT'
         '0427b9abbead3fa64c6655eb4290c537397131fa' = 'https://github.com/dotnet/dotnet/blob/0427b9abbead3fa64c6655eb4290c537397131fa/LICENSE.TXT'
         '44525024595742ebe09023abe709df51de65009b' = 'https://github.com/dotnet/dotnet/blob/44525024595742ebe09023abe709df51de65009b/LICENSE.TXT'
         '25d90ed3f48854036d444541a049089ccd198707' = 'https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/blob/8.19.2/LICENSE.txt'
