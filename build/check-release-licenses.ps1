@@ -50,9 +50,11 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
 
 }
 
+$toolchainMetadata = Get-Content -LiteralPath (Join-Path $base 'toolchains/w64devkit/toolchain.json') -Raw | ConvertFrom-Json
+if ($toolchainMetadata.version -ne '2.12.0' -or $toolchainMetadata.binarySha256 -ne '1d4842404cc394b15e49978707e8995c8ba29da366bcd2c34561381ddd556d5e') { throw 'Nicht freigegebene C++-Toolchain im Release.' }
 $source = Join-Path $base 'toolchains/w64devkit/source/source.tar'
 
-if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne '50ee43ca02b9ca49e0e16da7eaf9701c9a396a019ebb2416a93d16769d53e5ff') { throw 'Toolchain-Quellen passen nicht zum geprüften Kit.' }
+if ((Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant() -ne '7d9f8ec6afaac7f62b779f1734d28c31e94e76ddff28081e8e48f5a3457b9ed1') { throw 'Toolchain-Quellen passen nicht zum geprüften Kit.' }
 
 
 
