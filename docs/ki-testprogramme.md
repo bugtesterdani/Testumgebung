@@ -331,6 +331,13 @@ alle aktuellen `BlockCatalog.Default`-Beschreibungen in `docs/ki/bausteinkatalog
 Die Tests vergleichen die mitgelieferte Referenz mit dem echten Katalog und prüfen
 das Beispiel mit dem echten Serializer. Bei Änderungen an Parametern oder
 Softwarefunktionen Anleitung, Referenz und Beispieldatei zusammen aktualisieren.
+Der allgemeine Schrittparameter `MaximaleDauer` ist eine Sekundenangabe als Text.
+Fehlend oder leer übernimmt den Prüfplatz-Standard (standardmäßig 0); der explizite Wert
+`"0"` deaktiviert das Limit. Nur aktive Schrittzeit zählt. Ohne eigene Dauer den Parameter
+weglassen, damit bestehende Projektdateien und Signaturen unverändert bleiben.
+Eine Zeitüberschreitung erzeugt ERROR und im Prüfling einen Exit; ein nicht reagierender
+Schritt kann nach der Karenz die PC-weite Notabschaltung auslösen.
+
 Das JSON ist ein Bausteinkatalog, kein vollständiges JSON Schema und kein Beweis
 für Laufzeitkompatibilität eines erzeugten Projekts.
 

@@ -96,6 +96,7 @@ public sealed partial class StationViewModel
         Operator = this,
         StationName = Name,
             LoopWatchdog = _coordinator?.Setup.Sicherheit.Schleifenwaechter ?? new(),
+            StepLimit = _coordinator?.Setup.Sicherheit.Schrittlimit ?? new(),
         EmergencyStop = _coordinator?.Setup.Sicherheit.Notabschaltung ?? new(),
         EmergencyRegistry = _coordinator?.EmergencyRuns, ProcessCatalog = _coordinator?.Processes,
         CodeRuntime = _codeRuntime,

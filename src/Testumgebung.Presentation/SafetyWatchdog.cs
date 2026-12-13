@@ -6,11 +6,12 @@ namespace Testumgebung.Presentation;
 public sealed record SafetyRunSnapshot(string RunId, string Station, bool Paused, EmergencyStopOptions Options,
     TimeSpan? AbortElapsed = null, TimeSpan? LastRegularStartAfterAbort = null)
 {
+    public IReadOnlyList<Testumgebung.Engine.StepLimitSnapshot> StepLimits { get; init; } = [];
     public static SafetyRunSnapshot FromRun(Testumgebung.Engine.TestRun run)
     {
         var progress = run.RegularProgress;
         return new(run.RunId, run.Options.StationName, run.Options.Debugger?.IsSafetyPaused == true,
-            run.Options.EmergencyStop, run.OperatorAbortElapsed, progress.AfterAbort);
+            run.Options.EmergencyStop, run.OperatorAbortElapsed, progress.AfterAbort) { StepLimits = run.StepLimits };
     }
 }
 

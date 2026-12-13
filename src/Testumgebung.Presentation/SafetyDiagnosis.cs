@@ -16,12 +16,34 @@ public sealed class SafetyDiagnosisWriter(string directory, Action<Exception> lo
     Action<string, string>? write = null, TimeSpan? budget = null)
 {
     public void Write(SafetyDiagnosis diagnosis)
+        => WriteBounded("notabschaltung", diagnosis.Cause.Time, diagnosis);
+
+    public void ScheduleIncident(RunSafetyIncident incident)
+    {
+        // The run must neither wait for disk I/O nor for a blocked diagnostic writer.
+        var supervisor = new Thread(() =>
+        {
+            try
+            {
+                WriteBounded(incident.Kind, incident.Time, new
+                {
+                    ApplicationVersion = typeof(SafetyDiagnosisWriter).Assembly.GetName().Version?.ToString() ?? "unbekannt",
+                    Incident = incident
+                });
+            }
+            catch (Exception ex) { TryLog(ex); }
+        }) { IsBackground = true, Name = "Sicherheitsdiagnose-Auftrag" };
+        try { supervisor.Start(); }
+        catch (Exception ex) { TryLog(ex); }
+    }
+
+    private void WriteBounded<T>(string kind, DateTimeOffset time, T diagnosis)
     {
         var worker = new Thread(() =>
         {
             try
             {
-                var name = $"notabschaltung-{diagnosis.Cause.Time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
+                var name = $"{kind}-{time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.json";
                 var path = Path.Combine(directory, name);
                 var json = JsonSerializer.Serialize(diagnosis, new JsonSerializerOptions
                     { WriteIndented = true, Converters = { new JsonStringEnumConverter() } });
@@ -29,11 +51,12 @@ public sealed class SafetyDiagnosisWriter(string directory, Action<Exception> lo
                 else { Directory.CreateDirectory(directory); File.WriteAllText(path, json); }
             }
             catch (Exception ex) { TryLog(ex); }
-        }) { IsBackground = true, Name = "Notabschaltungsdiagnose" };
+        }) { IsBackground = true, Name = "Sicherheitsdiagnose" };
         worker.Start();
         if (!worker.Join(budget ?? TimeSpan.FromSeconds(1)))
-            TryLog(new TimeoutException("Zeitlimit beim Schreiben der Notabschaltungsdiagnose."));
+            TryLog(new TimeoutException($"Zeitlimit beim Schreiben der {kind}-Diagnose."));
     }
+
     private void TryLog(Exception error)
     {
         try { log(error); }

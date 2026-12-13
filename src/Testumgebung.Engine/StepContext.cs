@@ -23,13 +23,15 @@ internal sealed class StepContext(
     string path,
     Scope scope,
     ExecutionPhase phase,
-    int iteration) : IStepContext, IAsyncDisposable
+    int iteration,
+    StepDeadline? deadline = null) : IStepContext, IAsyncDisposable
 {
     // Worker-Rückrufe laufen auf fremden Leser-Tasks: die aktuelle Frame-Kette festhalten.
     private readonly Action _reportProgress = run.CaptureProgressReporter();
+    private readonly StepDeadline[] _callingDeadlines = run.CallingStepDeadlines;
     private readonly ParallelStepAccess? _parallelAccess = run.ExecutionBranch.Value is { Length: > 0 } branch
-        ? new ParallelStepAccess(run, branch, scope.Id, step.Name, phase.Token) : null;
-    private CancellationToken token => _parallelAccess?.Token ?? phase.Token;
+        ? new ParallelStepAccess(run, branch, scope.Id, step.Name, deadline?.Token ?? phase.Token) : null;
+    private CancellationToken token => _parallelAccess?.Token ?? deadline?.Token ?? phase.Token;
     public ValueTask DisposeAsync() => _parallelAccess?.DisposeAsync() ?? ValueTask.CompletedTask;
 
     private static long _displayCounter;
@@ -53,7 +55,7 @@ internal sealed class StepContext(
     public string StepId => step.Id;
     public string Path => path;
     public CancellationToken CancellationToken => token;
-    public IClock Clock => run.Clock;
+    public IClock Clock => deadline ?? phase.CallerDeadline ?? run.Clock;
 
     public object Get(string name) => scope.Get(name);
     public void ReportProgress() => _reportProgress();
@@ -182,6 +184,7 @@ internal sealed class StepContext(
 
         var ui = run.Options.Operator ?? throw new InvalidOperationException("Keine Werkeroberfläche angebunden.");
         object? answer;
+        using (TestRun.PauseCallingSteps(_callingDeadlines, deadline))
         using (run.EnterTransientState(EngineState.AwaitingOperator))
             answer = await ui.AskAsync(run.RunId, shown, token).ConfigureAwait(false);
 
@@ -218,7 +221,7 @@ internal sealed class StepContext(
 
     public Task<(ResultRating Rating, IReadOnlyDictionary<string, object?> Outputs)> ExecuteGroupBlockAsync(
         GroupBlockDefinition block, IReadOnlyDictionary<string, object?> inputs)
-        => run.ExecuteGroupBlockAsync(block, inputs, phase, path, iteration);
+        => run.ExecuteGroupBlockAsync(block, inputs, phase, path, iteration, deadline);
 
     public void ReportLiveOutput(LiveOutputUpdate update)
     {

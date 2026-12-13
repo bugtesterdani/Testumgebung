@@ -208,6 +208,7 @@ public static class TestSelector
             StationName = baseOptions.StationName,
             CodeRuntime = baseOptions.CodeRuntime,
             LoopWatchdog = baseOptions.LoopWatchdog,
+            StepLimit = baseOptions.StepLimit,
             EmergencyStop = baseOptions.EmergencyStop,
             EmergencyRegistry = baseOptions.EmergencyRegistry, ProcessCatalog = baseOptions.ProcessCatalog,
             Presets = presets,

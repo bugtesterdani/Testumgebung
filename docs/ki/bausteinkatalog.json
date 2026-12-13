@@ -37,6 +37,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -99,6 +111,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -225,6 +249,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -290,6 +326,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -325,6 +373,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -430,6 +490,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -461,6 +533,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -544,6 +628,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -744,6 +840,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -815,6 +923,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -931,6 +1051,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -979,6 +1111,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -1033,6 +1177,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -1068,6 +1224,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -1151,6 +1319,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -1313,6 +1493,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -1342,6 +1534,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -1368,6 +1572,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -1433,6 +1649,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -1651,6 +1879,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -1749,6 +1989,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -1922,6 +2174,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -2083,6 +2347,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -2165,6 +2441,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -2209,6 +2497,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -2283,6 +2583,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -2367,6 +2679,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -2414,6 +2738,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -2440,6 +2776,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -2472,6 +2820,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -2498,6 +2858,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -2563,6 +2935,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -2775,6 +3159,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -2849,6 +3245,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -2992,6 +3400,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -3075,6 +3495,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -3214,6 +3646,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -3348,6 +3792,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -3500,6 +3956,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -3616,6 +4084,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -3761,6 +4241,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -3838,6 +4330,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -3864,6 +4368,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -4178,6 +4694,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -4244,6 +4772,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -4553,6 +5093,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -4633,6 +5185,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -4917,6 +5481,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -5009,6 +5585,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -5035,6 +5623,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -5076,6 +5676,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -5517,6 +6129,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -5715,6 +6339,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -6536,6 +7172,18 @@
           "section": "Ende und Exit"
         },
         {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
           "name": "NachAufnahmeende",
           "label": "Nach Aufnahmeende",
           "kind": "Choice",
@@ -6643,6 +7291,18 @@
           "section": "Ende und Exit"
         },
         {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
           "name": "NachAufnahmeende",
           "label": "Nach Aufnahmeende",
           "kind": "Choice",
@@ -6697,6 +7357,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -6892,6 +7564,18 @@
             "greaterThanZero": false,
             "all": null
           },
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
         },
@@ -7594,6 +8278,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -7620,6 +8316,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
@@ -7782,6 +8490,18 @@
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
         }
       ]
     },
@@ -7817,6 +8537,18 @@
           "required": false,
           "choices": null,
           "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
           "visibleWhen": null,
           "advanced": true,
           "section": "Ende und Exit"

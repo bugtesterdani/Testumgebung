@@ -23,5 +23,6 @@ public sealed partial class DebugController
             var elapsed = previous.Depth > 0 && depth == 0 ? SafetyClock.GetElapsedTime(previous.Started) : TimeSpan.Zero;
             next = new(depth, previous.Depth == 0 && depth > 0 ? SafetyClock.GetTimestamp() : previous.Started, previous.Completed + elapsed);
         } while (!ReferenceEquals(Interlocked.CompareExchange(ref _safetyPause, next, previous), previous));
+        Run?.ChangeStepDeadlinePause(delta);
     }
 }

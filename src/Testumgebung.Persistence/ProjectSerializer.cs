@@ -402,7 +402,8 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             Name = step.Name,
             Description = step.Description,
             Block = step.BlockType,
-            Parameters = step.Parameters.Where(parameter => step.BlockType != TraceBlocks.Point
+            Parameters = step.Parameters.Where(parameter => parameter.Key != StepLimitOptions.Parameter || !string.IsNullOrEmpty(parameter.Value))
+                .Where(parameter => step.BlockType != TraceBlocks.Point
                 || parameter.Key != TraceBlocks.AfterEndCallParameter || parameter.Value != TraceBlocks.AfterEndAutomatic)
                 .ToDictionary(parameter => parameter.Key, parameter => parameter.Value),
             Storage = ToDto(step.Storage),

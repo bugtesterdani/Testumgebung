@@ -94,6 +94,7 @@ public sealed class StationConfig
 public sealed class SafetySettings
 {
     public LoopWatchdogOptions Schleifenwaechter { get; set; } = new();
+    public StepLimitOptions Schrittlimit { get; set; } = new();
     public EmergencyStopOptions Notabschaltung { get; set; } = new();
 }
 
@@ -108,6 +109,7 @@ public sealed class StationSetup
         try
         {
             watchdog.Validate();
+            (Sicherheit.Schrittlimit ?? throw new ArgumentException("Schrittlimit: Sicherheitskonfiguration fehlt.")).Validate();
             if (Sicherheit.Notabschaltung is not { } emergency) throw new ArgumentException("Notabschaltung: Sicherheitskonfiguration fehlt.");
             emergency.Validate();
             foreach (var station in Stations) station.Abschaltsequenz?.Validate(this, station);
