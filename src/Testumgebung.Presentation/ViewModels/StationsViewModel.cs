@@ -61,6 +61,8 @@ public sealed partial class StationsViewModel : ObservableObject
         AddDeviceCommand = new RelayCommand(AddDevice);
         InitDeviceCommands();
         InitProfileCommands();
+        InitShutdownCommands();
+        _coordinator.SafetyChanged += _ => _ui.Post(RefreshShutdownAvailability);
         RestoreSuggestionCommand = new RelayCommand(RestoreSuggestion);
 
         if (_coordinator.Resources is ResourceManager rm) rm.Changed += QueueRefresh;
@@ -86,6 +88,7 @@ public sealed partial class StationsViewModel : ObservableObject
             if (!SetProperty(ref _isDirty, value)) return;
             SaveCommand.RaiseCanExecuteChanged();
             DiscardCommand.RaiseCanExecuteChanged();
+            RefreshShutdownAvailability();
         }
     }
 
@@ -145,6 +148,7 @@ public sealed partial class StationsViewModel : ObservableObject
         NotifyWatchdogSettings();
         NotifyReferenceSettings();
         ReloadWearCounters();
+        ReloadShutdown();
         SaveCommand.RaiseCanExecuteChanged();
     }
 
@@ -161,6 +165,7 @@ public sealed partial class StationsViewModel : ObservableObject
             LoadRows();
             NotifyReferenceSettings();
             ReloadWearCounters();
+            ReloadShutdown();
             RemoveStationCommand.RaiseCanExecuteChanged();
             RefreshLive();
         }
@@ -235,11 +240,13 @@ public sealed partial class StationsViewModel : ObservableObject
         try { _draft.ValidateSafety(); }
         catch (StationSetupException ex) { Issues.Add(new(ConfigSeverity.Error, null, null, ex.Message)); }
         foreach (var issue in WearConfigIssues()) Issues.Add(issue);
+        foreach (var issue in ShutdownIssues()) Issues.Add(issue);
         foreach (var station in _draft.Stations)
             if (station.ReferenceCheck?.Validate() is { } message)
                 Issues.Add(new(ConfigSeverity.Error, station.Name, null, message));
         foreach (var issue in StationHardware.Check(_draft, Project).OrderByDescending(issue2 => issue2.Severity)) Issues.Add(issue);
         OnPropertiesChanged(nameof(HasConfigErrors), nameof(CheckSummary));
+        RefreshShutdown();
     }
 
     private void Discard()
@@ -251,7 +258,7 @@ public sealed partial class StationsViewModel : ObservableObject
     /// <summary>„Zuordnung speichern“: nur fehlerfrei und ohne laufende Prüfung; danach gilt sie für alle Prüfplätze.</summary>
     public void Save()
     {
-        if (!_canManage()) return;
+        if (!_canManage() || _shutdownTesting) return;
         Check();
         if (HasConfigErrors)
         {
@@ -266,7 +273,9 @@ public sealed partial class StationsViewModel : ObservableObject
         try
         {
             var setup = _draft.Clone();
+            var before = _coordinator.Setup;
             _coordinator.Replace(setup, () => _store?.Save(setup));
+            AuditShutdownChanges(before, setup);
             _coordinator.IsSuggestion = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

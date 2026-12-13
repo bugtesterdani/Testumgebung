@@ -198,7 +198,7 @@ public static class StationHardware
     }
 
     /// <summary>Simulationsverhalten aus dem Projekt (Wert, Rauschen, Sinus, Kurvenausgang) für den zugeordneten Kanal.</summary>
-    private static void Configure(SimulationAdapter adapter, ResourceAssignment assignment, TestProject project, Random random, int seed)
+    internal static void Configure(SimulationAdapter adapter, ResourceAssignment assignment, TestProject project, Random random, int seed)
     {
         if (project.SimulationComm.FirstOrDefault(communication => communication.Name == assignment.Name) is { } comm)
             adapter.ConfigureCommunication(assignment.Channel, CommSimulation.Create(comm.Kind, comm.Rules, seed));

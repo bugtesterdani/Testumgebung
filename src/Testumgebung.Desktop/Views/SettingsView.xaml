@@ -68,6 +68,60 @@
                             </ItemsControl>
                             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,8"
                                        Text="Sekunden: 1–3600; Karenz und Prozess-Gnadenfrist 0–300. Das Gesamtbudget muss zwei Gerätebudgets, die Prozess-Gnadenfrist und eine Sekunde Reserve abdecken. Laufende Prüfungen behalten ihre Startwerte. Die automatische Überwachung der Oberfläche und Abbruch-Eskalation sind noch nicht aktiv."/>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · Abschaltsequenz je Prüfplatz" Margin="0,18,0,8"/>
+                            <TextBlock Style="{StaticResource Label}" Text="Prüfplatz"/>
+                            <ComboBox ItemsSource="{Binding StationNames}" SelectedItem="{Binding SelectedStation}" IsEnabled="{Binding CanEditShutdown}" AutomationProperties.Name="Prüfplatz für Abschaltsequenz"/>
+                            <StackPanel IsEnabled="{Binding CanEditShutdown}">
+                                <CheckBox Content="Eigene Abschaltsequenz aktivieren" IsChecked="{Binding ShutdownEnabled}" Margin="0,8"/>
+                                <CheckBox Content="Abschließend alle Geräte des Platzes sicher" IsChecked="{Binding ShutdownFinalSafety}" IsEnabled="{Binding ShutdownEnabled}"/>
+                                <WrapPanel Margin="0,8">
+                                    <Button Content="Hinzufügen" Command="{Binding AddShutdownStepCommand}" Style="{StaticResource ToolButton}"/>
+                                    <Button Content="Entfernen" Command="{Binding RemoveShutdownStepCommand}" Style="{StaticResource ToolButton}"/>
+                                    <Button Content="Nach oben" Command="{Binding MoveShutdownUpCommand}" Style="{StaticResource ToolButton}"/>
+                                    <Button Content="Nach unten" Command="{Binding MoveShutdownDownCommand}" Style="{StaticResource ToolButton}"/>
+                                    <Button Content="Duplizieren" Command="{Binding DuplicateShutdownStepCommand}" Style="{StaticResource ToolButton}"/>
+                                    <Button Content="Nach Gruppe sortieren" Command="{Binding SortShutdownCommand}" Style="{StaticResource ToolButton}"/>
+                                    <Button Content="Vorlage: Quellen aus → Entladen → Prüfen → Trennen" Command="{Binding ShutdownTemplateCommand}" Style="{StaticResource ToolButton}"/>
+                                </WrapPanel>
+                                <DataGrid x:Name="ShutdownSequenceGrid" ItemsSource="{Binding ShutdownSteps}" SelectedItem="{Binding SelectedShutdownStep}"
+                                          AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                                          CanUserSortColumns="False" SelectionMode="Single" Height="260" IsEnabled="{Binding ShutdownEnabled}"
+                                          AutomationProperties.Name="Abschaltschritte">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="150"/>
+                                        <DataGridTextColumn Header="Gruppe" Binding="{Binding Gruppe, UpdateSourceTrigger=PropertyChanged}" Width="65"/>
+                                        <DataGridTemplateColumn Header="Art" Width="125">
+                                            <DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox ItemsSource="{x:Static vm:ShutdownStepRow.Kinds}" SelectedItem="{Binding Art, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Schrittart"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Ziel (ID / Ressource)" Width="165">
+                                            <DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox ItemsSource="{Binding Targets}" SelectedItem="{Binding Target, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasTarget}" AutomationProperties.Name="Schrittziel"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Vergleich" Width="80">
+                                            <DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox ItemsSource="{x:Static vm:ShutdownStepRow.Conditions}" SelectedItem="{Binding Bedingung, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasCondition}" AutomationProperties.Name="Vergleich"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Wert / Schwelle" Width="95"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Text="{Binding Wert, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasValue}" AutomationProperties.Name="Wert / Schwelle"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Toleranz" Width="95"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Text="{Binding Toleranz, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasCondition}" AutomationProperties.Name="Toleranz"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Budget (s)" Width="95"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Text="{Binding Zeitbudget, UpdateSourceTrigger=PropertyChanged}"  AutomationProperties.Name="Budget (s)"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Intervall (s)" Width="95"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Text="{Binding Intervall, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasInterval}" AutomationProperties.Name="Intervall (s)"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Warten (s)" Width="95"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBox Text="{Binding Dauer, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding HasDuration}" AutomationProperties.Name="Warten (s)"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+                                        <DataGridTemplateColumn Header="Bei Fehler" Width="125">
+                                            <DataGridTemplateColumn.CellTemplate><DataTemplate><ComboBox ItemsSource="{x:Static vm:ShutdownStepRow.Failures}" SelectedItem="{Binding BeiFehler, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Bei Fehler"/></DataTemplate></DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="Validierung" Binding="{Binding Error}" IsReadOnly="True" Width="300"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <TextBlock Text="{Binding ShutdownBudgetText}" Margin="0,8" FontWeight="SemiBold">
+                                    <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding ShutdownBudgetExceeded}" Value="True"><Setter Property="Foreground" Value="#C62828"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                                </TextBlock>
+                                <TextBlock Text="Vorlage prüfen: fehlende Ziele auswählen, Werte und Gruppen kontrollieren. Ausführung in aufsteigenden Gruppen. Speichern vor dem Probelauf erforderlich." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+                            </StackPanel>
+                            <TextBlock Text="Abschaltsequenz geändert, noch nicht getestet" Visibility="{Binding ShutdownNeedsTest, Converter={StaticResource BoolVis}}" Margin="0,8" FontWeight="SemiBold"/>
+                            <CheckBox Content="Im Notfallmodus testen" IsChecked="{Binding ShutdownEmergencyTest}" Margin="0,8"/>
+                            <Button Content="Abschaltsequenz testen" IsEnabled="{Binding CanTestShutdown}" Click="TestShutdownClick" Style="{StaticResource ToolButton}" HorizontalAlignment="Left"/>
+                            <TextBlock Text="{Binding ShutdownTestStatus}" TextWrapping="Wrap" Margin="0,8"/>
+                            <ItemsControl ItemsSource="{Binding ShutdownResults}">
+                                <ItemsControl.ItemTemplate><DataTemplate><StackPanel Margin="0,2"><TextBlock Text="{Binding}" TextWrapping="Wrap"/><TextBlock Text="{Binding Duration.TotalSeconds, StringFormat='Dauer: {0:0.000} s'}" Style="{StaticResource Caption}"/><TextBlock Text="Würde Notabschaltung auslösen" Visibility="{Binding WouldEscalate, Converter={StaticResource BoolVis}}" Style="{StaticResource ErrorText}"/></StackPanel></DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="Sicherheit und Prüfplatzkonfiguration speichern" Command="{Binding SaveCommand}" Style="{StaticResource ToolButton}" />
                                 <Button Content="Verwerfen" Command="{Binding DiscardCommand}" Style="{StaticResource ToolButton}" Margin="8,0,0,0" />

@@ -12,6 +12,14 @@ namespace Testumgebung.Desktop.Views;
 
 public partial class SettingsView : UserControl
 {
+    private async void TestShutdownClick(object sender, RoutedEventArgs eventArgs)
+    {
+        if (sender is not FrameworkElement { DataContext: StationsViewModel vm }) return;
+        vm.ConfirmRealShutdownTest = () => MessageBox.Show(Window.GetWindow(this), "Die Sequenz schaltet reale Ausgänge. Fortfahren?",
+            "Abschaltsequenz testen", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        try { await vm.TestShutdownAsync(); }
+        finally { vm.ConfirmRealShutdownTest = null; }
+    }
     private void OnSetLocalPassword(object sender, RoutedEventArgs eventArgs)
     {
         if ((DataContext as ShellViewModel)?.Session.CanDevelop != true || sender is not FrameworkElement { DataContext: RightsEditRow row }) return;

@@ -29,7 +29,7 @@ styles.add(ParagraphStyle(name='Cell',fontName='Body',fontSize=8.3,leading=11,sp
 styles.byName['Code']=ParagraphStyle(name='Code',fontName='Mono',fontSize=8,leading=10,spaceAfter=0,backColor=colors.HexColor('#f1f4f8'),borderPadding=3)
 W,H=595.276,841.89
 CW=W-88
-order=['handbuch/benutzerhandbuch.md','handbuch/werker.md','handbuch/entwickler.md','handbuch/administrator.md','installation.md','msix-release.md','betriebsmodus-und-laufzeit.md','entra-registrierung.md','beispiele/README-auftragsauswahl.md','zwei-pruefplaetze.md','geraete.md','chroma-und-eaq.md','eigene-geraete.md','dynamische-verbindungen.md','dotnet-dlls.md','handbuch-csharp-dll.md','portable-python.md','portable-cpp-toolchain.md','testabdeckung-und-wartbarkeit.md','pilot/abnahmeprotokoll.md','handbuch/bilder/README.md']
+order=['handbuch/benutzerhandbuch.md','handbuch/werker.md','handbuch/entwickler.md','handbuch/administrator.md','handbuch/abschaltsequenz.md','installation.md','msix-release.md','betriebsmodus-und-laufzeit.md','entra-registrierung.md','beispiele/README-auftragsauswahl.md','zwei-pruefplaetze.md','geraete.md','chroma-und-eaq.md','eigene-geraete.md','dynamische-verbindungen.md','dotnet-dlls.md','handbuch-csharp-dll.md','portable-python.md','portable-cpp-toolchain.md','testabdeckung-und-wartbarkeit.md','pilot/abnahmeprotokoll.md','handbuch/bilder/README.md']
 known=[ROOT/'docs'/p for p in order]
 additional=sorted(p for p in (ROOT/'docs').rglob('*.md') if p not in known and 'adr' not in p.parts)
 files=known+additional+sorted((ROOT/'docs/adr').glob('*.md'))
