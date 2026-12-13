@@ -5,7 +5,7 @@ Die separate Lösung `Testumgebung.EntraBroker.slnx` enthält die separat baubar
 ## Voraussetzungen
 
 - Die bestehende Entra-App ist als **Web** registriert. Anwendungs-ID, Mandanten-ID und die vollständige registrierte Adresse einschließlich Pfad müssen bekannt sein.
-- Windows und die x64 ASP.NET-Core-Runtime 10.0.14 oder ein neuerer Sicherheitsstand derselben Hauptversion. Der Dienst wird separat gebaut und installiert.
+- Windows und die x64 ASP.NET-Core-Runtime 10.0.16 oder ein neuerer Sicherheitsstand derselben Hauptversion. Der Dienst wird separat gebaut und installiert.
 - Port 5001 ist lokal frei. Ein vertrauenswürdiges TLS-Zertifikat für `localhost` liegt mit privatem Schlüssel in **Lokaler Computer → Eigene Zertifikate**. Der Browser und Windows müssen dessen Kette vertrauen.
 - Als App-Nachweis entweder ein in Entra registriertes RSA-App-Zertifikat mit privatem Schlüssel im selben Windows-Speicher oder der Wert eines Entra-Client-Secrets. Für den App-Nachweis empfiehlt sich ein anderes Zertifikat als für TLS. Entra erwartet pro Tokenanfrage einen dieser Nachweise.
 

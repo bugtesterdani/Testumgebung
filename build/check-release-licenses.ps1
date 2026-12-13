@@ -19,7 +19,7 @@ if ($forbidden) { throw "Nicht freigegebene native Datei im Release: $($forbidde
 # Incremental builds must not ship an older embedded interpreter alongside the current one.
 $pythonRoot = Join-Path $base 'workers/python/runtime'
 $pythonMetadata = Get-Content -LiteralPath (Join-Path $pythonRoot 'runtime.json') -Raw | ConvertFrom-Json
-if ($pythonMetadata.version -ne '3.15.2') { throw 'Nicht freigegebene Python-Laufzeit im Release.' }
+if ($pythonMetadata.version -ne '3.15.3') { throw 'Nicht freigegebene Python-Laufzeit im Release.' }
 $stalePython = Get-ChildItem -LiteralPath $pythonRoot -File | Where-Object { $_.Name -match '^python3\d+\.(dll|zip|_pth)$' -and $_.BaseName -ne 'python315' }
 if ($stalePython) { throw "Veraltete Python-Dateien im Release: $($stalePython.Name -join ', ')" }
 
@@ -34,7 +34,7 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
         if ($deps.libraries[$key].type -in @('package','runtimepack')) {
             if (-not $inventory.packages.ContainsKey($key)) { throw "Abhängigkeit fehlt im Lizenzinventar: $key" }
             $package = $inventory.packages[$key]
-            $reviewedWindowsRuntime = $key -in @('runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.15','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.15') -and $package.license_effective -eq 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
+            $reviewedWindowsRuntime = $key -in @('runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.16') -and $package.license_effective -eq 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
             if (-not $reviewedWindowsRuntime -and $package.license_effective -notin @('MIT','Apache-2.0','PostgreSQL','BSD-3-Clause')) { throw "Nicht freigegebene NuGet-Lizenz: $key / $($package.license_effective)" }
             foreach ($record in $package.metadata.license_files) {
                 $notice = Join-Path $base $record.path
@@ -42,7 +42,7 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
             }
         }
 
-        if ($key -like 'OPCFoundation.NetStandard.Opc.Ua.*/*' -and $key -notlike '*/2.0.1') { throw "Nicht geprüfter OPC-Stand: $key" }
+        if ($key -like 'OPCFoundation.NetStandard.Opc.Ua.*/*' -and $key -notlike '*/2.0.3') { throw "Nicht geprüfter OPC-Stand: $key" }
 
         if ($key -match '^SQLitePCLRaw\.lib\.e_sqlite3/2\.1\.(10|11)$') { throw "Veraltete SQLite-Binärversion: $key" }
 

@@ -138,4 +138,4 @@ Python: `configure_connection`, `http_request`, `ssh_execute`, `sftp_upload`, `s
 
 HTTP, COM-Variablenauflösung, TCP-Zielwechsel, Telnet und CodeBlock-Aufrufe sind reguläre Engine-Tests. Für die zusätzliche lokale SSH-/SFTP-Testgegenstelle Python mit Paramiko bereitstellen und `TESTUMGEBUNG_SSH_TEST_PYTHON` auf die Python-Datei setzen. GitHub Actions installiert dafür Paramiko 4.0.0 und führt den Test einschließlich Schlüsselwechsel an derselben IP und demselben Port aus. Diese bereits im Lizenzinventar aufgeführte Testabhängigkeit wird nicht mit der Anwendung ausgeliefert. Ohne diese Umgebungsvariable wird der zusätzliche SSH-Integrationstest ausdrücklich übersprungen.
 
-Verwendete Bibliothek: [SSH.NET 2026.0.0](https://www.nuget.org/packages/SSH.NET/2026.0.0), [offizielle API](https://sshnet.github.io/SSH.NET/examples.html).
+Verwendete Bibliothek: [SSH.NET 2026.0.1](https://www.nuget.org/packages/SSH.NET/2026.0.1), [offizielle API](https://sshnet.github.io/SSH.NET/examples.html).

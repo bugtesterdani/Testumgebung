@@ -49,17 +49,17 @@ TOOLS=[
 ('Zstandard','1.5.7','BSD-3-Clause OR GPL-2.0-only','toolchains/w64devkit/bin/zstd.exe','Kit tools and BusyBox dependency'),
 ('dcmake','1.7.1','Unlicense plus bundled MIT/Zlib library notices','toolchains/w64devkit/bin/dcmake.exe','Shipped as part of full kit'),
 ('7-Zip SFX','23.01','LGPL and unRAR restriction; see source DOC/License.txt','toolchains/.stage-*/w64devkit-x64-2.11.0.7z.exe','Build-only archive extractor; not shipped as an EXE in MSIX'),
-('CPython','3.15.2','PSF and included third-party notices','workers/python/runtime/python.exe','src/Testumgebung.Workers/CodeRuntime.cs; PythonEnvironmentResolver.cs'),
-('OpenSSL','3.5.9','Apache-2.0','workers/python/runtime/libssl-3.dll; libcrypto-3.dll','Python ssl/hashlib; PE version verified'),
+('CPython','3.15.3','PSF and included third-party notices','workers/python/runtime/python.exe','src/Testumgebung.Workers/CodeRuntime.cs; PythonEnvironmentResolver.cs'),
+('OpenSSL','3.5.10','Apache-2.0','workers/python/runtime/libssl-3.dll; libcrypto-3.dll','Python ssl/hashlib; PE version verified'),
 ('SQLite (Python)','3.53.4','Public domain','workers/python/runtime/sqlite3.dll','Python sqlite3; PE version verified'),
-('libffi','3.4.4','MIT','workers/python/runtime/libffi-8.dll','Python ctypes; version from CPython v3.15.2 build specification'),
-('Expat (Python)','2.8.5','MIT','workers/python/runtime/pyexpat.pyd','Version reported by bundled pyexpat.EXPAT_VERSION'),
-('libmpdec','5.1.0','BSD-2-Clause','workers/python/runtime/_decimal.pyd','Version reported by bundled _decimal.__libmpdec_version__'),
+('libffi','3.4.4','MIT','workers/python/runtime/libffi-8.dll','Python ctypes; version from CPython v3.15.3 build specification'),
+('Expat (Python)','2.11.0','MIT','workers/python/runtime/pyexpat.pyd','Version reported by bundled pyexpat.EXPAT_VERSION'),
+('libmpdec','4.0.0','BSD-2-Clause','workers/python/runtime/_decimal.pyd','Version reported by bundled _decimal.__libmpdec_version__'),
 
 ('bzip2','1.0.8','bzip2 license','workers/python/runtime/_bz2.pyd','CPython build specification; notices in Python LICENSE.txt'),
 ('XZ/liblzma','5.2.5','Public-domain core plus component GPL/LGPL notices','workers/python/runtime/_lzma.pyd','CPython build specification; determine linked portions before assuming every source-license applies'),
 ('zlib-ng','2.2.4','Zlib','workers/python/runtime/python315.dll','CPython build specification'),
-('zstd (Python)','1.5.7','BSD-3-Clause OR GPL-2.0-only','workers/python/runtime/_zstd.pyd','CPython build specification'),
+('zstd (Python)','1.6.0','BSD-3-Clause OR GPL-2.0-only','workers/python/runtime/_zstd.pyd','CPython build specification'),
 ('MSVC runtime','14.51.36247.0','Microsoft redistributable terms, not MIT','workers/python/runtime/vcruntime140.dll; vcruntime140_1.dll','Bundled by official Python ZIP; PE version verified'),
 ('pip','26.3','MIT plus vendor licenses','workers/python/runtime/pip-bootstrap/pip.whl','build/acquire-pip.ps1; PythonEnvironments.cs'),
 ('ReportGenerator','5.5.12','Apache-2.0','artifacts/tools/reportgenerator','build/coverage.ps1; development only'),
@@ -68,9 +68,9 @@ TOOLS=[
 ('ReportLab','5.1.0','BSD-3-Clause','Documentation workflow Python environment','build/create-complete-manual.py; documentation only'),
 ('Pillow (CI documentation)','13.0.0 in local dependency review','HPND/Pillow license plus codec notices','GitHub runner Python environment','ReportLab 5.1.0 dependency; locally resolved on 2026-11-03'),
 ('charset-normalizer (CI documentation)','3.5.2 in audited Actions run','MIT','GitHub runner Python environment','ReportLab 5.1.0 dependency; locally resolved on 2026-11-03'),
-('Python (CI documentation)','3.15.2','PSF','GitHub runner','actions/setup-python; exact patch depends on runner'),
-('.NET SDK (local)','10.0.404','MIT and third-party/MS build tool terms','External installed SDK','dotnet build/test/publish; not itself shipped'),
-('.NET SDK (CI)','10.0.404','MIT and third-party/MS build tool terms','GitHub runner','actions/setup-dotnet; SDK pinned via global.json and workflow'),
+('Python (CI documentation)','3.15.3','PSF','GitHub runner','actions/setup-python; exact patch depends on runner'),
+('.NET SDK (local)','10.0.405','MIT and third-party/MS build tool terms','External installed SDK','dotnet build/test/publish; not itself shipped'),
+('.NET SDK (CI)','10.0.405','MIT and third-party/MS build tool terms','GitHub runner','actions/setup-dotnet; SDK pinned via global.json and workflow'),
 ('Windows SDK MakeAppx/SignTool','Externally installed; chosen SDK directory','Microsoft SDK terms','Windows Kits/10/bin/<SDK>/x64','build/msix.ps1; build only'),
 ('PowerShell','7.x for builds; Windows PowerShell external for console','MIT for PowerShell 7; OS terms for Windows PowerShell','External installed runtime','build scripts; PythonEnvironments.cs'),
 ('Inno Setup','6.x, exact version not pinned','Inno Setup license','External ISCC.exe','build/publish.ps1 -Installer; not used by MSIX workflow'),
@@ -106,9 +106,9 @@ def normalize_license(row):
     name=row['name'];value=row['metadata'].get('license','UNRESOLVED')
     expected=None
     if name in ('runtimepack.Microsoft.NETCore.App.Runtime.win-x64','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64'):
-        if row['version']!='10.0.15':raise ValueError('Windows runtime version needs a new license review: '+row['version'])
+        if row['version']!='10.0.16':raise ValueError('Windows runtime version needs a new license review: '+row['version'])
         return 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
-    if name.startswith('OPCFoundation.NetStandard.Opc.Ua.') and row['version']=='2.0.1':
+    if name.startswith('OPCFoundation.NetStandard.Opc.Ua.') and row['version']=='2.0.3':
         expected='3927c73bc0abbd9327364bcfdcbb7d8a7be50c05c2948fcfb49a45b165bda737'
     elif name=='BitFaster.Caching' and row['version']=='2.6.1':
         expected='f3bf474c62109fbe7b81345419eff56bfd6e5b539accc877a9b840e2e7a5176b'
@@ -163,14 +163,14 @@ def map_manifests(data):
             component,license=kit_component(path)
             row['component']=component;row['license']=license;row['attribution_evidence']='w64devkit Dockerfile/source archives; file role inferred from path'
         elif path.startswith('workers/python/runtime/'):
-            component='CPython/3.15.2';license='PSF plus relevant native component notices'
-            if name.startswith('libssl') or name.startswith('libcrypto'):component='OpenSSL/3.5.9';license='Apache-2.0'
+            component='CPython/3.15.3';license='PSF plus relevant native component notices'
+            if name.startswith('libssl') or name.startswith('libcrypto'):component='OpenSSL/3.5.10';license='Apache-2.0'
             elif name=='sqlite3.dll':component='SQLite/3.53.4';license='Public domain'
             elif name=='libffi-8.dll':component='libffi/3.4.4';license='MIT'
             elif name=='libtommath.dll':component='libtommath/UNRESOLVED';license='Exact attribution unresolved; upstream Unlicense not treated as proof'
             elif name.startswith('vcruntime'):component='Microsoft VC runtime/14.51.36247.0';license='Microsoft redistributable terms'
             elif name=='pip.whl':component='pip/26.3 and vendored packages';license='MIT plus vendor notices'
-            row['component']=component;row['license']=license;row['attribution_evidence']='Official CPython 3.15.2 ZIP + PE versions + CPython build specification'
+            row['component']=component;row['license']=license;row['attribution_evidence']='Official CPython 3.15.3 ZIP + PE versions + CPython build specification'
         elif name.startswith('Testumgebung.'):
             row['component']=name.split('.exe')[0].split('.dll')[0]+'/'+data['release_version'];row['license']='MIT (own project; LICENSE)';row['attribution_evidence']='Own project + MSIX PE version'
         row.setdefault('attribution_evidence','UNRESOLVED')
@@ -239,7 +239,7 @@ def write_notices(data):
         for file in meta.get('license_files',[]):lines.append('- Lizenztext: ['+Path(file['path']).name+']('+file['path']+')')
         lines.append('')
     lines+=['## Python, pip und native Komponenten','',
-      'CPython 3.15.2: [Originaltext](licenses/third-party/python/LICENSE.txt). Die pip-Vendor-Lizenzen liegen vollständig unter `licenses/third-party/pip-26.3/`. Die zusätzlichen nativen Texte liegen unter `licenses/third-party/python-native/`. Native Microsoft-Laufzeiten behalten ihre eigenen Weitergabebedingungen.','',
+      'CPython 3.15.3: [Originaltext](licenses/third-party/python/LICENSE.txt). Die pip-Vendor-Lizenzen liegen vollständig unter `licenses/third-party/pip-26.3/`. Die zusätzlichen nativen Texte liegen unter `licenses/third-party/python-native/`. Native Microsoft-Laufzeiten behalten ihre eigenen Weitergabebedingungen.','',
       'libtommath.dll wird seit dem bereinigten Build nicht mehr mitgeliefert; das Originalarchiv bleibt als historische Nachweisquelle erhalten.','',
       '## GNU-/w64devkit-Werkzeuge','',
       'Die gesamte Toolchain wird weitergegeben, nicht nur GCC und GDB. Das Gesamtpaket hat unterschiedliche Lizenzen. Volltexte und Copyright-Hinweise wurden aus den passenden Source-Archiven übernommen: `licenses/third-party/w64devkit/`.','',
