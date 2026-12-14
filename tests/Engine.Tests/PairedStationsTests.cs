@@ -189,6 +189,53 @@ public sealed class PairedStationsTests
         Assert.False(pair.Second.IsRunning);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fixed_program_in_pair_still_requires_shared_order_and_preserves_both_sides(bool missingProgram)
+    {
+        var project = Program();
+        var setup = StationSetup.Default(project, 2);
+        foreach (var station in setup.Stations)
+            station.Selection = new SelectionConfig
+            {
+                FixedTest = missingProgram ? "Unbekannt" : project.Definition.Name,
+                UseManual = false, UseRules = false, UseCustom = false, OrderSession = false
+            };
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: project, clock: SystemClock.Instance,
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var pair = shell.PairedStations; pair.Enabled = true;
+        Assert.False(pair.CanStart);
+        await pair.StartAsync();
+        Assert.Null(pair.First!.Run);
+        Assert.Null(pair.Second!.Run);
+        pair.Order = "FA-GEMEINSAM";
+        var running = pair.StartAsync();
+        if (!missingProgram)
+        {
+            await ui.Until(() => pair.First.ActiveContent?.IsAwaiting == true && pair.Second.ActiveContent?.IsAwaiting == true, "beide Seriennummern");
+            Assert.Equal("FA-GEMEINSAM", pair.First.CurrentOrder);
+            Assert.Equal("FA-GEMEINSAM", pair.Second.CurrentOrder);
+            Assert.Equal(1, pair.First.Run!.Options.PairedStation!.Side);
+            Assert.Equal(2, pair.Second.Run!.Options.PairedStation!.Side);
+            Assert.True(pair.First.Run.Options.ContinuousLoop);
+            Assert.True(pair.Second.Run.Options.ContinuousLoop);
+            pair.Abort();
+        }
+        await ui.Until(() => running.IsCompleted, "gemeinsamer Auftrag beendet");
+        await running;
+        Assert.False(pair.First.IsRunning);
+        Assert.False(pair.Second.IsRunning);
+        Assert.False(pair.IsBusy);
+        if (missingProgram)
+        {
+            Assert.Null(pair.First.Run);
+            Assert.Null(pair.Second.Run);
+            Assert.Contains("nicht verfügbar", pair.Status);
+        }
+    }
+
     [Fact]
     public async Task Inputs_on_same_side_are_queued_and_cancellation_releases_gate()
     {

@@ -27,7 +27,7 @@ public sealed partial class StationViewModel
     /// <summary>Konfiguration der Auswahl (Prüfplatzkonfiguration); null = ohne Auswahl.</summary>
     internal SelectionConfig? SelectionConfig => _coordinator?.Setup.Station(Name)?.Selection;
 
-    public bool UsesSelection => SelectionConfig is { Enabled: true, UsesFixedTest: false };
+    public bool UsesSelection => SelectionConfig is { Enabled: true, FixedTest: null };
 
     internal IUiDispatcher Ui => _ui;
 
@@ -144,7 +144,7 @@ public sealed class StationSelectionViewModel : ObservableObject
     }
 
     /// <summary>Panel sichtbar: aktiv und gerade kein Prüfling in Prüfung.</summary>
-    public bool OrderSession => _station.PairContext is not null || _station.SelectionConfig is { Enabled: true, OrderSession: true, UsesFixedTest: false };
+    public bool OrderSession => _station.PairContext is not null || _station.SelectionConfig is { Enabled: true, OrderSession: true, FixedTest: null };
     public bool ShowPanel => (_isActive || OrderSession) && _station.CanBeginRun;
     public bool ShowOrderField => !OrderSession;
     public bool CanEditScan => !_busy && !_starting && !_orderRunActive && _station.CanBeginRun;
@@ -310,10 +310,8 @@ public sealed class StationSelectionViewModel : ObservableObject
         {
             await _station.RefreshProgramSourcesAsync().ConfigureAwait(true);
             var tests = _station.AvailableTests();
-            var (custom, customError) = await RunCustomSelectionAsync(config, id, cancellation.Token).ConfigureAwait(true);
+            var outcome = await ResolveSelectionAsync(config, id, tests, cancellation.Token).ConfigureAwait(true);
             if (cancellation.IsCancellationRequested || !_isActive) return;
-            var outcome = TestSelector.Select(config, id, _auftrag.Trim().Length > 0 ? _auftrag.Trim() : null, tests, custom, customError);
-            if (OrderSession && config.UseCustom && !outcome.CanStart) outcome = outcome with { ManualAllowed = false };
             if (outcome.Order is { Length: > 0 } order && order != _auftrag) _auftrag = order;
             SetOutcome(outcome);
             OnPropertiesChanged(nameof(Auftrag), nameof(ScanText));
@@ -328,6 +326,17 @@ public sealed class StationSelectionViewModel : ObservableObject
             _station.RaiseStartState();
             completion.TrySetResult();
         }
+    }
+
+    private async Task<SelectionOutcome> ResolveSelectionAsync(SelectionConfig config, string id, IReadOnlyList<AvailableTest> tests, CancellationToken token)
+    {
+        var order = _auftrag.Trim().Length > 0 ? _auftrag.Trim() : null;
+        // Paired operation still requires the common FA; a fixed program only replaces its mapping.
+        if (_station.PairContext is not null && config.FixedTest is not null)
+            return TestSelector.Fixed(config, tests, order);
+        var (custom, customError) = await RunCustomSelectionAsync(config, id, token).ConfigureAwait(true);
+        var outcome = TestSelector.Select(config, id, order, tests, custom, customError);
+        return OrderSession && config.UseCustom && !outcome.CanStart ? outcome with { ManualAllowed = false } : outcome;
     }
 
     private void LogOutcome(SelectionOutcome outcome, string id)

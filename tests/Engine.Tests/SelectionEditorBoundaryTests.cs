@@ -80,4 +80,41 @@ public sealed class SelectionEditorBoundaryTests
         }
         finally { Directory.Delete(directory, true); }
     }
+
+    [Fact]
+    public async Task Fixed_program_editor_validates_persists_and_simulates_without_other_methods()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tu-fixed-selection-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var coordinator = new StationCoordinator(StationSetup.Default(SampleProjects.AcPruefung(), 1), new ResourceManager());
+            var store = new StationSetupStore(Path.Combine(directory, "stations.json"));
+            var page = new SelectionPageViewModel(coordinator, store, null,
+                () => [new AvailableTest("AC-Prüfung", "1", true, "released")], () => false, new QueueDispatcher());
+            page.UseSelection = true;
+            page.UseManual = false; page.UseRules = false; page.UseCustom = false;
+            page.UseFixedTest = true;
+            Assert.Equal("AC-Prüfung", page.FixedTest);
+            page.FixedTest = " ";
+            page.Save();
+            Assert.True(page.HasError);
+            page.FixedTest = " AC-Prüfung ";
+            await page.SimulateAsync();
+            Assert.True(page.SimulationOk);
+            Assert.Equal("—", page.SimulationOrder);
+            page.Save();
+            Assert.False(page.HasError);
+            var stored = store.Load()!.Stations[0].Selection!;
+            Assert.Equal("AC-Prüfung", stored.FixedTest);
+            Assert.True(stored.UsesFixedTest);
+            page.UseFixedTest = false;
+            page.UseManual = true;
+            page.Save();
+            Assert.False(page.HasError);
+            Assert.Null(store.Load()!.Stations[0].Selection!.FixedTest);
+            Assert.DoesNotContain("FixedTest", File.ReadAllText(store.Path), StringComparison.OrdinalIgnoreCase);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
 }

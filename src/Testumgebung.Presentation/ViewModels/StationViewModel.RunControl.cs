@@ -30,14 +30,14 @@ public sealed partial class StationViewModel
     /// <summary>Startet den Hauptablauf mit einer unveränderlichen Kopie der aktuellen Projektversion.</summary>
     public async Task StartAsync()
     {
-        if (!CanAttemptPhysicalStart()) return;
+        if (PairContext is not null || !CanAttemptPhysicalStart()) return;
         // Auswahl-/Auftragsablauf: „Start“ öffnet die Erfassung bzw. startet den zugeordneten Test
         if (Selection.IsActive)
         {
             await Selection.StartSelectedAsync().ConfigureAwait(true);
             return;
         }
-        if (PairContext is null && SelectionConfig is { UsesFixedTest: true } fixedSelection)
+        if (SelectionConfig is { FixedTest: not null } fixedSelection)
         {
             if (BlockProductionForReference()) return;
             await StartFixedProgramAsync(fixedSelection).ConfigureAwait(true);
@@ -66,7 +66,7 @@ public sealed partial class StationViewModel
         try
         {
             await RefreshProgramSourcesAsync().ConfigureAwait(true);
-            var test = TestSelector.Resolve(AvailableTests(), config.FixedTest!, null)
+            var test = TestSelector.Fixed(config, AvailableTests()).Test
                 ?? throw new InvalidOperationException($"Festes Prüfprogramm „{config.FixedTest}“ ist für diesen Platz nicht verfügbar.");
             (project, release) = await LoadTestAsync(test).ConfigureAwait(true);
         }

@@ -75,6 +75,7 @@ public sealed class SelectionConfig
     /// Festes Prüfprogramm (Name des Ablaufs): „Start“ führt es direkt aus, ohne FA- bzw. Kennungsabfrage und ohne
     /// Zuordnung. Leer = normale Auswahl.
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? FixedTest { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -129,6 +130,17 @@ public static class TestSelector
         if (string.IsNullOrWhiteSpace(version) || version.Trim().StartsWith("aktuell", StringComparison.OrdinalIgnoreCase))
             return candidates.FirstOrDefault(program => program.IsCurrent);
         return candidates.FirstOrDefault(program => program.Version == version.Trim());
+    }
+
+    /// <summary>Fixed program selection never falls back to other methods; a shared order is retained if supplied.</summary>
+    public static SelectionOutcome Fixed(SelectionConfig config, IReadOnlyList<AvailableTest> tests, string? order = null)
+    {
+        var test = Resolve(tests, config.FixedTest ?? "", null);
+        return test is null
+            ? new(SelectionState.None, null, order, new Dictionary<string, string>(), "Festes Prüfprogramm",
+                $"Festes Prüfprogramm „{config.FixedTest}“ ist für diesen Platz nicht verfügbar.", [], false)
+            : new(SelectionState.Unique, test, order, new Dictionary<string, string>(), "Festes Prüfprogramm",
+                $"Festes Prüfprogramm: {test.Title}", [test], false);
     }
 
     /// <summary>

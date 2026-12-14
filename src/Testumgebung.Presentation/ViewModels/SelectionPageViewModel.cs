@@ -350,6 +350,12 @@ public sealed class SelectionPageViewModel : ObservableObject
     /// <summary>„Prüfen“: Zuordnung für eine Beispielkennung mit dem Entwurf berechnen (eigener Ablauf ohne Werker/Hardware).</summary>
     public async Task SimulateAsync()
     {
+        if (UseFixedTest)
+        {
+            _simulation = TestSelector.Fixed(_draft, Tests);
+            RaiseSimulation();
+            return;
+        }
         TestSelectionValue? custom = null;
         string? customError = null;
         if (_draft.UseCustom)
