@@ -151,7 +151,7 @@
                             </StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Geräte und Signale" VerticalAlignment="Center" Margin="0" />
                         </DockPanel>
-                        <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False"
+                        <DataGrid x:Name="ResourcesGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False"
                                   CanUserDeleteRows="False" HeadersVisibility="Column" RowHeight="34" MaxHeight="340">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Bezeichnung" Binding="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="1.4*" />
@@ -173,6 +173,22 @@
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Einheit" Binding="{Binding Unit, Mode=OneWay}" IsReadOnly="True" Width="0.6*" />
                                 <DataGridCheckBoxColumn Header="Sperre" Binding="{Binding RequiresLock, UpdateSourceTrigger=PropertyChanged}" Width="0.6*" />
+                                <DataGridTemplateColumn Header="Max. Ein [s]" Width="115">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding OutputLimitText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
+                                                     ToolTip="Leer = aus; maximale Einschaltdauer in Sekunden" AutomationProperties.Name="Maximale Einschaltdauer in Sekunden" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Ein wenn &gt;" Width="100">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding OutputThresholdText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
+                                                     ToolTip="Leer = ungleich 0; sonst größer als diese Schwelle" AutomationProperties.Name="Ein wenn größer als Schwelle" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                                 <DataGridTemplateColumn Header="Status" Width="1.6*" IsReadOnly="True">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>

@@ -46,6 +46,95 @@ public sealed partial class DevicePool
     private readonly Dictionary<string, int> _shutdowns = new(StringComparer.Ordinal);
 
     public IClock? Clock { get; init; }
+    public OutputOnTracker Outputs { get; init; } = new();
+
+    /// <summary>Only device-wide safe-state operations may confirm every tracked output.</summary>
+    internal async Task ApplySafeStateAsync(string key, ISafeStateAdapter adapter, CancellationToken token)
+    {
+        if (adapter is IChannelAwareSafeStateAdapter channelAware)
+        {
+            await channelAware.SafeStateAsync((channel, value) =>
+                Outputs.Find(key, channel.ToUpperInvariant())?.Written("", "", value), token).ConfigureAwait(false);
+            if (Outputs.HasActiveForDevice(key))
+                throw new InvalidOperationException("Überwachte Ausgänge sind nach dem sicheren Zustand weiterhin eingeschaltet oder nicht bestätigt.");
+            return;
+        }
+        await adapter.SafeStateAsync(token).ConfigureAwait(false);
+        Outputs.ConfirmSafe(key);
+    }
+
+    // A group command writes each phase; aliases with ALLE and L1/L2/L3 must share the physical clock.
+    internal static IEnumerable<string> OutputChannelKeys(DeviceConfig device, string channel)
+    {
+        var name = device.IsSimulation ? channel : channel.ToUpperInvariant();
+        if (device.Adapter == ThreePhaseAcSource.AdapterName &&
+            (name.StartsWith("ALLE:", StringComparison.Ordinal) || !name.Contains(':')))
+        {
+            var inner = name.StartsWith("ALLE:", StringComparison.Ordinal) ? name[5..] : name;
+            return ThreePhaseAcSource.Phases.Select(phase => phase + ":" + inner);
+        }
+        // The E3631A uses a single global OUTP enable command for all three outputs.
+        if (device.Adapter == KeysightE36300Supply.AdapterName && device.Model?.Trim() == "E3631A" &&
+            name is "CH1:OUT" or "CH2:OUT" or "CH3:OUT")
+            return ["CH1:OUT"];
+        // ARB starts/stops the mapped generator output enables, not a separate physical socket.
+        return device.Adapter == Keysight33500Generator.AdapterName && name == Keysight33500Generator.OutputChannel
+            ? GeneratorOutputKeys(device) : [name];
+    }
+
+    private static IEnumerable<string> GeneratorOutputKeys(DeviceConfig device)
+    {
+        var model = string.IsNullOrWhiteSpace(device.Model) ? Keysight33500Generator.Models[0] : device.Model.Trim();
+        var count = model.EndsWith("0B", StringComparison.Ordinal) || model.EndsWith("2B", StringComparison.Ordinal) ||
+            model.EndsWith("2A", StringComparison.Ordinal) ? 2 : 1;
+        var map = new InstrumentOptions(device.Options).Map("Kurvenkanäle");
+        var outputs = map.Count == 0 ? Enumerable.Range(1, count).ToArray() :
+            map.Values.Select(value => int.TryParse(value, out int index) ? index : 0).Where(index => index >= 1 && index <= count).Distinct().ToArray();
+        return outputs.Length > 0 ? outputs.Select(index => $"CH{index}:OUT") : [Keysight33500Generator.OutputChannel];
+    }
+
+    internal void RegisterOutputLimits(StationSetup setup)
+    {
+        try { setup.ValidateOutputLimits(); }
+        catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
+        foreach (var station in setup.Stations)
+        foreach (var assignment in station.Resources)
+            if (assignment.MaxEinschaltdauer is { } seconds && setup.Device(assignment.Device) is { } device)
+                foreach (var channel in OutputChannelKeys(device, assignment.Channel))
+                    Outputs.Register(InstanceKey(device, station.Name), channel, station.Name, assignment.Name, seconds, assignment.EinWenn);
+    }
+
+    internal void ConfigureOutputWatchdog(StationSetup setup, string station, DeviceConfig device, IHardwareAdapter adapter)
+    {
+        if (adapter is not IOutputWatchdogConfigurable watchdog) return;
+        var key = InstanceKey(device, station);
+        foreach (var config in setup.Stations.Where(config => InstanceKey(device, config.Name) == key))
+            foreach (var assignment in config.Resources.Where(resource => resource.Device == device.Id && resource.MaxEinschaltdauer.HasValue))
+                watchdog.ConfigureOutputWatchdog(assignment.Channel, assignment.MaxEinschaltdauer!.Value);
+    }
+
+    internal IOutputActivity? OutputActivity(StationSetup setup, string station, ResourceAssignment assignment)
+    {
+        if (setup.Device(assignment.Device) is not { } device) return null;
+        var key = InstanceKey(device, station);
+        if ((device.Adapter is DaqmxDevice.AdapterName or InstrumentCatalog.DaqmxReplica) &&
+            assignment.Channel.Equals(DaqmxDevice.OutputChannel, StringComparison.OrdinalIgnoreCase))
+            return Outputs.HasTrackedForDevice(key) ? new DaqWaveformOutputActivity(Outputs, key, DaqmxDevice.OutputChannel) : null;
+        var keys = OutputChannelKeys(device, assignment.Channel);
+        if (device.Adapter == ThreePhaseAcSource.AdapterName || (device.Adapter == Keysight33500Generator.AdapterName &&
+            assignment.Channel.Equals(Keysight33500Generator.OutputChannel, StringComparison.OrdinalIgnoreCase)))
+            return MappedOutputActivity(key, keys);
+        var channels = keys.Select(channel => Outputs.Find(key, channel)).OfType<OutputOnChannel>().ToArray();
+        return channels.Length switch { 0 => null, 1 => channels[0], _ => new OutputOnGroup(channels) };
+    }
+
+    private IOutputActivity? MappedOutputActivity(string device, IEnumerable<string> keys)
+    {
+        var mapped = new Dictionary<string, OutputOnChannel>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in keys)
+            if (Outputs.Find(device, key) is { } channel) mapped[key] = channel;
+        return mapped.Count == 0 ? null : new MappedOutputOnGroup(mapped);
+    }
 
     /// <summary>Instanzschlüssel: reale Geräte gibt es physisch einmal, Simulationen lokal je Prüfplatz.</summary>
     public static string InstanceKey(DeviceConfig device, string station)
@@ -64,6 +153,7 @@ public sealed partial class DevicePool
             {
                 if (adapter is CustomTextInstrument custom && custom.ProfileSignature != ProjectInstruments.Profile(project, device.Adapter)?.Signature())
                     throw new StationSetupException($"Gerät „{device.Name}“: Geräteprofil wurde geändert. Zuordnung ohne laufende Prüfung erneut speichern.");
+                ConfigureOutputWatchdog(setup, station, device, adapter);
                 if (!ContainsAdapter(adapter)) PublishAdapters();
                 return adapter;
             }
@@ -84,6 +174,7 @@ public sealed partial class DevicePool
                     throw new StationSetupException($"Gerät „{device.Name}“: {ex.Message}", ex);
                 }
             }
+            ConfigureOutputWatchdog(setup, station, device, adapter);
             _devices[key] = adapter;
             PublishAdapters();
             return adapter;
@@ -141,7 +232,9 @@ public sealed partial class DevicePool
             if (EmergencyLocked) throw new InvalidOperationException("PC-weite Notabschaltung: Gerätepool bis zur Quittierung gesperrt.");
             if (_shutdowns.Count > 0)
                 throw new InvalidOperationException("Gerätekonfiguration kann nicht ersetzt werden: Abschaltaufträge laufen noch (" + string.Join(", ", _shutdowns.Keys) + ").");
+            if (Outputs.HasActive) throw new InvalidOperationException("Gerätekonfiguration kann nicht ersetzt werden: überwachte Ausgänge sind noch eingeschaltet oder nicht bestätigt.");
             persist?.Invoke();
+            Outputs.ClearConfiguration();
             old = _devices.Values.ToList();
             _devices.Clear();
             PublishAdapters();
@@ -185,6 +278,7 @@ public static class StationHardware
     {
         var config = setup.Station(station) ?? throw new StationSetupException($"Prüfplatz '{station}' ist nicht konfiguriert.");
         var random = new Random(seed);
+        pool.RegisterOutputLimits(setup);
         var registry = new HardwareRegistry();
         foreach (var assignment in config.Resources)
         {
@@ -192,7 +286,11 @@ public static class StationHardware
             var key = setup.LockKey(station, assignment);
             if (adapter is SimulationAdapter sim && pool.FirstConfiguration(sim, assignment.Channel))
                 Configure(sim, assignment, project, random, seed);
-            registry.Bind(assignment.Name, adapter, assignment.Channel, assignment.RequiresLock, key);
+            if (assignment.MaxEinschaltdauer.HasValue && adapter is IInstrumentDriver driver &&
+                !driver.Channels.Any(channel => string.Equals(channel.Name, assignment.Channel, StringComparison.OrdinalIgnoreCase)
+                    && (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0))
+                throw new StationSetupException($"{station}/{assignment.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.");
+            registry.Bind(assignment.Name, adapter, assignment.Channel, assignment.RequiresLock, key, pool.OutputActivity(setup, station, assignment), station);
         }
         return registry;
     }
@@ -328,6 +426,8 @@ public static class StationHardware
                         return;
                     }
                     CheckChannel(assignment, device);
+                    if (OutputLimitAccessError(assignment, device, channelsOf.GetValueOrDefault(device.Id), project) is { } outputError)
+                        issues.Add(new(ConfigSeverity.Error, station.Name, assignment.Name, outputError));
                     if (device.Shared && !assignment.RequiresLock)
                         issues.Add(new(ConfigSeverity.Error, station.Name, assignment.Name,
                             $"{assignment.Name} liegt auf dem gemeinsamen Gerät „{device.Name}“ ohne Sperre – widersprüchlicher Zugriff mehrerer Prüfplätze möglich.",
@@ -393,6 +493,16 @@ public static class StationHardware
         return issues;
     }
 
+    private static string? OutputLimitAccessError(ResourceAssignment resource, DeviceConfig device, IReadOnlyList<InstrumentChannel>? channels, TestProject project)
+    {
+        if (!resource.MaxEinschaltdauer.HasValue) return null;
+        if (device.IsSimulation) return project.SimulationComm.Any(entry => entry.Name == resource.Name)
+            ? $"{resource.Name}: Einschaltdauer nicht für Kommunikationskanäle." : null;
+        return channels?.Any(channel => string.Equals(channel.Name, resource.Channel, StringComparison.OrdinalIgnoreCase) &&
+            (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0) == true
+            ? null : $"{resource.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.";
+    }
+
     /// <summary>Kommunikationsgeräte: freie Kanalnamen, Modbus prüft Unit-ID bzw. Punktsyntax.</summary>
     private static bool CommChannelOk(DeviceConfig device, string channel)
     {
@@ -439,12 +549,12 @@ public sealed partial class StationCoordinator
     private readonly Dictionary<string, TestDefinition> _running = new(StringComparer.Ordinal);
     private StationSetup _setup;
 
-    public StationCoordinator(StationSetup setup, IResourceManager resources, IClock? clock = null, WearCounterStore? wear = null)
+    public StationCoordinator(StationSetup setup, IResourceManager resources, IClock? clock = null, WearCounterStore? wear = null, TimeProvider? outputTimeProvider = null)
     {
         _setup = setup;
         Wear = wear ?? new();
         Resources = resources;
-        Pool = new DevicePool { Clock = clock };
+        Pool = new DevicePool { Clock = clock, Outputs = new(outputTimeProvider) };
         Journal = new HardwareAccessJournal(resources, clock);
     }
 
@@ -505,6 +615,7 @@ public sealed partial class StationCoordinator
         lock (_gate)
         {
             if (EmergencyBlocked) return "PC-weite Notabschaltung muss zuerst mit Begründung quittiert werden.";
+            if (Pool.Outputs.HasExpired) return "Einschaltdauer überschritten: sicherer Zustand des Ausgangs nicht bestätigt.";
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
             if (_startupPending) return "Sicherer Zustand beim Start wird noch geprüft.";
@@ -605,7 +716,7 @@ public sealed partial class StationCoordinator
         // Do not invoke driver code on the caller: even its synchronous entry may block.
         var work = Task.Run(async () =>
         {
-            try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); return (Exception?)null; }
+            try { await Pool.ApplySafeStateAsync(key, adapter, deadline.Token).ConfigureAwait(false); return (Exception?)null; }
             catch (Exception ex) { return ex; }
             finally { deadline.Dispose(); Pool.EndShutdown(key); }
         }, CancellationToken.None);

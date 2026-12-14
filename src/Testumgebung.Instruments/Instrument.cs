@@ -28,6 +28,12 @@ public sealed record InstrumentFamily(string Adapter, string Title, IReadOnlyLis
 /// <summary>Ergebnis von „Gerät testen“.</summary>
 public sealed record InstrumentProbe(bool Ok, string Identity, IReadOnlyList<string> Details, IReadOnlyList<string> Log);
 
+/// <summary>Optional, model-documented device-side backup timeout. Configuration performs no I/O.</summary>
+public interface IOutputWatchdogConfigurable
+{
+    void ConfigureOutputWatchdog(string channel, double seconds);
+}
+
 /// <summary>Gemeinsame Schnittstelle aller realen Gerätetreiber (zusätzlich zu den Hardwareverträgen).</summary>
 public interface IInstrumentDriver : IHardwareAdapter, ISafeStateAdapter, IDisposable
 {

@@ -279,9 +279,9 @@ public sealed class HardwareRegistry
     private readonly Dictionary<string, ResourceBinding> _bindings = new(StringComparer.Ordinal);
 
     /// <param name="lockKey">Sperrschlüssel des Geräts/Kanals (Prüfplatzkonfiguration); ohne Angabe der Name.</param>
-    public HardwareRegistry Bind(string name, IHardwareAdapter adapter, string channel, bool requiresLock = false, string? lockKey = null)
+    public HardwareRegistry Bind(string name, IHardwareAdapter adapter, string channel, bool requiresLock = false, string? lockKey = null, IOutputActivity? outputActivity = null, string station = "")
     {
-        _bindings[name] = new ResourceBinding(name, adapter, channel, requiresLock, lockKey);
+        _bindings[name] = new ResourceBinding(name, adapter, channel, requiresLock, lockKey) { OutputActivity = outputActivity, Station = station };
         return this;
     }
 
