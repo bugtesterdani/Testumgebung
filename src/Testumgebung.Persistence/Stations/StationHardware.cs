@@ -48,6 +48,21 @@ public sealed partial class DevicePool
     public IClock? Clock { get; init; }
     public OutputOnTracker Outputs { get; init; } = new();
 
+    /// <summary>Only device-wide safe-state operations may confirm every tracked output.</summary>
+    internal async Task ApplySafeStateAsync(string key, ISafeStateAdapter adapter, CancellationToken token)
+    {
+        if (adapter is IChannelAwareSafeStateAdapter channelAware)
+        {
+            await channelAware.SafeStateAsync((channel, value) =>
+                Outputs.Find(key, channel.ToUpperInvariant())?.Written("", "", value), token).ConfigureAwait(false);
+            if (Outputs.HasActiveForDevice(key))
+                throw new InvalidOperationException("Überwachte Ausgänge sind nach dem sicheren Zustand weiterhin eingeschaltet oder nicht bestätigt.");
+            return;
+        }
+        await adapter.SafeStateAsync(token).ConfigureAwait(false);
+        Outputs.ConfirmSafe(key);
+    }
+
     // A group command writes each phase; aliases with ALLE and L1/L2/L3 must share the physical clock.
     internal static IEnumerable<string> OutputChannelKeys(DeviceConfig device, string channel)
     {
@@ -698,7 +713,7 @@ public sealed partial class StationCoordinator
         // Do not invoke driver code on the caller: even its synchronous entry may block.
         var work = Task.Run(async () =>
         {
-            try { await adapter.SafeStateAsync(deadline.Token).ConfigureAwait(false); Pool.Outputs.ConfirmSafe(key); return (Exception?)null; }
+            try { await Pool.ApplySafeStateAsync(key, adapter, deadline.Token).ConfigureAwait(false); return (Exception?)null; }
             catch (Exception ex) { return ex; }
             finally { deadline.Dispose(); Pool.EndShutdown(key); }
         }, CancellationToken.None);

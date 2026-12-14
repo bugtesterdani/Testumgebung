@@ -319,7 +319,7 @@ public sealed class NativeDaqmxApi : IDaqmxApi
 /// Optionen: „Anschluss“ (RSE/NRSE/DIFF/Standard), „Bereich“ (±V), „Starttrigger“, „Kurvenkanäle“ (L1=Dev1/ao0;…),
 /// „Sichere Ausgänge“ (Dev1/port0/line0=0;…).
 /// </summary>
-public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveformOutputAdapter, IPreemptibleAdapter
+public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveformOutputAdapter, IPreemptibleAdapter, IChannelAwareSafeStateAdapter
 {
     public void Preempt(string reason) => _api.Preempt(reason);
     public const string AdapterName = "NI-DAQmx";
@@ -671,7 +671,11 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
     }
 
     /// <summary>Kurvenausgabe beenden, alle Analogausgänge 0 V, konfigurierte Digitalausgänge auf sicheren Wert.</summary>
-    public Task SafeStateAsync(CancellationToken cancellationToken) => HardwareExecution.Run(() =>
+    public Task SafeStateAsync(CancellationToken cancellationToken) => SafeStateCoreAsync(null, cancellationToken);
+    public Task SafeStateAsync(Action<string, double> channelWritten, CancellationToken cancellationToken)
+        => SafeStateCoreAsync(channelWritten, cancellationToken);
+
+    private Task SafeStateCoreAsync(Action<string, double>? channelWritten, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var errors = new List<Exception>();
         TrySafeOutput(_api.RetryRetired, errors);
@@ -686,26 +690,40 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
         foreach (var code in ao)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            TrySafeOutput(() => WithTask($"Sicherer Zustand {code}=0 V", handle =>
-            {
-                _api.CreateAOVoltageChan(handle, code, -AoRange, AoRange);
-                _api.WriteAnalogScalar(handle, 0, 2);
-                return 0;
-            }), errors);
+            TrySafeOutput(() => WriteSafeAnalog(code, channelWritten), errors);
         }
         foreach (var (line, value) in _options.Map("Sichere Ausgänge"))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            TrySafeOutput(() => WithTask($"Sicherer Zustand {line}={value}", handle =>
-            {
-                _api.CreateDOChan(handle, line);
-                _api.WriteDigitalLines(handle, [value == "1" ? (byte)1 : (byte)0], 2);
-                return 0;
-            }), errors);
+            TrySafeOutput(() => WriteSafeDigital(line, value, channelWritten), errors);
         }
         if (errors.Count > 0)
             throw new InstrumentException("Nicht alle sicheren DAQmx-Ausgänge konnten gesetzt werden: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
+        channelWritten?.Invoke(OutputChannel, 0);
     }, CancellationToken.None);
+
+    private void WriteSafeAnalog(string code, Action<string, double>? channelWritten)
+    {
+        WithTask($"Sicherer Zustand {code}=0 V", handle =>
+        {
+            _api.CreateAOVoltageChan(handle, code, -AoRange, AoRange);
+            _api.WriteAnalogScalar(handle, 0, 2);
+            return 0;
+        });
+        channelWritten?.Invoke(code, 0);
+    }
+
+    private void WriteSafeDigital(string line, string value, Action<string, double>? channelWritten)
+    {
+        byte state = value == "1" ? (byte)1 : (byte)0;
+        WithTask($"Sicherer Zustand {line}={value}", handle =>
+        {
+            _api.CreateDOChan(handle, line);
+            _api.WriteDigitalLines(handle, [state], 2);
+            return 0;
+        });
+        channelWritten?.Invoke(line, state);
+    }
 
     private static void TrySafeOutput(Action action, List<Exception> errors)
     {

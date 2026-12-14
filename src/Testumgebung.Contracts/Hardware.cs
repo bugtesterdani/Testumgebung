@@ -89,6 +89,12 @@ public interface ISafeStateAdapter
     Task SafeStateAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>Safe-state operation with explicit reports of the values actually written to physical outputs.</summary>
+public interface IChannelAwareSafeStateAdapter : ISafeStateAdapter
+{
+    Task SafeStateAsync(Action<string, double> channelWritten, CancellationToken cancellationToken);
+}
+
 /// <summary>Reports each successful physical channel write before attempting the next channel.</summary>
 public interface IChannelAwareWriteAdapter
 {

@@ -88,8 +88,8 @@ public sealed partial class StationCoordinator
                         StationHardware.Configure(simulation, assignment, project, new Random(1), 1);
             var channel = step.Art == ShutdownStepKind.GeraetSicher ? "" : station.Resources.First(resource => resource.Name == step.Ressource).Channel;
             var binding = ShutdownWriteBinding(setup, station, step, adapter, channel);
-            var result = ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess, binding);
-            if (step.Art == ShutdownStepKind.GeraetSicher) Pool.Outputs.ConfirmSafe(key);
+            var result = ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess, binding,
+                (safe, ct) => Pool.ApplySafeStateAsync(key, safe, ct));
             return result;
         }
         finally { Pool.EndShutdown(key); }

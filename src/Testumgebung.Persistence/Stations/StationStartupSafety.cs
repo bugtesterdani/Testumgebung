@@ -19,7 +19,7 @@ public sealed partial class DevicePool
                     adapter = ProjectInstruments.Create(project, device);
                     lock (_gate) { _devices.Add(device.Id, adapter); PublishAdapters(); }
                 }
-                if (applySafe && adapter is ISafeStateAdapter safe) { await safe.SafeStateAsync(deadline.Token).ConfigureAwait(false); Outputs.ConfirmSafe(device.Id); }
+                if (applySafe && adapter is ISafeStateAdapter safe) { await ApplySafeStateAsync(device.Id, safe, deadline.Token).ConfigureAwait(false); }
                 return (Exception?)null;
             }
             catch (Exception ex) { return ex; }

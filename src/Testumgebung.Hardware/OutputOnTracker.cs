@@ -18,6 +18,7 @@ public sealed class OutputOnTracker(TimeProvider? clock = null)
     public IEnumerable<OutputOnChannel> Channels => _channels.Select(entry => entry.Value);
 
     public bool HasActive => _channels.Any(entry => entry.Value.IsOn);
+    public bool HasActiveForDevice(string device) => _channels.Any(entry => entry.Key.Device == device && entry.Value.IsOn);
     public bool HasExpired => Channels.Any(channel => channel.Snapshot() is { } active && active.Elapsed.TotalSeconds >= active.LimitSeconds);
 
     public void ConfirmSafe(string device)

@@ -12,7 +12,7 @@ public interface IDaqIoSession : IDisposable
 }
 
 /// <summary>Shared scalar driver contract, serialized per device identity, with lazy native loading and explicit safe outputs.</summary>
-public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
+public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter, IChannelAwareSafeStateAdapter
 {
     private readonly PreemptibleSession<IDaqIoSession> _sessions;
     private readonly bool _nativePreemption;
@@ -85,7 +85,11 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
         var session = Session();
         return new InstrumentProbe(true, session.Identity, session.Channels.Select(channel => $"{channel.Name}: {channel.Access}, {channel.Min}..{channel.Max} {channel.Unit}").ToArray(), _log.ToArray());
     }, cancellationToken);
-    public async Task SafeStateAsync(CancellationToken cancellationToken)
+    public Task SafeStateAsync(CancellationToken cancellationToken) => SafeStateCoreAsync(null, cancellationToken);
+    public Task SafeStateAsync(Action<string, double> channelWritten, CancellationToken cancellationToken)
+        => SafeStateCoreAsync(channelWritten, cancellationToken);
+
+    private async Task SafeStateCoreAsync(Action<string, double>? channelWritten, CancellationToken cancellationToken)
     {
         _sessions.RetryPending();
         // Opening or probing a device must not set outputs. Only explicitly configured safe outputs are changed.
@@ -98,6 +102,7 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter
                 if (!double.TryParse(pair.Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var value))
                     throw new InstrumentException($"Ungültiger sicherer Ausgangswert für {pair.Key}.");
                 await WriteAsync(pair.Key, value, cancellationToken).ConfigureAwait(false);
+                channelWritten?.Invoke(pair.Key, value);
             }
             catch (Exception error) when (error is not OperationCanceledException) { errors.Add(error); }
         }
