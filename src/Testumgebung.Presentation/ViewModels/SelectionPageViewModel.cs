@@ -394,6 +394,20 @@ public sealed class SelectionPageViewModel : ObservableObject
 
     // ------------------------------------------------------------------ Speichern
 
+    private string? ValidateSelectionDraft()
+    {
+        if (!_useSelection) return null;
+        if (UseFixedTest)
+            return _draft.UsesFixedTest ? null : "Für den Start ohne FA-Abfrage ein festes Prüfprogramm wählen.";
+        if (!_draft.Enabled)
+            return "Mindestens eine Auswahlmethode aktivieren oder die Auswahl für diesen Prüfplatz ausschalten.";
+        if (_draft.UseCustom && string.IsNullOrWhiteSpace(_draft.CustomProject))
+            return "Für den eigenen Auswahlablauf eine Projektdatei wählen.";
+        if (_draft.UseRules && _draft.Rules.Any(rule => string.IsNullOrWhiteSpace(rule.Pattern) || string.IsNullOrWhiteSpace(rule.Test)))
+            return "Jede Regel braucht ein Kennungsmuster und eine Testkennung.";
+        return null;
+    }
+
     public void Save()
     {
         if (_selectedStation is null) return;
@@ -402,25 +416,9 @@ public sealed class SelectionPageViewModel : ObservableObject
             Error = "Nicht gespeichert: Während einer Prüfung kann die Prüfplatzkonfiguration nicht geändert werden.";
             return;
         }
-        if (_useSelection && UseFixedTest && !_draft.UsesFixedTest)
+        if (ValidateSelectionDraft() is { } validationError)
         {
-            Error = "Für den Start ohne FA-Abfrage ein festes Prüfprogramm wählen.";
-            return;
-        }
-        if (_useSelection && !_draft.UsesFixedTest && !_draft.Enabled)
-        {
-            Error = "Mindestens eine Auswahlmethode aktivieren oder die Auswahl für diesen Prüfplatz ausschalten.";
-            return;
-        }
-        if (_useSelection && !_draft.UsesFixedTest && _draft.UseCustom && string.IsNullOrWhiteSpace(_draft.CustomProject))
-        {
-            Error = "Für den eigenen Auswahlablauf eine Projektdatei wählen.";
-            return;
-        }
-        var bad = _draft.Rules.Where(selectionRule => string.IsNullOrWhiteSpace(selectionRule.Pattern) || string.IsNullOrWhiteSpace(selectionRule.Test)).ToList();
-        if (_useSelection && !_draft.UsesFixedTest && _draft.UseRules && bad.Count > 0)
-        {
-            Error = "Jede Regel braucht ein Kennungsmuster und eine Testkennung.";
+            Error = validationError;
             return;
         }
         var setup = _coordinator.Setup.Clone();

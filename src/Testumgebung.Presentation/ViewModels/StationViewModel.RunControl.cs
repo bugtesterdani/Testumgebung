@@ -95,37 +95,14 @@ public sealed partial class StationViewModel
             return;
         }
         var emergencyGeneration = _coordinator?.EmergencyGeneration;
+        var outcome = reference is not null && Selection.Outcome is { Test: not null } selected ? selected : null;
         TestProject project;
-        ReleaseInfo? release = null;
+        ReleaseInfo? release;
         try
         {
-            if (reference is not null && Selection.Outcome is { Test: { } selected } outcome)
-            {
-                (project, release) = await LoadTestAsync(selected).ConfigureAwait(true);
-                if (EmergencyChanged(emergencyGeneration)) return;
-                await RunReferenceAsync(project, release, reference, outcome).ConfigureAwait(true);
-                return;
-            }
-            if (_releases is null || UseDraft)
-            {
-                project = _serializer.Clone(_projectSource());
-            }
-            else
-            {
-                await _releases.RefreshAsync().ConfigureAwait(true);
-                var name = _projectSource().Definition.Name;
-                var resolved = _releases.ResolveStation(ProgramStationId, name);
-                if (resolved is not null)
-                {
-                    ProgramVersionWarning = resolved.Warning;
-                    (release, project) = await _releases.OpenResolvedAsync(resolved.Release).ConfigureAwait(true);
-                }
-                else
-                {
-                    var released = _releases.GetReleased(name) ?? throw new ReleasePackageException($"Keine freigegebene Version von „{name}“. Zentrales Standardprogramm oder Platzzuordnung in Releases einrichten.");
-                    (release, project) = released;
-                }
-            }
+            (project, release) = outcome?.Test is { } test
+                ? await LoadTestAsync(test).ConfigureAwait(true)
+                : await LoadDefaultStationProgramAsync().ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is ProjectFormatException or ReleasePackageException or InvalidOperationException)
         {
@@ -134,7 +111,26 @@ public sealed partial class StationViewModel
         }
         if (EmergencyChanged(emergencyGeneration)) return;
         if (reference is null) await RunProjectAsync(project, release, null, null).ConfigureAwait(true);
-        else await RunReferenceAsync(project, release, reference, null).ConfigureAwait(true);
+        else await RunReferenceAsync(project, release, reference, outcome).ConfigureAwait(true);
+    }
+
+    private async Task<(TestProject Project, ReleaseInfo? Release)> LoadDefaultStationProgramAsync()
+    {
+        if (_releases is null || UseDraft)
+            return (_serializer.Clone(_projectSource()), null);
+
+        await _releases.RefreshAsync().ConfigureAwait(true);
+        var name = _projectSource().Definition.Name;
+        var resolved = _releases.ResolveStation(ProgramStationId, name);
+        if (resolved is not null)
+        {
+            ProgramVersionWarning = resolved.Warning;
+            var (release, project) = await _releases.OpenResolvedAsync(resolved.Release).ConfigureAwait(true);
+            return (project, release);
+        }
+
+        var released = _releases.GetReleased(name) ?? throw new ReleasePackageException($"Keine freigegebene Version von „{name}“. Zentrales Standardprogramm oder Platzzuordnung in Releases einrichten.");
+        return (released.Project, released.Info);
     }
 
     private bool EmergencyChanged(long? generation)
