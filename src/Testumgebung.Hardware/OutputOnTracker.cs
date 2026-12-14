@@ -85,7 +85,7 @@ public sealed class OutputOnGroup(IReadOnlyList<OutputOnChannel> channels) : IOu
     }
 }
 
-/// <summary>A mapped waveform channel has a set of possible outputs, but starts only its selected physical channels.</summary>
+/// <summary>A mapped compound channel observes only the successfully reported physical channels.</summary>
 public sealed class MappedOutputOnGroup(IReadOnlyDictionary<string, OutputOnChannel> channels) : IOutputActivity
 {
     public void Written(string station, string resource, double value)
@@ -96,6 +96,11 @@ public sealed class MappedOutputOnGroup(IReadOnlyDictionary<string, OutputOnChan
     public void CurveChanged(string station, string resource, bool on)
     {
         foreach (var channel in channels.Values) channel.CurveChanged(station, resource, on);
+    }
+
+    public void ChannelWritten(string station, string resource, string channel, double value)
+    {
+        if (channels.TryGetValue(channel, out var output)) output.Written(station, resource, value);
     }
 
     public void CurveChannelEnabled(string station, string resource, string channel)

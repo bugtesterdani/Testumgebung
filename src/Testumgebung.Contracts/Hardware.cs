@@ -89,10 +89,17 @@ public interface ISafeStateAdapter
     Task SafeStateAsync(CancellationToken cancellationToken);
 }
 
+/// <summary>Reports each successful physical channel write before attempting the next channel.</summary>
+public interface IChannelAwareWriteAdapter
+{
+    Task WriteAsync(string channel, double value, Action<string> channelWritten, CancellationToken cancellationToken);
+}
+
 /// <summary>Optional successful-output observation; no hardware access by the observer.</summary>
 public interface IOutputActivity
 {
     void Written(string station, string resource, double value);
+    void ChannelWritten(string station, string resource, string channel, double value) => Written(station, resource, value);
     void CurveChanged(string station, string resource, bool on);
     void CurveChannelEnabled(string station, string resource, string channel) => CurveChanged(station, resource, true);
 }
@@ -112,6 +119,12 @@ public sealed record ResourceBinding(string Name, IHardwareAdapter Adapter, stri
 
     private async Task WriteTrackedAsync(double value, CancellationToken cancellationToken)
     {
+        if (Adapter is IChannelAwareWriteAdapter channelAware)
+        {
+            await channelAware.WriteAsync(Channel, value,
+                channel => OutputActivity?.ChannelWritten(Station, Name, channel, value), cancellationToken).ConfigureAwait(false);
+            return;
+        }
         await Adapter.WriteAsync(Channel, value, cancellationToken).ConfigureAwait(false);
         OutputActivity?.Written(Station, Name, value);
     }

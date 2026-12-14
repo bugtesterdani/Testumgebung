@@ -238,6 +238,75 @@ public sealed class OutputOnLimitTests
         pool.Reset();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Three_phase_write_reports_completed_phases_before_later_phase_finishes(bool fails)
+    {
+        var setup = Setup();
+        setup.Devices[0].Adapter = ThreePhaseAcSource.AdapterName;
+        setup.Devices[0].Model = "AC6802B";
+        setup.Devices[0].Resource = "fixture;fixture;fixture";
+        setup.Stations[0].Resources[0].Channel = "ALLE:OUT";
+        setup.Stations[0].Resources.RemoveAt(1);
+        setup.Stations[1].Resources[0].Channel = "L1:OUT";
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clock = new Clock();
+        var pool = new DevicePool { Outputs = new(clock) };
+        var phases = new ThreePhaseAcSource("fixture", [
+            new PhaseDriver(),
+            new PhaseDriver(async () =>
+            {
+                entered.SetResult();
+                await release.Task;
+                if (fails) throw new InstrumentException("Phase 2 failed");
+            }),
+            new PhaseDriver()
+        ]);
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(pool, "_devices").Add("d", phases);
+        var registry = StationHardware.Build(setup, "A", new TestProject(Test(Group("loop"))), pool);
+        var pending = registry.Resolve("CH1:OUT").WriteAsync(1, default);
+        var first = pool.Outputs.Find("d", "L1:OUT")!;
+        var second = pool.Outputs.Find("d", "L2:OUT")!;
+        var third = pool.Outputs.Find("d", "L3:OUT")!;
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(first.IsOn);
+            Assert.False(second.IsOn);
+            Assert.False(third.IsOn);
+            clock.Advance(3);
+            Assert.True(pool.Outputs.HasExpired);
+        }
+        finally { release.TrySetResult(); }
+        if (fails) await Assert.ThrowsAsync<InstrumentException>(() => pending);
+        else await pending;
+        Assert.Equal(3, first.Snapshot()!.Elapsed.TotalSeconds);
+        Assert.Equal(!fails, second.IsOn);
+        Assert.Equal(!fails, third.IsOn);
+        if (!fails) Assert.Equal(TimeSpan.Zero, second.Snapshot()!.Elapsed);
+        await phases.SafeStateAsync(default);
+        pool.Outputs.ConfirmSafe("d");
+        pool.Reset();
+    }
+
+    private sealed class PhaseDriver(Func<Task>? write = null) : IInstrumentDriver
+    {
+        public string Name => "fixture";
+        public string Adapter => "fixture";
+        public string Model => "fixture";
+        public string Resource => "fixture";
+        public IReadOnlyList<InstrumentChannel> Channels => [new("OUT", "", 0, 1, ChannelAccess.ReadWrite, "")];
+        public IReadOnlyList<string> Log => [];
+        public ChannelCapabilities GetCapabilities(string channel) => new("", 0, 1);
+        public Task<double> ReadAsync(string channel, CancellationToken cancellationToken) => Task.FromResult(0d);
+        public Task WriteAsync(string channel, double value, CancellationToken cancellationToken) => write?.Invoke() ?? Task.CompletedTask;
+        public Task SafeStateAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken) => Task.FromResult(new InstrumentProbe(true, "fixture", [], []));
+        public void Dispose() { }
+    }
+
     [Fact]
     public async Task Expired_output_triggers_actual_pc_emergency_and_confirms_simulation_off()
     {

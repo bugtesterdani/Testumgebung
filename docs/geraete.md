@@ -226,7 +226,7 @@ Die PC-weite Zeitgrenze gehört zu einer Ressourcenzuordnung, nicht zum Prüfpro
 (siehe [Betriebsmodus und Laufzeit](betriebsmodus-und-laufzeit.md#maximale-einschaltdauer-je-ausgang-p3-2)).
 Bei Spannungsquellen zählt die Ressource des Aus-Schalters, nicht die Einstellung
 von Sollwert, Frequenz oder Stromgrenze. Die Software unterscheidet Gerätepool-Instanz
-und Kanal; die Gruppe `ALLE:OUT` einer dreiphasigen Quelle wird auf L1/L2/L3 abgebildet.
+und Kanal; die Gruppe `ALLE:OUT` einer dreiphasigen Quelle wird auf L1/L2/L3 abgebildet. Die Einschaltzeit wird je Phase unmittelbar nach dem erfolgreichen Schreibzugriff erfasst, auch wenn eine spätere Phase fehlschlägt.
 Der Generator-Kurvenausgang `ARB` wird den konfigurierten Ausgangsfreigaben zugeordnet; beim Start zählen nur die tatsächlich erfolgreich eingeschalteten Kanäle der übertragenen Kurve. Beim Stopp werden alle zugeordneten Ausgangsfreigaben ausgeschaltet. Beim E3631A verwenden `CH1:OUT`, `CH2:OUT` und `CH3:OUT` eine gemeinsame Zeit, da der Ausgang global geschaltet wird.
 Bei DAQ-Kurvenausgabe `AO` bezieht sich die Start-/Stopp-Erfassung auf den Kurvenvorgang;
 ein Stopp garantiert keine Spannung von 0 V an den einzelnen Analogausgängen.

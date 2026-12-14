@@ -101,7 +101,7 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
         => limit is not { } budget ? TimeSpan.FromHours(1) : budget > elapsed.Elapsed ? budget - elapsed.Elapsed : TimeSpan.Zero;
 
     internal static double? Execute(ShutdownStep step, IHardwareAdapter? adapter, string channel, CancellationToken token,
-        Action<double>? measured = null, Action? checkAccess = null)
+        Action<double>? measured = null, Action? checkAccess = null, ResourceBinding? writeBinding = null)
     {
         token.ThrowIfCancellationRequested();
         checkAccess?.Invoke();
@@ -111,7 +111,7 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
                 if (adapter is not ISafeStateAdapter safe) throw new InvalidOperationException("Gerät unterstützt keinen bestätigbaren sicheren Zustand.");
                 safe.SafeStateAsync(token).GetAwaiter().GetResult(); return null;
             case ShutdownStepKind.Setzen:
-                adapter!.WriteAsync(channel, step.Wert, token).GetAwaiter().GetResult(); return null;
+                WriteOutput(adapter!, channel, step.Wert, token, writeBinding); return null;
             case ShutdownStepKind.Warten:
                 Wait(step.Dauer, token); return null;
             default:
@@ -130,6 +130,9 @@ public sealed class ShutdownSequenceRunner(Func<ShutdownStep, CancellationToken,
                 }
         }
     }
+
+    private static void WriteOutput(IHardwareAdapter adapter, string channel, double value, CancellationToken token, ResourceBinding? binding)
+        => (binding?.WriteAsync(value, token) ?? adapter.WriteAsync(channel, value, token)).GetAwaiter().GetResult();
 
     private static void Wait(double seconds, CancellationToken token)
     {

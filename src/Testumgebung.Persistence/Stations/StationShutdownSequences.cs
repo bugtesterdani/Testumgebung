@@ -87,14 +87,22 @@ public sealed partial class StationCoordinator
                     if (Pool.FirstConfiguration(simulation, assignment.Channel))
                         StationHardware.Configure(simulation, assignment, project, new Random(1), 1);
             var channel = step.Art == ShutdownStepKind.GeraetSicher ? "" : station.Resources.First(resource => resource.Name == step.Ressource).Channel;
-            var result = ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess);
+            var binding = ShutdownWriteBinding(setup, station, step, adapter, channel);
+            var result = ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess, binding);
             if (step.Art == ShutdownStepKind.GeraetSicher) Pool.Outputs.ConfirmSafe(key);
-            else if (step.Art == ShutdownStepKind.Setzen)
-                Pool.OutputActivity(setup, station.Name, station.Resources.First(resource => resource.Name == step.Ressource))
-                    ?.Written(station.Name, step.Ressource, step.Wert);
             return result;
         }
         finally { Pool.EndShutdown(key); }
+    }
+
+    private ResourceBinding? ShutdownWriteBinding(StationSetup setup, StationConfig station, ShutdownStep step, IHardwareAdapter adapter, string channel)
+    {
+        if (step.Art != ShutdownStepKind.Setzen) return null;
+        var assignment = station.Resources.First(resource => resource.Name == step.Ressource);
+        return new ResourceBinding(step.Ressource, adapter, channel, false)
+        {
+            Station = station.Name, OutputActivity = Pool.OutputActivity(setup, station.Name, assignment)
+        };
     }
 
     private static void EnsureTestProfile(StationSetup setup, string id, TestProject project, IHardwareAdapter adapter)

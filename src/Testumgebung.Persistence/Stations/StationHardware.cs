@@ -103,8 +103,8 @@ public sealed partial class DevicePool
         if (setup.Device(assignment.Device) is not { } device) return null;
         var key = InstanceKey(device, station);
         var keys = OutputChannelKeys(device, assignment.Channel);
-        if (device.Adapter == Keysight33500Generator.AdapterName &&
-            assignment.Channel.Equals(Keysight33500Generator.OutputChannel, StringComparison.OrdinalIgnoreCase))
+        if (device.Adapter == ThreePhaseAcSource.AdapterName || (device.Adapter == Keysight33500Generator.AdapterName &&
+            assignment.Channel.Equals(Keysight33500Generator.OutputChannel, StringComparison.OrdinalIgnoreCase)))
             return MappedOutputActivity(key, keys);
         var channels = keys.Select(channel => Outputs.Find(key, channel)).OfType<OutputOnChannel>().ToArray();
         return channels.Length switch { 0 => null, 1 => channels[0], _ => new OutputOnGroup(channels) };
