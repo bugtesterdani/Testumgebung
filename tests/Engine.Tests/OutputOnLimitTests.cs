@@ -366,6 +366,64 @@ public sealed class OutputOnLimitTests
         Assert.Equal(!covered, coordinator.Pool.Outputs.HasExpired);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Startup_safe_state_tracks_output_before_any_registry_exists(bool daqmx, bool energize)
+    {
+        var clock = new Clock();
+        var channel = daqmx ? "Dev1/port1/line0" : "DIO0";
+        var options = new Dictionary<string, string> { ["Sichere Ausgänge"] = $"{channel}={(energize ? 1 : 0)}" };
+        var setup = new StationSetup
+        {
+            Devices = [new() { Id = "d", Name = "DAQ", Adapter = daqmx ? DaqmxDevice.AdapterName : DaqModels.Simulation,
+                Model = daqmx ? "USB-6211" : "T7", Resource = daqmx ? "Dev1" : "startup-limit-" + energize, Shared = true, Options = options }],
+            Stations = [new() { Name = "A", Resources = [new() { Name = "R", Device = "d", Channel = channel, MaxEinschaltdauer = 3 }] }]
+        };
+        var coordinator = new StationCoordinator(setup, new ResourceManager(), outputTimeProvider: clock);
+        using IInstrumentDriver driver = daqmx
+            ? new DaqmxDevice("Dev1", new SimulatedDaqmxApi(false), new InstrumentOptions(options))
+            : new DaqIoDevice(DaqModels.Simulation, "T7", setup.Devices[0].Resource!, new InstrumentOptions(options));
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add("d", driver);
+        Assert.Empty(coordinator.Pool.Outputs.Channels);
+        var startup = await coordinator.InitializeSafeStateAsync();
+        Assert.Equal(!energize, startup["A"].Count == 0);
+        Assert.False(coordinator.StartupPending);
+        var output = coordinator.Pool.Outputs.Find("d", channel.ToUpperInvariant())!;
+        Assert.NotNull(output);
+        Assert.Equal(energize, output.IsOn);
+        clock.Advance(3);
+        Assert.Equal(energize, coordinator.Pool.Outputs.HasExpired);
+        var registry = coordinator.BuildRegistry("A", new TestProject(Test(Group("loop"))));
+        Assert.Same(output, coordinator.Pool.Outputs.Find("d", channel.ToUpperInvariant()));
+        Assert.Equal(energize, coordinator.Pool.Outputs.HasExpired);
+        Assert.Equal(energize, new OutputOnWatchdogRule(coordinator.Pool.Outputs).Evaluate([], clock.GetUtcNow()) is not null);
+        await registry.Resolve("R").WriteAsync(0, default);
+        Assert.False(coordinator.Pool.Outputs.HasActive);
+    }
+
+    [Fact]
+    public async Task Invalid_startup_output_limit_does_not_prevent_safe_state_attempt()
+    {
+        var setup = Setup();
+        setup.Stations[0].Resources[0].MaxEinschaltdauer = -1;
+        setup.Devices[0].Adapter = DaqModels.Simulation;
+        setup.Devices[0].Model = "T7";
+        setup.Devices[0].Resource = "invalid-startup-limit";
+        var device = setup.Devices[0];
+        using var driver = new DaqIoDevice(device.Adapter, device.Model!, device.Resource!,
+            DaqIoTests.Options(("Sichere Ausgänge", "DAC0=0")));
+        await driver.WriteAsync("DAC0", 1, default);
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add("d", driver);
+        var result = await coordinator.InitializeSafeStateAsync();
+        Assert.Contains(result["A"], problem => problem.Contains("Einschaltdauer-Konfiguration"));
+        Assert.False(coordinator.StartupPending);
+        Assert.Contains(driver.Log, line => line.Contains("Setzen DAC0: 0"));
+    }
+
     private sealed class PhaseDriver(Func<Task>? write = null) : IInstrumentDriver
     {
         public string Name => "fixture";

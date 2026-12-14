@@ -76,6 +76,7 @@ public sealed partial class StationCoordinator
         BeginStartupSafety();
         _shutdownProject = project;
         var setup = Setup;
+        var outputLimitProblems = RegisterStartupOutputLimits(setup);
         var sequences = setup.Stations.Any(station => station.Abschaltsequenz is not null);
         var tasks = setup.Devices.Where(device => !device.IsSimulation).Select(async device =>
             (Device: device, Problem: await InitializeDeviceAsync(device, project, !sequences).ConfigureAwait(false))).ToArray();
@@ -92,10 +93,25 @@ public sealed partial class StationCoordinator
             foreach (var station in setup.Stations)
                 _startupProblems[station.Name] = results.Where(result => result.Problem is not null &&
                     (!assigned.Contains(result.Device.Id) || station.Resources.Any(resource => resource.Device == result.Device.Id)))
-                    .Select(result => result.Problem!).Concat(sequenceResults.Where(result => result.Name == station.Name).SelectMany(result => result.Problems)).Concat(unassignedProblems).ToArray();
+                    .Select(result => result.Problem!).Concat(sequenceResults.Where(result => result.Name == station.Name).SelectMany(result => result.Problems)).Concat(unassignedProblems).Concat(outputLimitProblems).ToArray();
             _startupPending = false;
             _startupChecked = true;
             return new Dictionary<string, IReadOnlyList<string>>(_startupProblems);
+        }
+    }
+
+    private IReadOnlyList<string> RegisterStartupOutputLimits(StationSetup setup)
+    {
+        try
+        {
+            // A safe-state map can itself energize an output before the first registry exists.
+            Pool.RegisterOutputLimits(setup);
+            return [];
+        }
+        catch (StationSetupException ex)
+        {
+            // Invalid limits must be reported, but must not prevent the physical shutdown attempts.
+            return ["Startabschaltung: Einschaltdauer-Konfiguration ungültig – " + ex.Message];
         }
     }
 

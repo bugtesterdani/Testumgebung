@@ -230,7 +230,7 @@ und Kanal; die Gruppe `ALLE:OUT` einer dreiphasigen Quelle wird auf L1/L2/L3 abg
 Der Generator-Kurvenausgang `ARB` wird den konfigurierten Ausgangsfreigaben zugeordnet; beim Start zählen nur die tatsächlich erfolgreich eingeschalteten Kanäle der übertragenen Kurve. Beim Stopp werden alle zugeordneten Ausgangsfreigaben ausgeschaltet. Beim E3631A verwenden `CH1:OUT`, `CH2:OUT` und `CH3:OUT` eine gemeinsame Zeit, da der Ausgang global geschaltet wird.
 Bei DAQ-Kurvenausgabe `AO` bezieht sich die Start-/Stopp-Erfassung auf den Kurvenvorgang;
 ein Stopp garantiert keine Spannung von 0 V an den einzelnen Analogausgängen.
-Bei DAQmx werden bestätigte Analogausgänge auf 0 V und ausschließlich konfigurierte Digitalausgänge auf ihren sicheren Wert gesetzt; bei LabJack/RedLab werden ausschließlich die unter `Sichere Ausgänge` konfigurierten Kanäle gesetzt. Nicht gesetzte oder weiterhin als eingeschaltet geltende überwachte Kanäle behalten ihre Einschaltzeit und werden als nicht bestätigt gemeldet.
+Bei DAQmx werden bestätigte Analogausgänge auf 0 V und ausschließlich konfigurierte Digitalausgänge auf ihren sicheren Wert gesetzt; bei LabJack/RedLab werden ausschließlich die unter `Sichere Ausgänge` konfigurierten Kanäle gesetzt. Nicht gesetzte oder weiterhin als eingeschaltet geltende überwachte Kanäle behalten ihre Einschaltzeit und werden als nicht bestätigt gemeldet. Bereits vor der Startabschaltung sind die konfigurierten Zeitgrenzen registriert, damit auch ein beim Start gesetzter Ausgangswert überwacht wird.
 
 | Treiber/Modelle | Geräteinterne zusätzliche Zeitbegrenzung | Verifikation |
 |---|---|---|
