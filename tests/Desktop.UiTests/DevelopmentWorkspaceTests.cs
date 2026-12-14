@@ -118,7 +118,27 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.Contains(Descendants(page).OfType<TextBox>(), t => t.IsReadOnly && t.Text.Contains("python -m pip install"));
                     Assert.Contains(Descendants(page).OfType<Button>(), b => b.Content?.ToString() == "Diese Umgebung verwenden" && ReferenceEquals(b.Command, shell.SystemPage.Python.UseEnvironmentCommand));
                 }
-                else if (page is SelectionView) Assert.Contains(Descendants(page).OfType<CheckBox>(), c => c.Content?.ToString()?.StartsWith("Fertigungsauftrag startet") == true && c.IsChecked == true);
+                else if (page is SelectionView)
+                {
+                    Assert.Contains(Descendants(page).OfType<CheckBox>(), c => c.Content?.ToString()?.StartsWith("Fertigungsauftrag startet") == true && c.IsChecked == true);
+                    var fixedCheck = Descendants(page).OfType<CheckBox>().Single(c => c.Content?.ToString()?.StartsWith("FA-Abfrage überspringen") == true);
+                    var fixedProgram = Descendants(page).OfType<ComboBox>().Single(c =>
+                        c.GetBindingExpression(ComboBox.TextProperty)?.ParentBinding.Path.Path == "FixedTest");
+                    Assert.False(fixedCheck.IsChecked);
+                    Assert.Equal(Visibility.Collapsed, fixedProgram.Visibility);
+                    fixedCheck.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+                    Sta.Flush(dispatcher);
+                    Assert.True(shell.SelectionPage.UseFixedTest);
+                    Assert.Equal(Visibility.Visible, fixedProgram.Visibility);
+                    fixedProgram.SetCurrentValue(ComboBox.TextProperty, "Festes Programm");
+                    fixedProgram.GetBindingExpression(ComboBox.TextProperty)!.UpdateSource();
+                    Assert.Equal("Festes Programm", shell.SelectionPage.FixedTest);
+                    fixedCheck.SetCurrentValue(CheckBox.IsCheckedProperty, false);
+                    Sta.Flush(dispatcher);
+                    Assert.False(shell.SelectionPage.UseFixedTest);
+                    Assert.Equal(Visibility.Collapsed, fixedProgram.Visibility);
+                    shell.SelectionPage.DiscardCommand.Execute(null);
+                }
                 else if (page is LibraryView)
                 {
                     Assert.Contains(Descendants(page).OfType<Button>(), b => b.Content?.ToString() == ".NET-DLL importieren / ersetzen");

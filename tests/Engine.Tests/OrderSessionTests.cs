@@ -131,6 +131,105 @@ public sealed class OrderSessionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Festes_Pruefprogramm_startet_beim_ersten_Start_ohne_FA_Abfrage()
+    {
+        var project = Program();
+        var setup = StationSetup.Default(project, 1);
+        setup.Stations[0].Selection = new SelectionConfig { FixedTest = project.Definition.Name };
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: project, clock: SystemClock.Instance,
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+        Assert.False(station.Selection.ShowPanel);
+        Assert.True(station.CanStart);
+        var session = station.StartAsync();
+        await ui.Until(() => station.ActiveContent is { IsAwaiting: true, Title: "scan" }, "Seriennummer");
+        Assert.False(station.Selection.IsActive);
+        Assert.True(station.IsRunning);
+        station.RequestAbort();
+        await session.Within();
+        await station.WaitForCompletionAsync().Within();
+        ui.Pump();
+        Assert.False(station.IsRunning);
+        Assert.False(station.Selection.ShowPanel);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fixed_program_preserves_default_order_and_programmed_or_continuous_loop(bool orderSession)
+    {
+        var project = Program();
+        project.Definition.Root.Variables.RemoveAll(variable => variable.Name == "Auftrag");
+        project.Definition.Root.Variables.Add(new VariableDefinition("Auftrag", VarType.String, "VORGABE"));
+        project.Definition.Loop.Repetition = Repetition.Times(2);
+        var setup = StationSetup.Default(project, 1);
+        setup.Stations[0].Selection = new SelectionConfig
+        {
+            FixedTest = project.Definition.Name, OrderSession = orderSession,
+            UseManual = false, UseRules = false, UseCustom = false
+        };
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: project, clock: SystemClock.Instance,
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+        var session = station.StartAsync();
+        for (var serial = 1; serial <= 2; serial++)
+        {
+            await ui.Until(() => station.ActiveContent is { IsAwaiting: true, Title: "scan" }, "Seriennummer");
+            Assert.False(station.Selection.ShowPanel);
+            Assert.Equal(orderSession, station.Run!.Options.ContinuousLoop);
+            Assert.Null(station.Run.Options.DutLimit);
+            Assert.Equal("VORGABE", Assert.Single(station.Run.Steps("start")).Value);
+            station.ActiveContent!.Input = "SN-" + serial;
+            station.ActiveContent.Confirm();
+            var completed = serial;
+            await ui.Until(() => station.Run.DutsCompleted >= completed, "Prüfling abgeschlossen");
+        }
+        if (orderSession)
+        {
+            await ui.Until(() => station.ActiveContent is { IsAwaiting: true, Title: "scan" }, "weitere Seriennummer");
+            Assert.Equal(2, station.Run!.DutsCompleted);
+            station.RequestAbort();
+        }
+        await ui.Until(() => session.IsCompleted, "Sitzung abgeschlossen");
+        await session.Within();
+        if (!orderSession) Assert.Equal(2, station.Run!.DutsCompleted);
+        Assert.Equal("VORGABE", Assert.Single(station.Run!.Steps("end")).Value);
+        Assert.False(station.IsRunning);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Nicht vorhanden")]
+    public async Task Unavailable_fixed_program_does_not_fall_back_to_editor_or_rules(string name)
+    {
+        var project = Program();
+        var setup = StationSetup.Default(project, 1);
+        setup.Stations[0].Selection = new SelectionConfig { FixedTest = name, UseManual = true, UseRules = true,
+            Rules = [new() { Pattern = "*", Test = project.Definition.Name }] };
+        var shell = new ShellViewModel(new QueueDispatcher(), project: project,
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+        await station.StartAsync();
+        Assert.Contains("nicht verfügbar", station.Error);
+        Assert.Null(station.Run);
+        Assert.False(station.Selection.IsActive);
+    }
+
+    [Fact]
+    public void Fixed_selection_resolves_only_current_release_and_never_falls_back()
+    {
+        var config = new SelectionConfig { FixedTest = "Test" };
+        AvailableTest[] programs = [new("Test", "1", false, "archived"), new("Test", "2", true, "released")];
+        var result = TestSelector.Fixed(config, programs, "FA-42");
+        Assert.Equal("2", result.Test!.Version);
+        Assert.Equal("FA-42", result.Order);
+        Assert.Empty(result.Parameters);
+        Assert.False(TestSelector.Fixed(config, [programs[0]]).CanStart);
+    }
+
     [SqliteFact]
     public async Task Datenbank_speichert_Auftrag_und_Seriennummer_auch_nach_Schemamigration()
     {

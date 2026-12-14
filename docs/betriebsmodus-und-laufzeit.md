@@ -29,6 +29,19 @@ Jede Datei erhält eine feste Version und SHA-256-Bindung im Freigabepaket. Fehl
 Integrationstests für externe Datenbankserver werden bei fehlendem Verbindungsstring ausdrücklich als übersprungen gemeldet. Ein grüner Testlauf mit übersprungenen Tests ist kein Server-Abnahmenachweis.
 
 
+## Start ohne FA-Abfrage (festes Prüfprogramm)
+
+Unter **Auswahl & Auftrag** kann je Prüfplatz „FA-Abfrage überspringen“ aktiviert und ein Prüfprogramm gewählt
+werden. Der erste Klick auf **Start** führt dieses Programm direkt aus; Scan und Zuordnung entfallen. Ist der
+Auftragsmodus aktiv, läuft es als durchgehende Prüfsitzung mit neuer Seriennummer je Loop-Runde. Die Variable
+`Auftrag` behält dabei den im Prüfprogramm hinterlegten Vorgabewert. Im Produktivmodus gilt weiterhin: Nur
+freigegebene Versionen werden ausgeführt. Ohne Auftragsmodus gilt der programmierte Ablauf einschließlich seiner
+Wiederholungen; es wird kein zusätzliches Prüflingslimit gesetzt. In der Ansicht „Zwei Prüfplätze“ bleibt
+der gemeinsame FA Pflicht; ein festes Prüfprogramm am ersten Platz ersetzt nur die Zuordnung nach dem
+FA-Scan (auch wenn alle anderen Auswahlmethoden deaktiviert sind). Beide Seiten prüfen dasselbe Programm
+mit dem eingegebenen gemeinsamen Auftrag und erfassen ihre Seriennummer unabhängig. Gut- und Schlechtmuster werden ebenfalls mit dem fest konfigurierten Prüfprogramm geprüft, jeweils als einzelne Referenzprüfung.
+
+
 ## Release-Meldungen nach einem Softwareupdate
 
 Eine Prüfprogramm-Freigabe hält die Versionen und Prüfsummen ihrer Laufzeitumgebung

@@ -30,11 +30,17 @@ public sealed partial class StationViewModel
     /// <summary>Startet den Hauptablauf mit einer unveränderlichen Kopie der aktuellen Projektversion.</summary>
     public async Task StartAsync()
     {
-        if (!CanAttemptPhysicalStart()) return;
+        if (PairContext is not null || !CanAttemptPhysicalStart()) return;
         // Auswahl-/Auftragsablauf: „Start“ öffnet die Erfassung bzw. startet den zugeordneten Test
         if (Selection.IsActive)
         {
             await Selection.StartSelectedAsync().ConfigureAwait(true);
+            return;
+        }
+        if (SelectionConfig is { FixedTest: not null } fixedSelection)
+        {
+            if (BlockProductionForReference()) return;
+            await StartFixedProgramAsync(fixedSelection).ConfigureAwait(true);
             return;
         }
         if (SelectionConfig is { Enabled: true })
@@ -47,40 +53,56 @@ public sealed partial class StationViewModel
         await StartStationProgramAsync().ConfigureAwait(true);
     }
 
-    private async Task StartStationProgramAsync(ReferenceRunRequest? reference = null)
+    private bool _loadingFixedProgram;
+
+    /// <summary>Festes Prüfprogramm ohne FA-Abfrage starten; im Auftragsmodus bleibt es eine durchgehende Prüfsitzung.</summary>
+    private async Task StartFixedProgramAsync(SelectionConfig config, ReferenceRunRequest? reference = null)
     {
+        if (_loadingFixedProgram) return;
         var emergencyGeneration = _coordinator?.EmergencyGeneration;
         TestProject project;
-        ReleaseInfo? release = null;
+        ReleaseInfo? release;
+        _loadingFixedProgram = true;
         try
         {
-            if (reference is not null && Selection.Outcome is { Test: { } selected } outcome)
-            {
-                (project, release) = await LoadTestAsync(selected).ConfigureAwait(true);
-                if (EmergencyChanged(emergencyGeneration)) return;
-                await RunReferenceAsync(project, release, reference, outcome).ConfigureAwait(true);
-                return;
-            }
-            if (_releases is null || UseDraft)
-            {
-                project = _serializer.Clone(_projectSource());
-            }
-            else
-            {
-                await _releases.RefreshAsync().ConfigureAwait(true);
-                var name = _projectSource().Definition.Name;
-                var resolved = _releases.ResolveStation(ProgramStationId, name);
-                if (resolved is not null)
-                {
-                    ProgramVersionWarning = resolved.Warning;
-                    (release, project) = await _releases.OpenResolvedAsync(resolved.Release).ConfigureAwait(true);
-                }
-                else
-                {
-                    var released = _releases.GetReleased(name) ?? throw new ReleasePackageException($"Keine freigegebene Version von „{name}“. Zentrales Standardprogramm oder Platzzuordnung in Releases einrichten.");
-                    (release, project) = released;
-                }
-            }
+            await RefreshProgramSourcesAsync().ConfigureAwait(true);
+            var test = TestSelector.Fixed(config, AvailableTests()).Test
+                ?? throw new InvalidOperationException($"Festes Prüfprogramm „{config.FixedTest}“ ist für diesen Platz nicht verfügbar.");
+            (project, release) = await LoadTestAsync(test).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is ProjectFormatException or ReleasePackageException or InvalidOperationException)
+        {
+            Error = ex.Message;
+            return;
+        }
+        finally { _loadingFixedProgram = false; }
+        if (EmergencyChanged(emergencyGeneration)) return;
+        if (reference is not null)
+        {
+            await RunReferenceAsync(project, release, reference, null).ConfigureAwait(true);
+            return;
+        }
+        if (config.OrderSession && !Selection.ValidateOrderProgram(project)) return;
+        await RunProjectAsync(project, release, null, null, orderSession: config.OrderSession).ConfigureAwait(true);
+    }
+
+    private async Task StartStationProgramAsync(ReferenceRunRequest? reference = null)
+    {
+        // A reference must qualify the same program as the subsequent fixed-program production run.
+        if (reference is not null && SelectionConfig is { FixedTest: not null } fixedSelection)
+        {
+            await StartFixedProgramAsync(fixedSelection, reference).ConfigureAwait(true);
+            return;
+        }
+        var emergencyGeneration = _coordinator?.EmergencyGeneration;
+        var outcome = reference is not null && Selection.Outcome is { Test: not null } selected ? selected : null;
+        TestProject project;
+        ReleaseInfo? release;
+        try
+        {
+            (project, release) = outcome?.Test is { } test
+                ? await LoadTestAsync(test).ConfigureAwait(true)
+                : await LoadDefaultStationProgramAsync().ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is ProjectFormatException or ReleasePackageException or InvalidOperationException)
         {
@@ -89,7 +111,26 @@ public sealed partial class StationViewModel
         }
         if (EmergencyChanged(emergencyGeneration)) return;
         if (reference is null) await RunProjectAsync(project, release, null, null).ConfigureAwait(true);
-        else await RunReferenceAsync(project, release, reference, null).ConfigureAwait(true);
+        else await RunReferenceAsync(project, release, reference, outcome).ConfigureAwait(true);
+    }
+
+    private async Task<(TestProject Project, ReleaseInfo? Release)> LoadDefaultStationProgramAsync()
+    {
+        if (_releases is null || UseDraft)
+            return (_serializer.Clone(_projectSource()), null);
+
+        await _releases.RefreshAsync().ConfigureAwait(true);
+        var name = _projectSource().Definition.Name;
+        var resolved = _releases.ResolveStation(ProgramStationId, name);
+        if (resolved is not null)
+        {
+            ProgramVersionWarning = resolved.Warning;
+            var (release, project) = await _releases.OpenResolvedAsync(resolved.Release).ConfigureAwait(true);
+            return (project, release);
+        }
+
+        var released = _releases.GetReleased(name) ?? throw new ReleasePackageException($"Keine freigegebene Version von „{name}“. Zentrales Standardprogramm oder Platzzuordnung in Releases einrichten.");
+        return (released.Project, released.Info);
     }
 
     private bool EmergencyChanged(long? generation)

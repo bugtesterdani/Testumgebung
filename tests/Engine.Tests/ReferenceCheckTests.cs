@@ -188,6 +188,92 @@ public sealed class ReferenceCheckTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Fixed_program_reference_checks_run_the_selected_program_with_one_dut(bool orderSession)
+    {
+        var editor = ReferenceProgram("Editor", false);
+        var fixedProject = ReferenceProgram("Festes Programm", true);
+        var setup = StationSetup.Default(editor, 1);
+        setup.ExampleProjects = [editor, fixedProject];
+        setup.Stations[0].Selection = new SelectionConfig
+        {
+            FixedTest = fixedProject.Definition.Name, OrderSession = orderSession,
+            UseManual = false, UseRules = false, UseCustom = false
+        };
+        var config = Settings(); config.DutInterval = 100;
+        setup.Stations[0].ReferenceCheck = config;
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: editor, clock: new VirtualClock(),
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+
+        await station.StartAsync().Within();
+        Assert.Null(station.Run);
+        foreach (var sample in new[] { "GOOD", "BAD" })
+        {
+            station.ReferenceScan = sample;
+            await station.StartReferenceAsync().Within();
+            ui.Pump();
+            Assert.Equal(fixedProject.Definition.Name, station.Run!.Definition.Name);
+            Assert.Equal(1, station.Run.DutsCompleted);
+            Assert.Equal(1, station.Run.Options.DutLimit);
+            Assert.False(station.Run.Options.ContinuousLoop);
+            Assert.Single(station.Run.Steps(sample == "GOOD" ? "fixed-pass" : "fixed-fail"));
+            Assert.Empty(station.Run.Steps("editor-pass"));
+            Assert.Contains(station.Protocol, row => row.Text == "Referenzprüfung bestätigt" && row.Value == sample);
+        }
+        Assert.Contains(station.Protocol, row => row.Status == "Produktion freigegeben");
+        if (!orderSession)
+        {
+            await station.StartAsync().Within(); ui.Pump();
+            Assert.Equal(fixedProject.Definition.Name, station.Run!.Definition.Name);
+            Assert.Equal(2, station.Run.DutsCompleted);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Fehlt")]
+    public async Task Missing_fixed_program_cannot_qualify_the_editor_program(string fixedName)
+    {
+        var editor = ReferenceProgram("Editor", false);
+        var setup = StationSetup.Default(editor, 1);
+        setup.Stations[0].Selection = new SelectionConfig { FixedTest = fixedName, OrderSession = false };
+        setup.Stations[0].ReferenceCheck = Settings();
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: editor, clock: new VirtualClock(),
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+        station.ReferenceScan = "GOOD";
+        await station.StartReferenceAsync().Within(); ui.Pump();
+        Assert.Null(station.Run);
+        Assert.Contains("nicht verfügbar", station.Error);
+        Assert.DoesNotContain(station.Protocol, row => row.Text == "Referenzprüfung bestätigt");
+        await station.StartAsync().Within();
+        Assert.Null(station.Run);
+        Assert.Contains("gesperrt", station.Error);
+    }
+
+    private static TestProject ReferenceProgram(string name, bool fixedProgram)
+    {
+        var dut = Group("dut").Var("Kennung", VarType.String, "PRODUCT");
+        dut.IsDutRun = true;
+        if (fixedProgram)
+        {
+            dut.Add(new GroupDefinition("good", "Gut") { EntryCondition = "Kennung != \"BAD\"" }.Add(Rating("fixed-pass", "PASS")),
+                new GroupDefinition("bad", "Schlecht") { EntryCondition = "Kennung == \"BAD\"" }.Add(Rating("fixed-fail", "FAIL")));
+        }
+        else dut.Add(Rating("editor-pass", "PASS"));
+        var loop = Group("loop").Add(dut);
+        loop.Repetition = Repetition.Times(2);
+        return new TestProject(new TestDefinition(name, "1", Group("init"), loop, Group("end")));
+
+        static StepDefinition Rating(string id, string rating)
+            => BlockCatalog.Default.Create(BlockCatalog.SetRating, id, id, new Dictionary<string, string> { ["Bewertung"] = rating });
+    }
+
+    [Theory]
     [InlineData(ResultRunKind.GoodReference)]
     [InlineData(ResultRunKind.BadReference)]
     public void References_round_trip_in_result_files_and_do_not_change_production_metrics(ResultRunKind kind)

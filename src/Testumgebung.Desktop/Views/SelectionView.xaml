@@ -54,6 +54,9 @@
                         <CheckBox IsChecked="{Binding UseSelection}" Margin="0,4,0,8" FontWeight="SemiBold"
                                   Content="Auswahl-/Auftragsablauf für diesen Prüfplatz verwenden" />
                         <CheckBox IsChecked="{Binding OrderSession}" IsEnabled="{Binding UseSelection}" Margin="16,0,0,10" Content="Fertigungsauftrag startet eine endlose Prüfsitzung (sonst Einzelprüfling-Modus)" />
+                        <CheckBox IsChecked="{Binding UseFixedTest}" IsEnabled="{Binding UseSelection}" Margin="16,0,0,6" Content="FA-Abfrage überspringen: Start führt direkt ein festes Prüfprogramm aus" />
+                        <ComboBox IsEditable="True" Text="{Binding FixedTest, UpdateSourceTrigger=LostFocus}" ItemsSource="{Binding TestNames}" IsEnabled="{Binding UseSelection}"
+                                  Visibility="{Binding UseFixedTest, Converter={StaticResource BoolVis}}" Margin="32,0,0,10" />
                         <Grid IsEnabled="{Binding UseSelection}" Margin="16,0,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="210" />
