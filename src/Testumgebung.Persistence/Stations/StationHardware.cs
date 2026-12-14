@@ -117,7 +117,8 @@ public sealed partial class DevicePool
     {
         if (setup.Device(assignment.Device) is not { } device) return null;
         var key = InstanceKey(device, station);
-        if (device.Adapter == DaqmxDevice.AdapterName && assignment.Channel.Equals(DaqmxDevice.OutputChannel, StringComparison.OrdinalIgnoreCase))
+        if ((device.Adapter is DaqmxDevice.AdapterName or InstrumentCatalog.DaqmxReplica) &&
+            assignment.Channel.Equals(DaqmxDevice.OutputChannel, StringComparison.OrdinalIgnoreCase))
             return Outputs.HasTrackedForDevice(key) ? new DaqWaveformOutputActivity(Outputs, key, DaqmxDevice.OutputChannel) : null;
         var keys = OutputChannelKeys(device, assignment.Channel);
         if (device.Adapter == ThreePhaseAcSource.AdapterName || (device.Adapter == Keysight33500Generator.AdapterName &&

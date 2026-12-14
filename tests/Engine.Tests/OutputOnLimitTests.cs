@@ -825,4 +825,47 @@ public sealed class OutputOnLimitTests
         Assert.Empty(await coordinator.SafeStateAsync("A"));
         Assert.False(coordinator.Pool.Outputs.HasActive);
     }
+
+    [Theory]
+    [InlineData("L1", null)]
+    [InlineData("L2", "L1=Dev1/ao1;L2=Dev1/ao0")]
+    public async Task Daqmx_replica_tracks_waveform_with_only_a_physical_channel_limit(string selected, string? map)
+    {
+        var clock = new Clock();
+        var setup = new StationSetup
+        {
+            Devices = [new() { Id = "daq", Name = "DAQ", Adapter = InstrumentCatalog.DaqmxReplica, Resource = "Dev1",
+                Options = map is null ? null : new() { ["Kurvenkanäle"] = map } }],
+            Stations = [new() { Name = "A", Resources = [
+                new() { Name = "curve", Device = "daq", Channel = "AO" },
+                new() { Name = "physical", Device = "daq", Channel = "Dev1/ao0", MaxEinschaltdauer = 3 }
+            ] }]
+        };
+        var coordinator = new StationCoordinator(setup, new ResourceManager(), outputTimeProvider: clock);
+        // Use the same driver as the catalog replica, with a private simulator to isolate parallel tests.
+        using var driver = new DaqmxDevice("Dev1", new SimulatedDaqmxApi(false), new InstrumentOptions(setup.Devices[0].Options));
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add("daq", driver);
+        var registry = coordinator.BuildRegistry("A", new TestProject(Test(Group("loop"))));
+        var output = Assert.Single(coordinator.Pool.Outputs.Channels);
+        Assert.Null(coordinator.Pool.Outputs.Find("daq", "AO"));
+        var curve = new OutputCurve("c", 1000, null, [new(selected, "V", [1d, 2d])]);
+        var work = new StepDefinition("curve", "curve", new DelegateAction(async ctx =>
+        {
+            await ctx.CurveOutputAsync("curve", CurveCommand.Load, curve);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Transfer, null);
+            Assert.False(output.IsOn);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Start, null);
+            Assert.True(output.IsOn);
+            clock.Advance(3);
+            Assert.NotNull(new OutputOnWatchdogRule(coordinator.Pool.Outputs).Evaluate([], clock.GetUtcNow()));
+            await ctx.CurveOutputAsync("curve", CurveCommand.Stop, null);
+            Assert.True(output.IsOn);
+            return StepOutcome.Pass();
+        }));
+        var run = new TestRun(Test(Group("loop").Add(work)), new() { Hardware = registry });
+        await run.RunAsync().Within();
+        Assert.Equal(ResultRating.Pass, Assert.Single(run.Steps("curve")).Rating);
+        Assert.Empty(await coordinator.SafeStateAsync("A"));
+        Assert.False(output.IsOn);
+    }
 }
