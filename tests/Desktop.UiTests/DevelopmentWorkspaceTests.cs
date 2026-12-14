@@ -242,6 +242,7 @@ public sealed partial class DevelopmentWorkspaceTests
             view.DataContext = shell;
             Assert.Equal("detached", mqtt.Password);
             VerifyShutdownEditorKeyboard(shell, view, dispatcher);
+            VerifyOutputLimitControls(shell, dispatcher);
         }
         finally
         {

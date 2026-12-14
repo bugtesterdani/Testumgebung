@@ -20,7 +20,14 @@ public static class ShutdownSequenceEditorValidation
         => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value, StationSetupStore.Json)));
 
     public static bool NeedsTest(StationSetup setup, StationConfig station, TestProject project)
-        => station.Abschaltsequenz is not null && station.AbschaltsequenzTestHash != Fingerprint(setup, station, project);
+        => station.Abschaltsequenz is not null && (station.Resources.Any(InvalidOutputLimitDraft) ||
+            station.AbschaltsequenzTestHash != Fingerprint(setup, station, project));
+
+    // During editing, an invalid numeric input is represented by NaN until Check rejects it.
+    // Do not attempt to serialize that unsaved draft into the shutdown fingerprint.
+    private static bool InvalidOutputLimitDraft(ResourceAssignment resource)
+        => resource.MaxEinschaltdauer is double seconds && !double.IsFinite(seconds) ||
+            resource.EinWenn is double threshold && !double.IsFinite(threshold);
 
     public static double WorstSeconds(ShutdownSequence sequence, int deviceSeconds)
         => sequence.Schritte.GroupBy(step => step.Gruppe).Sum(group => group.Max(step => step.Zeitbudget))

@@ -319,7 +319,7 @@ public sealed class NativeDaqmxApi : IDaqmxApi
 /// Optionen: „Anschluss“ (RSE/NRSE/DIFF/Standard), „Bereich“ (±V), „Starttrigger“, „Kurvenkanäle“ (L1=Dev1/ao0;…),
 /// „Sichere Ausgänge“ (Dev1/port0/line0=0;…).
 /// </summary>
-public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveformOutputAdapter, IPreemptibleAdapter
+public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveformOutputAdapter, IPreemptibleAdapter, IChannelAwareSafeStateAdapter, IChannelAwareWaveformOutputAdapter
 {
     public void Preempt(string reason) => _api.Preempt(reason);
     public const string AdapterName = "NI-DAQmx";
@@ -336,6 +336,7 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
     private OutputCurve? _loaded;
     private OutputCurve? _inDevice;
     private nint _aoTask;
+    private IReadOnlyList<string> _aoChannels = [];
     private long _captures;
 
     public DaqmxDevice(string resource, IDaqmxApi? api = null, InstrumentOptions? options = null, string model = "")
@@ -604,10 +605,11 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
         }
         ReleaseAoTask();
         var map = Map();
+        var physicalChannels = curve.Channels.Select(channelData => map[channelData.Id]).ToArray();
         var task = _api.CreateTask("");
         try
         {
-            foreach (var ch in curve.Channels) _api.CreateAOVoltageChan(task, map[ch.Id], -AoRange, AoRange);
+            foreach (var physicalChannel in physicalChannels) _api.CreateAOVoltageChan(task, physicalChannel, -AoRange, AoRange);
             _api.CfgSampClkTiming(task, curve.SampleRate, true, curve.Count);
             _api.SetWriteRegenMode(task, true);
             var data = curve.Channels.SelectMany(outputChannelData => outputChannelData.Samples).ToArray();
@@ -619,26 +621,35 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
             _api.ClearTask(task);
             throw;
         }
-        Note($"AO übertragen {curve.Key}: {curve.Count} Samples @ {curve.SampleRate} Hz auf {string.Join(",", curve.Channels.Select(outputChannelData => map[outputChannelData.Id]))}");
+        Note($"AO übertragen {curve.Key}: {curve.Count} Samples @ {curve.SampleRate} Hz auf {string.Join(",", physicalChannels)}");
         lock (_gate)
         {
             _aoTask = task;
+            _aoChannels = physicalChannels;
             _inDevice = curve;
             _state = OutputState.Transferred;
         }
     }, CancellationToken.None);
 
-    public Task StartAsync(string channel, CancellationToken cancellationToken) => Task.Run(() =>
+    public Task StartAsync(string channel, CancellationToken cancellationToken) => StartCoreAsync(channel, null);
+
+    public Task StartAsync(string channel, Action<string> outputEnabled, CancellationToken cancellationToken)
+        => StartCoreAsync(channel, outputEnabled);
+
+    private Task StartCoreAsync(string channel, Action<string>? outputEnabled) => Task.Run(() =>
     {
         Check(channel);
         nint task;
+        IReadOnlyList<string> physicalChannels;
         lock (_gate)
         {
             if (_state is not (OutputState.Transferred or OutputState.Stopped) || _aoTask == 0)
                 throw new OutputSequenceException("Starten erst nach dem Übertragen einer Kurve.");
             task = _aoTask;
+            physicalChannels = _aoChannels;
         }
         _api.StartTask(task);
+        foreach (var physicalChannel in physicalChannels) outputEnabled?.Invoke(physicalChannel);
         Note("AO gestartet");
         lock (_gate) _state = OutputState.Running;
     }, CancellationToken.None);
@@ -671,7 +682,11 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
     }
 
     /// <summary>Kurvenausgabe beenden, alle Analogausgänge 0 V, konfigurierte Digitalausgänge auf sicheren Wert.</summary>
-    public Task SafeStateAsync(CancellationToken cancellationToken) => HardwareExecution.Run(() =>
+    public Task SafeStateAsync(CancellationToken cancellationToken) => SafeStateCoreAsync(null, cancellationToken);
+    public Task SafeStateAsync(Action<string, double> channelWritten, CancellationToken cancellationToken)
+        => SafeStateCoreAsync(channelWritten, cancellationToken);
+
+    private Task SafeStateCoreAsync(Action<string, double>? channelWritten, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var errors = new List<Exception>();
         TrySafeOutput(_api.RetryRetired, errors);
@@ -686,26 +701,40 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
         foreach (var code in ao)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            TrySafeOutput(() => WithTask($"Sicherer Zustand {code}=0 V", handle =>
-            {
-                _api.CreateAOVoltageChan(handle, code, -AoRange, AoRange);
-                _api.WriteAnalogScalar(handle, 0, 2);
-                return 0;
-            }), errors);
+            TrySafeOutput(() => WriteSafeAnalog(code, channelWritten), errors);
         }
         foreach (var (line, value) in _options.Map("Sichere Ausgänge"))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            TrySafeOutput(() => WithTask($"Sicherer Zustand {line}={value}", handle =>
-            {
-                _api.CreateDOChan(handle, line);
-                _api.WriteDigitalLines(handle, [value == "1" ? (byte)1 : (byte)0], 2);
-                return 0;
-            }), errors);
+            TrySafeOutput(() => WriteSafeDigital(line, value, channelWritten), errors);
         }
         if (errors.Count > 0)
             throw new InstrumentException("Nicht alle sicheren DAQmx-Ausgänge konnten gesetzt werden: " + string.Join("; ", errors.Select(error => error.Message)), new AggregateException(errors));
+        channelWritten?.Invoke(OutputChannel, 0);
     }, CancellationToken.None);
+
+    private void WriteSafeAnalog(string code, Action<string, double>? channelWritten)
+    {
+        WithTask($"Sicherer Zustand {code}=0 V", handle =>
+        {
+            _api.CreateAOVoltageChan(handle, code, -AoRange, AoRange);
+            _api.WriteAnalogScalar(handle, 0, 2);
+            return 0;
+        });
+        channelWritten?.Invoke(code, 0);
+    }
+
+    private void WriteSafeDigital(string line, string value, Action<string, double>? channelWritten)
+    {
+        byte state = value == "1" ? (byte)1 : (byte)0;
+        WithTask($"Sicherer Zustand {line}={value}", handle =>
+        {
+            _api.CreateDOChan(handle, line);
+            _api.WriteDigitalLines(handle, [state], 2);
+            return 0;
+        });
+        channelWritten?.Invoke(line, state);
+    }
 
     private static void TrySafeOutput(Action action, List<Exception> errors)
     {

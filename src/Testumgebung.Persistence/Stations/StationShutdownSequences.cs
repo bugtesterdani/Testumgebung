@@ -76,18 +76,33 @@ public sealed partial class StationCoordinator
         if (step.Art == ShutdownStepKind.Warten) return ShutdownSequenceRunner.Execute(step, null, "", token, checkAccess: checkAccess);
         var id = StepDevice(station, step);
         var key = DevicePool.InstanceKey(setup.Device(id)!, station.Name);
+        Pool.RegisterOutputLimits(setup);
         var adapter = Pool.BeginSequenceAccess(setup, station.Name, id, project ?? _shutdownProject);
         try
         {
+            Pool.ConfigureOutputWatchdog(setup, station.Name, setup.Device(id)!, adapter);
             if (project is not null) EnsureTestProfile(setup, id, project, adapter);
             if (project is not null && adapter is Testumgebung.Hardware.SimulationAdapter simulation)
                 foreach (var assignment in station.Resources.Where(resource => resource.Device == id))
                     if (Pool.FirstConfiguration(simulation, assignment.Channel))
                         StationHardware.Configure(simulation, assignment, project, new Random(1), 1);
             var channel = step.Art == ShutdownStepKind.GeraetSicher ? "" : station.Resources.First(resource => resource.Name == step.Ressource).Channel;
-            return ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess);
+            var binding = ShutdownWriteBinding(setup, station, step, adapter, channel);
+            var result = ShutdownSequenceRunner.Execute(step, adapter, channel, token, measured, checkAccess, binding,
+                (safe, ct) => Pool.ApplySafeStateAsync(key, safe, ct));
+            return result;
         }
         finally { Pool.EndShutdown(key); }
+    }
+
+    private ResourceBinding? ShutdownWriteBinding(StationSetup setup, StationConfig station, ShutdownStep step, IHardwareAdapter adapter, string channel)
+    {
+        if (step.Art != ShutdownStepKind.Setzen) return null;
+        var assignment = station.Resources.First(resource => resource.Name == step.Ressource);
+        return new ResourceBinding(step.Ressource, adapter, channel, false)
+        {
+            Station = station.Name, OutputActivity = Pool.OutputActivity(setup, station.Name, assignment)
+        };
     }
 
     private static void EnsureTestProfile(StationSetup setup, string id, TestProject project, IHardwareAdapter adapter)

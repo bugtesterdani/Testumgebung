@@ -160,6 +160,12 @@ public interface IWaveformOutputAdapter
     Task StopAsync(string channel, CancellationToken cancellationToken);
 }
 
+/// <summary>Optional channel-specific start reporting, invoked after each successful physical enable command.</summary>
+public interface IChannelAwareWaveformOutputAdapter
+{
+    Task StartAsync(string channel, Action<string> outputEnabled, CancellationToken cancellationToken);
+}
+
 public sealed class OutputSequenceException(string message) : Exception(message);
 
 public static class OutputSuitability

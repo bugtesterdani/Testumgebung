@@ -242,7 +242,7 @@ public sealed class AssignmentRow : ObservableObject
             if (value is null || value.Id == Assignment.Device) return;
             Assignment.Device = value.Id;
             if (value.Shared) Assignment.RequiresLock = true; // gemeinsames Gerät nur mit Sperre
-            OnPropertiesChanged(nameof(Device), nameof(RequiresLock), nameof(Adapter), nameof(ChannelChoices), nameof(Unit));
+            OnPropertiesChanged(nameof(Device), nameof(RequiresLock), nameof(Adapter), nameof(ChannelChoices), nameof(Unit), nameof(CanEditOutputLimit));
             _owner.Edited();
         }
     }
@@ -252,7 +252,7 @@ public sealed class AssignmentRow : ObservableObject
     public string Channel
     {
         get => Assignment.Channel;
-        set { if (value is not null && Assignment.Channel != value) { Assignment.Channel = value.Trim(); OnPropertiesChanged(nameof(Channel), nameof(Unit)); _owner.Edited(); } }
+        set { if (value is not null && Assignment.Channel != value) { Assignment.Channel = value.Trim(); OnPropertiesChanged(nameof(Channel), nameof(Unit), nameof(CanEditOutputLimit)); _owner.Edited(); } }
     }
 
     public bool RequiresLock
@@ -260,6 +260,33 @@ public sealed class AssignmentRow : ObservableObject
         get => Assignment.RequiresLock;
         set { if (Assignment.RequiresLock != value) { Assignment.RequiresLock = value; OnPropertyChanged(); _owner.Edited(); } }
     }
+
+    public bool CanEditOutputLimit => _owner.CanEditShutdown && (_owner.WritableOutput(Assignment) || Assignment.MaxEinschaltdauer.HasValue || Assignment.EinWenn.HasValue);
+
+    public string OutputLimitText
+    {
+        get => Assignment.MaxEinschaltdauer?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "";
+        set
+        {
+            if (!_owner.CanEditShutdown || (!_owner.WritableOutput(Assignment) && !string.IsNullOrWhiteSpace(value))) return;
+            Assignment.MaxEinschaltdauer = ParseOptional(value);
+            OnPropertiesChanged(nameof(OutputLimitText), nameof(CanEditOutputLimit)); _owner.Edited();
+        }
+    }
+
+    public string OutputThresholdText
+    {
+        get => Assignment.EinWenn?.ToString(System.Globalization.CultureInfo.CurrentCulture) ?? "";
+        set
+        {
+            if (!_owner.CanEditShutdown || (!_owner.WritableOutput(Assignment) && !string.IsNullOrWhiteSpace(value))) return;
+            Assignment.EinWenn = ParseOptional(value);
+            OnPropertyChanged(); _owner.Edited();
+        }
+    }
+
+    private static double? ParseOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null :
+        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out var number) ? number : double.NaN;
 
     public string Unit => _owner.UnitOf(Assignment);
 
@@ -278,7 +305,7 @@ public sealed class AssignmentRow : ObservableObject
         set => SetProperty(ref _statusKind, value);
     }
 
-    internal void RaiseAll() => OnPropertiesChanged(nameof(Name), nameof(Device), nameof(Adapter), nameof(Channel), nameof(RequiresLock), nameof(Unit), nameof(ChannelChoices));
+    internal void RaiseAll() => OnPropertiesChanged(nameof(Name), nameof(Device), nameof(Adapter), nameof(Channel), nameof(RequiresLock), nameof(Unit), nameof(ChannelChoices), nameof(CanEditOutputLimit), nameof(OutputLimitText), nameof(OutputThresholdText));
 }
 
 /// <summary>Benötigte Ressource einer Gruppe am gewählten Prüfplatz.</summary>

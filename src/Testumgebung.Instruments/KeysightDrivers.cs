@@ -196,13 +196,46 @@ public sealed class KeysightE36300Supply : ScpiInstrument
 /// FREQ = Frequenz setzen / messen, CURR = Strombegrenzung setzen / Strom messen, POW = Wirkleistung messen,
 /// OUT = Ausgang 0/1. Option „Bereich“ (155 oder 310) wird vor dem ersten Einschalten gesetzt.
 /// </summary>
-public sealed class KeysightAc6800Source : ScpiInstrument
+public sealed class KeysightAc6800Source : ScpiInstrument, IOutputWatchdogConfigurable
 {
     public const string AdapterName = "Keysight AC6800B AC-Quelle";
     public static readonly string[] Models = ["AC6801B", "AC6802B", "AC6803B", "AC6804B"];
 
     private readonly InstrumentOptions _options;
     private bool _initialized;
+    private int _watchdogSeconds;
+    private int _watchdogArmed;
+
+    // Keysight AC6800B Operating and Service Guide, p. 148: I/O watchdog, whole seconds 1..3600.
+    public void ConfigureOutputWatchdog(string channel, double seconds)
+    {
+        if (Models.Contains(Model, StringComparer.OrdinalIgnoreCase) && channel.Equals("OUT", StringComparison.OrdinalIgnoreCase)
+            && seconds > 0 && seconds <= 3599)
+            Volatile.Write(ref _watchdogSeconds, (int)Math.Ceiling(seconds + 1));
+    }
+
+    private async Task ArmWatchdogAsync(CancellationToken ct)
+    {
+        var delay = Volatile.Read(ref _watchdogSeconds);
+        if (delay == 0 || Volatile.Read(ref _watchdogArmed) == 2) return;
+        var identity = await Session.IdentifyAsync(ct).ConfigureAwait(false);
+        if (!Models.Any(model => SameModel(model, identity.Model)))
+            throw new InstrumentException($"Geräte-Watchdog: tatsächliches Modell {identity.Model} nicht verifiziert.");
+        await Session.WriteAsync($"OUTP:PROT:WDOG:DEL {delay}", ct).ConfigureAwait(false);
+        Volatile.Write(ref _watchdogArmed, 1); // A failed response can still mean the command reached the device.
+        await Session.WriteAsync("OUTP:PROT:WDOG ON", ct).ConfigureAwait(false);
+        if (await Session.QueryDoubleAsync("OUTP:PROT:WDOG:DEL?", ct).ConfigureAwait(false) != delay ||
+            await Session.QueryDoubleAsync("OUTP:PROT:WDOG?", ct).ConfigureAwait(false) != 1)
+            throw new InstrumentException("Geräte-Watchdog konnte nicht bestätigt werden.");
+        Volatile.Write(ref _watchdogArmed, 2);
+    }
+
+    private async Task DisarmWatchdogAsync(CancellationToken ct)
+    {
+        if (Volatile.Read(ref _watchdogArmed) == 0) return;
+        await Session.WriteAsync("OUTP:PROT:WDOG OFF", ct).ConfigureAwait(false);
+        Volatile.Write(ref _watchdogArmed, 0);
+    }
 
     public KeysightAc6800Source(string model, ScpiSession session, InstrumentOptions? options = null) : base(AdapterName, model, session)
     {
@@ -239,6 +272,8 @@ public sealed class KeysightAc6800Source : ScpiInstrument
     protected override async Task WriteChannelAsync(InstrumentChannel channel, double value, CancellationToken ct)
     {
         await InitAsync(ct).ConfigureAwait(false);
+        if (channel.Name == "OUT" && value >= .5) await ArmWatchdogAsync(ct).ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
         var command = channel.Name switch
         {
             "VOLT" => $"VOLT {Scpi.N(value)}",
@@ -247,9 +282,14 @@ public sealed class KeysightAc6800Source : ScpiInstrument
             _ => $"OUTP {Scpi.OnOff(value)}",
         };
         await Session.WriteAsync(command, ct).ConfigureAwait(false);
+        if (channel.Name == "OUT" && value < .5) await DisarmWatchdogAsync(ct).ConfigureAwait(false);
     }
 
-    public override Task SafeStateAsync(CancellationToken cancellationToken) => Session.WriteAsync("OUTP OFF", SafeToken(cancellationToken));
+    public override async Task SafeStateAsync(CancellationToken cancellationToken)
+    {
+        await Session.WriteAsync("OUTP OFF", SafeToken(cancellationToken)).ConfigureAwait(false);
+        await DisarmWatchdogAsync(SafeToken(cancellationToken)).ConfigureAwait(false);
+    }
 }
 
 // =====================================================================================================================
@@ -263,7 +303,7 @@ public sealed class KeysightAc6800Source : ScpiInstrument
 /// ergeben sich aus Minimum/Maximum der Kurve (keine Skalierung der Werte, nur Darstellung im Gerät).
 /// Option „Last“: 50 (Standard) oder HighZ (Ausgangsbereich verdoppelt sich).
 /// </summary>
-public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdapter
+public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdapter, IChannelAwareWaveformOutputAdapter
 {
     public const string AdapterName = "Keysight 33500B/33600A Generator";
     public const string OutputChannel = "ARB";
@@ -420,7 +460,13 @@ public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdap
         }
     }
 
-    public async Task StartAsync(string channel, CancellationToken cancellationToken)
+    public Task StartAsync(string channel, CancellationToken cancellationToken)
+        => StartCoreAsync(channel, null, cancellationToken);
+
+    public Task StartAsync(string channel, Action<string> outputEnabled, CancellationToken cancellationToken)
+        => StartCoreAsync(channel, outputEnabled, cancellationToken);
+
+    private async Task StartCoreAsync(string channel, Action<string>? outputEnabled, CancellationToken cancellationToken)
     {
         CheckOutput(channel);
         OutputCurve curve;
@@ -431,7 +477,11 @@ public sealed class Keysight33500Generator : ScpiInstrument, IWaveformOutputAdap
             curve = _inDevice;
         }
         foreach (var data in curve.Channels)
-            await Session.WriteAsync($"OUTP{_map[data.Id]} ON", cancellationToken).ConfigureAwait(false);
+        {
+            var output = _map[data.Id];
+            await Session.WriteAsync($"OUTP{output} ON", cancellationToken).ConfigureAwait(false);
+            outputEnabled?.Invoke($"CH{output}:OUT");
+        }
         lock (_gate) _state = OutputState.Running;
     }
 

@@ -13,6 +13,20 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class SafeStateIsolationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unconfirmed_shutdown_does_not_erase_output_time(bool emergency)
+    {
+        var coordinator = Coordinator(new Driver(_ => throw new IOException("defekt")), new Driver(_ => Task.CompletedTask));
+        var failed = coordinator.Pool.Outputs.Register("d0", "OUT", "Platz", "r0", 3, null);
+        var healthy = coordinator.Pool.Outputs.Register("d1", "OUT", "Platz", "r1", 3, null);
+        failed.Written("Platz", "r0", 1); healthy.Written("Platz", "r1", 1);
+        var problems = emergency ? coordinator.SafeStateAllEmergency() : await coordinator.SafeStateAsync("Platz");
+        Assert.Single(problems);
+        Assert.True(failed.IsOn);
+        Assert.False(healthy.IsOn);
+    }
     [Fact]
     public async Task Emergency_three_phase_failure_keeps_every_phase_error()
     {

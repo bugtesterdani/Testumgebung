@@ -97,6 +97,10 @@ public static class InstrumentCatalog
 
     public static bool IsCommunication(string adapter) => CommunicationAdapters.Contains(adapter);
 
+    /// <summary>Protocol operations are not scalar/curve output commands and do not expose a trackable output state.</summary>
+    public static bool IsProtocolAdapter(string adapter) => AdapterKinds.GetValueOrDefault(adapter, AdapterKind.Unknown) is
+        AdapterKind.Stream or AdapterKind.Remote or AdapterKind.Modbus or AdapterKind.Can or AdapterKind.Lin or AdapterKind.OpcUa;
+
     public static InstrumentFamily? Family(string adapter) => Families.FirstOrDefault(instrumentFamily => instrumentFamily.Adapter == adapter);
 
     private enum AdapterKind { Unknown, DaqIo, Dmm, Supply, AcSource, ThreePhase, Generator, Scope, Daqmx, DaqmxReplica, Stream, Remote, Modbus, Can, Lin, OpcUa, Chroma, Eaq }

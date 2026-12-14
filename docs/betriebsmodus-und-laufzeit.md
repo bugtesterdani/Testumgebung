@@ -257,3 +257,51 @@ Jeder Schritt erscheint im Stationsprotokoll. Die Abschaltdiagnostik des Laufend
 als `Diagnostic` mit Ergebnis und gegebenenfalls Messwert angehängt, bevor dieses gespeichert wird. Frühere
 Prüflingsergebnisse werden spätestens beim Start des nächsten Prüflings weitergegeben. Start-/App-Abschaltungen
 ohne zugehörigen Prüflingslauf erzeugen keine künstlichen Prüfergebnisse.
+
+## Maximale Einschaltdauer je Ausgang (P3-2)
+
+Unter **Prüfplatzkonfiguration → Geräte und Signale** kann eine Person mit Recht **Verwalten**
+für jeden schreibbaren Kanal die Spalten **Max. Ein [s]** und **Ein wenn >** einstellen.
+Leer in der ersten Spalte bedeutet keine Zeitüberwachung. Ein positiver Wert bis 2147483647 s
+aktiviert die Überwachung. Ist die zweite Spalte leer, gilt ein erfolgreicher Schreibwert
+ungleich 0 als „ein“; andernfalls nur ein Wert strikt größer als der angegebenen Schwelle
+(in der Einheit des Kanals). Für Schaltausgänge die tatsächliche Ausgangsfreigabe (z. B.
+`CH1:OUT`) überwachen, nicht den Spannungssollwert `CH1`, der auch bei ausgeschaltetem
+Netzteil gesetzt bleiben kann. Bei einer Kurvenausgabe zählt ein erfolgreicher Start unabhängig
+von der Schwelle; ein erfolgreicher Stopp beendet die Überwachung der Kurvenausgabe.
+
+Beispiel in der rechnerlokalen `pruefplaetze.json`:
+
+```json
+{ "name": "PrueflingVersorgung", "device": "netzteil", "channel": "CH1:OUT",
+  "requiresLock": true, "maxEinschaltdauer": 3 }
+```
+
+Im Prüfplatzbetrieb mit Gerätepool wird die Zeit mit einer monotonen Uhr nach einem erfolgreichen Host-Schreibzugriff erfasst. Reine Projekt- und Bibliotheks-Simulationen ohne Prüfplatz-Gerätesteuerung haben keine realen Ausgänge.
+Erneutes Einschalten oder Schreiben eines anderen Ein-Werts startet die Zeit **nicht** neu.
+Auch Codebausteine mit Host-Schreibzugriffen, Kurvenstart/-stopp und Abschaltsequenzen
+werden berücksichtigt. Gemeinsame Geräte und Namen für denselben konfigurierten Kanal
+verwenden dieselbe Zeit; lokale Simulationen bleiben getrennt. Haben mehrere Zuordnungen
+auf denselben physischen Kanal ein Limit, müssen diese einschließlich Ein-Bedingung
+übereinstimmen. Das Speichern widersprüchlicher Werte wird verweigert. Änderungen sind
+im Audit-Log nachvollziehbar. Die Konfiguration kann nicht ausgetauscht werden, solange
+ein überwachter Kanal noch als eingeschaltet gilt.
+
+Bei 80 % erscheint (soweit die 250-ms-Abtastung den Bereich erfasst) einmal je
+Einschaltvorgang ein Hinweis im Stationsprotokoll. An der Grenze löst der unabhängige
+Watchdog die PC-weite Notabschaltung aus, auch bei Pause, Debug-Pause, Werkerdialog,
+Abschaltsequenz oder ohne laufende Prüfung. Die Meldung nennt den auslösenden Namen,
+Prüfplatz, Dauer und Limit. Erst ein erfolgreicher Aus-Schreibzugriff, Kurvenstopp oder
+bestätigter sicherer Zustand setzt die entsprechende Zeit zurück; ein fehlgeschlagener
+Abschaltversuch gilt nicht als Bestätigung. Bleibt ein abgelaufenes Limit unbestätigt, löst die Überwachung nach einer Quittierung erneut aus.
+
+**Grenzen:** Das Limit ist eine softwareseitige Überwachung erfolgreicher, über den Host
+vermittelter Befehle, keine direkte Strom- oder Spannungsmessung. Ein externer Prozess,
+direkte VISA-/Socket-Zugriffe (auch aus Codebausteinen), Gerätebedienung am Frontpanel
+und Gerätefehler sind nicht vollständig erfasst. Bei einem nicht bestätigten Einschaltbefehl
+kann das Gerät bereits eingeschaltet sein. Ein noch versorgtes Gerät nach einem Kurvenstopp
+(z. B. ein DAQ-Ausgang, der seinen letzten Wert hält) muss ausdrücklich in den sicheren
+Zustand gebracht werden. Reaktionszeit des Watchdogs und Dauer des Abschaltversuchs sind
+nicht gleichbedeutend mit dem tatsächlichen Strom-Abschaltzeitpunkt. Für Schäden oder
+Gefahren durch zu lange Energiezufuhr ist eine unabhängige, hardwareseitige Zeit-/Energiegrenze
+und sichere Abschaltung erforderlich. Geräteinterne Möglichkeiten siehe [Geräte](geraete.md#einschaltdauer-und-geräteinterner-watchdog-p3-2).

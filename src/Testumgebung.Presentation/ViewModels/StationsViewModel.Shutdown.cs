@@ -97,7 +97,7 @@ public sealed partial class StationsViewModel
         RefreshShutdownCommands();
     }
     internal void RefreshShutdownTestHint() => OnPropertyChanged(nameof(ShutdownNeedsTest));
-    public void RefreshShutdownAvailability() { OnPropertiesChanged(nameof(CanEditShutdown), nameof(CanTestShutdown)); RefreshShutdownCommands(); }
+    public void RefreshShutdownAvailability() { OnPropertiesChanged(nameof(CanEditShutdown), nameof(CanTestShutdown)); foreach (var row in Rows) row.RaiseAll(); RefreshShutdownCommands(); }
     private void RefreshShutdownCommands()
     {
         foreach (var command in new[] { AddShutdownStepCommand, RemoveShutdownStepCommand, DuplicateShutdownStepCommand, MoveShutdownUpCommand,
@@ -179,6 +179,22 @@ public sealed partial class StationsViewModel
         ShutdownAudited?.Invoke(actor, "Abschaltsequenz getestet", $"{station}; {report.Time:O}; Notfallmodus={report.EmergencyMode}; {ShutdownTestStatus}; " + string.Join("; ", report.Steps));
         if (_draft.Station(station) is { } config) config.AbschaltsequenzTestHash = _coordinator.Setup.Station(station)?.AbschaltsequenzTestHash;
     }
+    private void AuditOutputLimitChanges(StationSetup before, StationSetup after)
+    {
+        static string Snapshot(StationConfig? station) => JsonSerializer.Serialize(station?.Resources
+            .Where(resource => resource.MaxEinschaltdauer.HasValue || resource.EinWenn.HasValue)
+            .Select(resource => new { resource.Name, resource.Device, resource.Channel, resource.MaxEinschaltdauer, resource.EinWenn })
+            .OrderBy(resource => resource.Name).ToArray());
+        foreach (var station in before.Stations.Select(station => station.Name).Union(after.Stations.Select(station => station.Name)))
+        {
+            var oldLimits = Snapshot(before.Station(station));
+            var newLimits = Snapshot(after.Station(station));
+            if (oldLimits == newLimits || (oldLimits is "null" or "[]") && (newLimits is "null" or "[]")) continue;
+            ShutdownAudited?.Invoke(_wearResetUser?.Invoke() ?? Environment.UserName, "Einschaltdauer geändert",
+                $"{station}: {oldLimits} → {newLimits}");
+        }
+    }
+
     private void AuditShutdownChanges(StationSetup before, StationSetup after)
     {
         foreach (var removed in before.Stations.Where(station => station.Abschaltsequenz is not null && after.Station(station.Name) is null))

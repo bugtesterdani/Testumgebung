@@ -239,6 +239,10 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         }
     }
 
+    internal void ReportOutputWarning(Testumgebung.Hardware.OutputOnSnapshot notice)
+        => AddProtocol(new(DateTimeOffset.Now, ProtocolKind.Info, "Einschaltdauer", "—", "", "", null,
+            $"{notice.Resource}: {notice.Elapsed.TotalSeconds:0.###} s von {notice.LimitSeconds:0.###} s (80 % erreicht)."));
+
     public string Name { get; }
     internal void RefreshShutdownUntestedHint() => OnPropertyChanged(nameof(ShutdownUntestedHint));
     public string? ShutdownUntestedHint => _coordinator?.Setup is { } setup && setup.Station(Name) is { } station &&

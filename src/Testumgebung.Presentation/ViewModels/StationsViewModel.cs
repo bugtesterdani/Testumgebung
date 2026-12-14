@@ -200,7 +200,7 @@ public sealed partial class StationsViewModel : ObservableObject
         var station = new StationConfig { Name = StationSetup.StationName(index) };
         // Zuordnung des gewählten Prüfplatzes übernehmen (lokale Geräte bekommen eigene Instanzen, gemeinsame bleiben gemeinsam)
         var template = Station?.Resources ?? StationSetup.Suggest(Project, []).ToList();
-        station.Resources.AddRange(template.Select(assignment => new ResourceAssignment { Name = assignment.Name, Device = assignment.Device, Channel = assignment.Channel, RequiresLock = assignment.RequiresLock }));
+        station.Resources.AddRange(template.Select(assignment => new ResourceAssignment { Name = assignment.Name, Device = assignment.Device, Channel = assignment.Channel, RequiresLock = assignment.RequiresLock, MaxEinschaltdauer = assignment.MaxEinschaltdauer, EinWenn = assignment.EinWenn }));
         _draft.Stations.Add(station);
         StationNames.Add(station.Name);
         SelectedStation = station.Name;
@@ -276,6 +276,7 @@ public sealed partial class StationsViewModel : ObservableObject
             var before = _coordinator.Setup;
             _coordinator.Replace(setup, () => _store?.Save(setup));
             AuditShutdownChanges(before, setup);
+            AuditOutputLimitChanges(before, setup);
             _coordinator.IsSuggestion = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

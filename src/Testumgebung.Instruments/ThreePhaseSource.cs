@@ -13,7 +13,7 @@ namespace Testumgebung.Instruments;
 /// <c>L1:VOLT</c>, <c>L2:FREQ</c>, …; ohne Präfix oder mit <c>ALLE:</c> wird auf alle drei Phasen gewirkt (Schreiben an alle,
 /// Lesen von L1). Ressource: drei durch „;“ getrennte Adressen; Phasenlage über Optionen informativ.
 /// </summary>
-public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter
+public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter, IOutputWatchdogConfigurable, IChannelAwareWriteAdapter
 {
     public void Preempt(string reason)
     {
@@ -68,6 +68,14 @@ public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter
         return index >= 0 ? (index, rest) : (-1, channel);
     }
 
+    public void ConfigureOutputWatchdog(string channel, double seconds)
+    {
+        var (phase, inner) = Split(channel);
+        if (phase < 0)
+            foreach (var component in _phases.OfType<IOutputWatchdogConfigurable>()) component.ConfigureOutputWatchdog(inner, seconds);
+        else if (_phases[phase] is IOutputWatchdogConfigurable component) component.ConfigureOutputWatchdog(inner, seconds);
+    }
+
     public ChannelCapabilities GetCapabilities(string channel)
     {
         var (phase, inner) = Split(channel);
@@ -80,15 +88,28 @@ public sealed class ThreePhaseAcSource : IInstrumentDriver, IPreemptibleAdapter
         return _phases[phase < 0 ? 0 : phase].ReadAsync(inner, cancellationToken); // „ALLE“/ohne Präfix liest L1
     }
 
-    public async Task WriteAsync(string channel, double value, CancellationToken cancellationToken)
+    public Task WriteAsync(string channel, double value, CancellationToken cancellationToken)
+        => WriteCoreAsync(channel, value, null, cancellationToken);
+
+    public Task WriteAsync(string channel, double value, Action<string> channelWritten, CancellationToken cancellationToken)
+        => WriteCoreAsync(channel, value, channelWritten, cancellationToken);
+
+    private async Task WriteCoreAsync(string channel, double value, Action<string>? channelWritten, CancellationToken cancellationToken)
     {
         var (phase, inner) = Split(channel);
         if (phase >= 0)
         {
-            await _phases[phase].WriteAsync(inner, value, cancellationToken).ConfigureAwait(false);
+            await WritePhaseAsync(phase, inner, value, channelWritten, cancellationToken).ConfigureAwait(false);
             return;
         }
-        foreach (var iInstrumentDriver in _phases) await iInstrumentDriver.WriteAsync(inner, value, cancellationToken).ConfigureAwait(false);
+        for (var index = 0; index < _phases.Length; index++)
+            await WritePhaseAsync(index, inner, value, channelWritten, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task WritePhaseAsync(int phase, string channel, double value, Action<string>? channelWritten, CancellationToken cancellationToken)
+    {
+        await _phases[phase].WriteAsync(channel, value, cancellationToken).ConfigureAwait(false);
+        channelWritten?.Invoke($"{Phases[phase]}:{channel}");
     }
 
     public Task SafeStateAsync(CancellationToken cancellationToken)
