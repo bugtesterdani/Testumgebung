@@ -18,6 +18,7 @@ public sealed class OutputOnTracker(TimeProvider? clock = null)
     public IEnumerable<OutputOnChannel> Channels => _channels.Select(entry => entry.Value);
 
     public bool HasActive => _channels.Any(entry => entry.Value.IsOn);
+    public bool HasTrackedForDevice(string device) => _channels.Keys.Any(key => key.Device == device);
     public bool HasActiveForDevice(string device) => _channels.Any(entry => entry.Key.Device == device && entry.Value.IsOn);
     public bool HasExpired => Channels.Any(channel => channel.Snapshot() is { } active && active.Elapsed.TotalSeconds >= active.LimitSeconds);
 
@@ -107,5 +108,22 @@ public sealed class MappedOutputOnGroup(IReadOnlyDictionary<string, OutputOnChan
     public void CurveChannelEnabled(string station, string resource, string channel)
     {
         if (channels.TryGetValue(channel, out var output)) output.CurveChanged(station, resource, true);
+    }
+}
+
+
+/// <summary>DAQ waveform starts energize selected physical channels; stopping the task does not guarantee zero volts.</summary>
+public sealed class DaqWaveformOutputActivity(OutputOnTracker tracker, string device, string aggregateChannel) : IOutputActivity
+{
+    public void Written(string station, string resource, double value)
+        => tracker.Find(device, aggregateChannel)?.Written(station, resource, value);
+
+    public void CurveChanged(string station, string resource, bool on)
+        => tracker.Find(device, aggregateChannel)?.CurveChanged(station, resource, on);
+
+    public void CurveChannelEnabled(string station, string resource, string channel)
+    {
+        tracker.Find(device, channel.ToUpperInvariant())?.CurveChanged(station, resource, true);
+        CurveChanged(station, resource, true);
     }
 }

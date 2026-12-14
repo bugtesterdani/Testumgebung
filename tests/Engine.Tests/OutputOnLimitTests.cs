@@ -762,4 +762,67 @@ public sealed class OutputOnLimitTests
         Assert.Equal(ResultRating.Pass, Assert.Single(run.Steps("curve")).Rating);
         pool.Reset();
     }
+
+    [Theory]
+    [InlineData("L1", null, true, false, false)]
+    [InlineData("L2", null, true, false, false)]
+    [InlineData("L1", "L1=Dev1/ao1;L2=Dev1/ao0", false, false, false)]
+    [InlineData("L1", "L1=Dev1/ao1;L2=Dev1/ao0", false, true, true)]
+    [InlineData("L2", null, false, true, false)]
+    public async Task Daqmx_curve_start_shares_selected_physical_output_timers(string selected, string? map,
+        bool monitorFirst, bool monitorGroup, bool alreadyOn)
+    {
+        var clock = new Clock();
+        var setup = Setup(false);
+        setup.Stations.RemoveAt(1);
+        var config = setup.Devices[0];
+        config.Adapter = DaqmxDevice.AdapterName;
+        config.Model = "USB-6211";
+        config.Resource = "Dev1";
+        if (map is not null) config.Options = new() { ["Kurvenkanäle"] = map };
+        setup.Stations[0].Resources = [
+            new() { Name = "curve", Device = "d", Channel = "AO", MaxEinschaltdauer = monitorGroup ? 3 : null },
+            new() { Name = "first", Device = "d", Channel = "Dev1/ao0", MaxEinschaltdauer = monitorFirst ? 3 : null },
+            new() { Name = "second", Device = "d", Channel = "Dev1/ao1", MaxEinschaltdauer = 3 }
+        ];
+        var coordinator = new StationCoordinator(setup, new ResourceManager(), outputTimeProvider: clock);
+        var simulator = new SimulatedDaqmxApi(false);
+        using var driver = new DaqmxDevice("Dev1", simulator, new InstrumentOptions(config.Options));
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add("d", driver);
+        var registry = coordinator.BuildRegistry("A", new TestProject(Test(Group("loop"))));
+        var first = coordinator.Pool.Outputs.Find("d", "DEV1/AO0");
+        var second = coordinator.Pool.Outputs.Find("d", "DEV1/AO1")!;
+        var group = coordinator.Pool.Outputs.Find("d", "AO");
+        var secondSelected = map is not null || selected == "L2";
+        if (alreadyOn)
+        {
+            await registry.Resolve("second").WriteAsync(1, default);
+            clock.Advance(1);
+        }
+        var curve = new OutputCurve("c", 1000, null, [new(selected, "V", [1d, 2d])]);
+        var work = new StepDefinition("curve", "curve", new DelegateAction(async ctx =>
+        {
+            await ctx.CurveOutputAsync("curve", CurveCommand.Load, curve);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Transfer, null);
+            Assert.Equal(alreadyOn, coordinator.Pool.Outputs.HasActive);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Start, null);
+            Assert.Equal(secondSelected, second.IsOn);
+            if (first is not null) Assert.Equal(!secondSelected, first.IsOn);
+            if (group is not null) Assert.True(group.IsOn);
+            if (alreadyOn) Assert.Equal(1, second.Snapshot()!.Elapsed.TotalSeconds);
+            clock.Advance(3);
+            Assert.True(coordinator.Pool.Outputs.HasExpired);
+            await ctx.CurveOutputAsync("curve", CurveCommand.Stop, null);
+            // DAQmx stop can leave the last voltage on the physical channel.
+            Assert.Equal(secondSelected, second.IsOn);
+            if (first is not null) Assert.Equal(!secondSelected, first.IsOn);
+            if (group is not null) Assert.False(group.IsOn);
+            return StepOutcome.Pass();
+        }));
+        var run = new TestRun(Test(Group("loop").Add(work)), new() { Hardware = registry });
+        await run.RunAsync().Within();
+        Assert.Equal(ResultRating.Pass, Assert.Single(run.Steps("curve")).Rating);
+        Assert.Empty(await coordinator.SafeStateAsync("A"));
+        Assert.False(coordinator.Pool.Outputs.HasActive);
+    }
 }
