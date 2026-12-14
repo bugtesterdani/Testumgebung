@@ -35,8 +35,9 @@ public sealed partial class ShellViewModel
                 }
                 catch (Exception ex) { Emergency.LogSafetyError(ex); }
                 finally { Emergency.Trigger(trip.Cause); }
-            }, rules: [new StepLimitWatchdogRule(), new OutputOnWatchdogRule(Coordinator.Pool.Outputs, notice =>
-                _ui.PostBackground(() => Stations.FirstOrDefault(station => station.Name == notice.Station)?.ReportOutputWarning(notice)))], log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive), emergencyActive: () => Emergency.IsActive);
+            }, rules: [new HardwareHeartbeatWatchdogRule(() => Volatile.Read(ref _hardwareHeartbeat)), new StepLimitWatchdogRule(), new OutputOnWatchdogRule(Coordinator.Pool.Outputs, notice =>
+                _ui.PostBackground(() => Stations.FirstOrDefault(station => station.Name == notice.Station)?.ReportOutputWarning(notice)))], log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive), emergencyActive: () => Emergency.IsActive, monitorIdle: () => Coordinator.HardwareWatchdogEnabled);
+        ConnectHardwareWatchdog();
         _watchdog.Start();
     }
 
@@ -48,7 +49,7 @@ public sealed partial class ShellViewModel
             stack, stack.LastOrDefault(frame => !frame.IsGroup));
     }
 
-    public void StopSafetyWatchdog() => _watchdog?.Dispose();
+    public void StopSafetyWatchdog() { StopHardwareWatchdog(); _watchdog?.Dispose(); }
     /// <summary>Capture the selected run before WPF finishes routing ESC; never abort a replacement run or another selection.</summary>
     public Action? CaptureEscapeAbort() => !Emergency.IsActive && Page is ShellPage.Operator or ShellPage.Debug or ShellPage.Protocol
         && SelectedStation.IsRunning ? SelectedStation.CaptureRunAbort() : null;

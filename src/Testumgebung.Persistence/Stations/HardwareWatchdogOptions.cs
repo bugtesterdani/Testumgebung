@@ -20,7 +20,7 @@ public sealed record HardwareWatchdogOptions
         if (!Aktiv) return;
         if (Halbperiode is < 20 or > 5000 || Abfallzeit is < 20 or > 60000)
             throw new ArgumentException("Hardware-Watchdog: Halbperiode 20–5000 ms, Abfallzeit 20–60000 ms.");
-        if (Herzschlag.Count == 0)
+        if (Herzschlag is not { Count: > 0 })
             throw new ArgumentException("Hardware-Watchdog: mindestens einen Herzschlag-Ausgang konfigurieren.");
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var channel in Herzschlag)
@@ -48,13 +48,17 @@ public sealed record HardwareWatchdogOptions
     {
         if (setup.Device(channel.Geraet) is not { IsSimulation: false } device || string.IsNullOrWhiteSpace(channel.Kanal))
             throw new ArgumentException("Hardware-Watchdog: gültiges digitales Gerät und Kanal angeben.");
+        if (device.Adapter is not (DaqmxDevice.AdapterName or InstrumentCatalog.DaqmxReplica or DaqModels.LabJack or DaqModels.RedLab or DaqModels.Simulation))
+            throw new ArgumentException("Hardware-Watchdog: nur digitale DAQ-Kanäle werden unterstützt.");
         return device;
     }
 
     private static string PhysicalKey(StationSetup setup, HardwareWatchdogChannel channel)
     {
         var device = setup.Device(channel.Geraet)!;
-        return $"{device.Adapter}|{device.Resource}|{channel.Kanal}".ToUpperInvariant();
+        return device.Adapter is DaqmxDevice.AdapterName or InstrumentCatalog.DaqmxReplica
+            ? $"{device.Adapter}|{channel.Kanal}".ToUpperInvariant()
+            : $"{device.Adapter}|{device.Resource}|{channel.Kanal}".ToUpperInvariant();
     }
 
     public void ValidateChannels(Func<string, IReadOnlyList<InstrumentChannel>?> channels)

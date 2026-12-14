@@ -22,6 +22,7 @@ public partial class MainWindow
         {
             var project = await ResolveStartupProjectAsync();
             await _coordinator.InitializeSafeStateAsync(project);
+            if (!_closing) await Shell.InitializeHardwareWatchdogAsync();
             var incomplete = _services.Pipeline.Journal?.FindIncomplete().Count ?? 0;
             foreach (var station in Shell.Stations) station.RefreshStartupSafety(incomplete);
             if (!_closing) { SetWorkspaceEnabled(true); LifecycleOverlay.Visibility = Visibility.Collapsed; }
@@ -37,7 +38,14 @@ public partial class MainWindow
     private void ForceShutdown(object sender, RoutedEventArgs args) => _forceShutdown.TrySetResult();
 
     internal bool EmergencyShutdown(Exception? cause = null)
-        => RuntimeShutdown.Emergency(() => Task.FromResult(_coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(2.5))), _emergencyLog, cause);
+    {
+        Shell.RequestHardwareWatchdogStop();
+        return RuntimeShutdown.Emergency(() =>
+        {
+            if (_coordinator.HardwareWatchdogEnabled) Shell.StopHardwareWatchdog();
+            return Task.FromResult(_coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(2.5)));
+        }, _emergencyLog, cause);
+    }
 
     internal void EndSession()
     {
@@ -51,6 +59,7 @@ public partial class MainWindow
         e.Cancel = true;
         if (_closing || !CanClose()) return;
         _closing = true;
+        Shell.RequestHardwareWatchdogStop();
         ShutdownResult result;
         try { result = await CompleteShutdownAsync(); }
         catch (Exception ex)
@@ -81,6 +90,7 @@ public partial class MainWindow
         LifecycleForceButton.Visibility = Visibility.Visible;
         LifecycleForceButton.Focus();
         var stations = Shell.Stations.ToArray();
+        if (_coordinator.HardwareWatchdogEnabled) await Task.Run(Shell.StopHardwareWatchdog);
         var shutdown = new RuntimeShutdown(
             () => RequestAllAborts(stations),
             () => Task.WhenAll(stations.Select(station => station.WaitForCompletionAsync()).Append(_startupTask)),

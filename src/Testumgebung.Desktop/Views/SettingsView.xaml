@@ -71,6 +71,22 @@
                             </ItemsControl>
                             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,8"
                                        Text="Sekunden: 1–3600; Karenz und Prozess-Gnadenfrist 0–300. Das Gesamtbudget muss zwei Gerätebudgets, die Prozess-Gnadenfrist und eine Sekunde Reserve abdecken. Laufende Prüfungen behalten ihre Startwerte. Die automatische Überwachung der Oberfläche und Abbruch-Eskalation sind noch nicht aktiv."/>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · Hardware-Watchdog (optional)" Margin="0,18,0,8"/>
+                            <CheckBox x:Name="HardwareWatchdogCheck" Content="Hardware-Watchdog aktivieren" IsChecked="{Binding HardwareWatchdogActive}"/>
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,4,0,8"
+                                       Text="Ohne Hardware-Watchdog endet der Software-Schutz mit dem Prozess. Nach einem Absturz oder Task-Manager-Kill erfolgt der nächste softwareseitige Abschaltversuch erst beim Programmstart."/>
+                            <StackPanel IsEnabled="{Binding HardwareWatchdogActive}">
+                                <TextBlock Style="{StaticResource Label}" Text="Herzschlag-Ausgänge (Geräte-ID=DO-Kanal, je Zeile)"/>
+                                <TextBox x:Name="HardwareWatchdogOutputsBox" Text="{Binding HardwareWatchdogOutputs, UpdateSourceTrigger=LostFocus}" AcceptsReturn="True" MinHeight="60" AutomationProperties.Name="Herzschlag-Ausgänge"/>
+                                <TextBlock Style="{StaticResource Label}" Text="Halbperiode [ms] (20–5000)" Margin="0,8,0,0"/>
+                                <TextBox Text="{Binding HardwareWatchdogHalfPeriod, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Hardware-Watchdog Halbperiode"/>
+                                <TextBlock Style="{StaticResource Label}" Text="Rückmeldung optional (Geräte-ID=DI-Kanal)" Margin="0,8,0,0"/>
+                                <TextBox Text="{Binding HardwareWatchdogFeedback, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Hardware-Watchdog Rückmeldung"/>
+                                <CheckBox Content="Bereit bei Pegel 1 (sonst 0)" IsChecked="{Binding HardwareWatchdogReadyLevel}" Margin="0,8,0,0"/>
+                                <CheckBox Content="Selbsttest beim Start (mit Rückmeldung)" IsChecked="{Binding HardwareWatchdogSelfTest}"/>
+                                <TextBlock Style="{StaticResource Label}" Text="Abfallzeit [ms] (20–60000)" Margin="0,8,0,0"/>
+                                <TextBox Text="{Binding HardwareWatchdogDropTime, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Hardware-Watchdog Abfallzeit"/>
+                            </StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · Abschaltsequenz je Prüfplatz" Margin="0,18,0,8"/>
                             <TextBlock Style="{StaticResource Label}" Text="Prüfplatz"/>
                             <ComboBox ItemsSource="{Binding StationNames}" SelectedItem="{Binding SelectedStation}" IsEnabled="{Binding CanEditShutdown}" AutomationProperties.Name="Prüfplatz für Abschaltsequenz"/>

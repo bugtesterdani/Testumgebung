@@ -246,3 +246,5 @@ nicht gegen fortlaufende I/O bei einem logischen Fehler. Eine verriegelte Schutz
 wird nicht automatisch gelöscht; den Fehler am Gerät prüfen und quittieren. Limits
 außerhalb des belegten Gerätebereichs bleiben PC-seitig wirksam. Eine unabhängige
 Zeitabschaltung muss im realen Aufbau separat nachgewiesen werden.
+
+Siehe auch [optionaler Hardware-Watchdog](hardware-watchdog.md) für PC-weite Herzschlag-Ausgänge, Rückmeldung und Selbsttest.

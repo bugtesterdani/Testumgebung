@@ -178,4 +178,29 @@ public sealed class SafetyWatchdogTests
         Assert.False(actual.IsAlive);
         Assert.Throws<ObjectDisposedException>(watchdog.Start);
     }
+
+    [Fact]
+    public void Hardware_health_requires_fresh_input_and_watchdog_progress_even_when_idle()
+    {
+        var clock = new Clock();
+        var dispatcher = new Dispatcher();
+        var emergency = false;
+        using var watchdog = new SafetyWatchdog(dispatcher, () => [], _ => { }, clock,
+            emergencyActive: () => emergency, monitorIdle: () => true);
+        var timeout = TimeSpan.FromSeconds(5);
+        watchdog.Check();
+        Assert.False(watchdog.IsHealthy(timeout));
+        dispatcher.Answer(); watchdog.Check();
+        Assert.True(watchdog.IsHealthy(timeout));
+        clock.Advance(2);
+        Assert.False(watchdog.IsHealthy(timeout));
+        watchdog.Check(); dispatcher.Answer(); watchdog.Check();
+        Assert.True(watchdog.IsHealthy(timeout));
+        clock.Advance(5); watchdog.Check();
+        Assert.False(watchdog.IsHealthy(timeout));
+        dispatcher.Answer(); watchdog.Check();
+        Assert.True(watchdog.IsHealthy(timeout));
+        emergency = true;
+        Assert.False(watchdog.IsHealthy(timeout));
+    }
 }

@@ -36,6 +36,9 @@ public sealed class SafetyWatchdog : IDisposable
     private readonly IReadOnlyList<ISafetyWatchdogRule> _rules;
     private readonly IEscapeKeySource? _escape;
     private readonly Func<bool>? _emergencyActive;
+    private readonly Func<bool>? _monitorIdle;
+    private sealed record Health(long Checked, ProbeAnswer Answer);
+    private Health? _health;
     private readonly EscapeSafetyStateMachine _escapeState;
     private sealed record ProbeAnswer(long Probe, long Time);
     private ProbeAnswer _answer = new(0, 0);
@@ -50,7 +53,7 @@ public sealed class SafetyWatchdog : IDisposable
     public SafetyWatchdog(IUiDispatcher dispatcher, Func<IReadOnlyList<SafetyRunSnapshot>> readRuns,
         Action<SafetyWatchdogTrip> trip, TimeProvider? timeProvider = null,
         IReadOnlyList<ISafetyWatchdogRule>? rules = null, Action<Exception>? log = null, IEscapeKeySource? escape = null,
-        Func<bool>? emergencyActive = null)
+        Func<bool>? emergencyActive = null, Func<bool>? monitorIdle = null)
     {
         _dispatcher = dispatcher;
         _readRuns = readRuns;
@@ -59,6 +62,7 @@ public sealed class SafetyWatchdog : IDisposable
         _rules = rules ?? [];
         _escape = escape;
         _emergencyActive = emergencyActive;
+        _monitorIdle = monitorIdle;
         _escapeState = new(_clock);
         _log = log ?? (error => System.Diagnostics.Trace.TraceError(error.ToString()));
     }
@@ -87,24 +91,30 @@ public sealed class SafetyWatchdog : IDisposable
     /// <summary>Single monitoring iteration; deterministic with an injected monotonic TimeProvider.</summary>
     public void Check()
     {
+        CheckCore();
+        Volatile.Write(ref _health, new(_clock.GetTimestamp(), Volatile.Read(ref _answer)));
+    }
+
+    public bool IsHealthy(TimeSpan uiTimeout)
+    {
+        var health = Volatile.Read(ref _health);
+        return Volatile.Read(ref _disposed) == 0 && health is { Answer.Probe: > 0 }
+            && _emergencyActive?.Invoke() != true
+            && _clock.GetElapsedTime(health.Checked) < TimeSpan.FromSeconds(1.5)
+            && _clock.GetElapsedTime(health.Answer.Time) < uiTimeout;
+    }
+
+    private void CheckCore()
+    {
         if (Volatile.Read(ref _disposed) != 0) return;
         var now = _clock.GetTimestamp();
         if (CheckEscape()) return;
-        var independentCause = _rules.Where(rule => rule.MonitorWhenIdle)
-            .Select(rule => rule.Evaluate([], _clock.GetUtcNow())).FirstOrDefault(cause => cause is not null);
-        if (independentCause is not null)
-        {
-            // An unresolved expired output may not silently pass after acknowledgement.
-            // The emergency coordinator latches synchronously and releases only on acknowledgement.
-            if (_emergencyActive is null ? !_fired : !_emergencyActive())
-                Fire(independentCause, TimeSpan.Zero);
-            return;
-        }
+        if (CheckIndependentRules()) return;
         var runs = _readRuns();
         var active = runs.Where(run => !run.Paused).ToArray();
         if (active.Length == 0)
         {
-            if (_escape is null) _pendingProbe = 0;
+            if (_escape is null && _monitorIdle?.Invoke() != true) _pendingProbe = 0;
             else CheckInput([], now);
             if (runs.Count == 0) _fired = false;
             return;
@@ -114,6 +124,17 @@ public sealed class SafetyWatchdog : IDisposable
         foreach (var rule in _rules.Where(rule => !rule.MonitorWhenIdle))
             if (rule.Evaluate(active, _clock.GetUtcNow()) is { } cause) { Fire(cause, TimeSpan.Zero); return; }
         CheckInput(active, now);
+    }
+
+    private bool CheckIndependentRules()
+    {
+        var cause = _rules.Where(rule => rule.MonitorWhenIdle)
+            .Select(rule => rule.Evaluate([], _clock.GetUtcNow())).FirstOrDefault(candidate => candidate is not null);
+        if (cause is null) return false;
+        // The emergency coordinator latches synchronously and releases only on acknowledgement.
+        if (_emergencyActive is null ? !_fired : !_emergencyActive())
+            Fire(cause, TimeSpan.Zero);
+        return true;
     }
 
     private bool CheckAbort(IEnumerable<SafetyRunSnapshot> runs)

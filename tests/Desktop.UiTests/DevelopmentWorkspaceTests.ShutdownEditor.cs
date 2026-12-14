@@ -18,12 +18,13 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.True(shell.CanManage);
         shell.Page = ShellPage.Settings;
         var page = shell.StationsPage;
-        page.ShutdownEnabled = true;
-        page.AddShutdownStepCommand.Execute(null);
-        var row = Assert.Single(page.ShutdownSteps);
         var window = Sta.ShowHost(view);
         try
         {
+            VerifyHardwareWatchdogEditor(shell, view, dispatcher);
+            page.ShutdownEnabled = true;
+            page.AddShutdownStepCommand.Execute(null);
+            var row = Assert.Single(page.ShutdownSteps);
             var grid = Assert.IsType<DataGrid>(view.FindName("ShutdownSequenceGrid"));
             grid.BringIntoView();
             grid.SelectedItem = row;
@@ -42,6 +43,25 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Same(row, grid.SelectedItem);
         }
         finally { window.Close(); }
+    }
+
+    private static void VerifyHardwareWatchdogEditor(ShellViewModel shell, SettingsView view, Dispatcher dispatcher)
+    {
+        var checkbox = Assert.IsType<CheckBox>(view.FindName("HardwareWatchdogCheck"));
+        Assert.False(checkbox.IsChecked);
+        var outputs = Assert.IsType<TextBox>(view.FindName("HardwareWatchdogOutputsBox"));
+        Assert.False(outputs.IsEnabled);
+        checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, true);
+        Sta.Flush(dispatcher);
+        Assert.True(shell.StationsPage.HardwareWatchdogActive);
+        Assert.True(outputs.IsEnabled);
+        outputs.SetCurrentValue(TextBox.TextProperty, "daq=Dev1/port1/line0");
+        outputs.GetBindingExpression(TextBox.TextProperty)!.UpdateSource();
+        Assert.Equal("daq", Assert.Single(shell.StationsPage.Draft.Sicherheit.HardwareWatchdog.Herzschlag).Geraet);
+        checkbox.SetCurrentValue(CheckBox.IsCheckedProperty, false);
+        Sta.Flush(dispatcher);
+        Assert.False(outputs.IsEnabled);
+        shell.StationsPage.DiscardCommand.Execute(null);
     }
 
     private static void VerifyOutputLimitControls(ShellViewModel shell, Dispatcher dispatcher)

@@ -144,6 +144,7 @@ public sealed partial class StationCoordinator
         {
             EndStationShutdown(station);
             if (problems.Count > 0) { _shutdownProblems[station] = problems; _shutdownAcknowledgements.Remove(station); }
+            RefreshHardwareWatchdogSafetyBlock();
         }
         SafetyChanged?.Invoke(station);
     }

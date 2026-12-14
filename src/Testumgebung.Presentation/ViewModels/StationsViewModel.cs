@@ -146,6 +146,7 @@ public sealed partial class StationsViewModel : ObservableObject
         Check();
         OnPropertiesChanged(nameof(SelectedStation), nameof(SourceText));
         NotifyWatchdogSettings();
+        NotifyHardwareWatchdogSettings();
         NotifyReferenceSettings();
         ReloadWearCounters();
         ReloadShutdown();
@@ -277,6 +278,7 @@ public sealed partial class StationsViewModel : ObservableObject
             _coordinator.Replace(setup, () => _store?.Save(setup));
             AuditShutdownChanges(before, setup);
             AuditOutputLimitChanges(before, setup);
+            AuditHardwareWatchdogChanges(before, setup);
             _coordinator.IsSuggestion = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

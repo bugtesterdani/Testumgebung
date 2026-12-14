@@ -293,6 +293,8 @@ public sealed class StationSetupStore(string path)
     public void Save(StationSetup setup)
     {
         setup.ValidateSafety();
+        try { setup.Sicherheit.HardwareWatchdog.ValidateChannels(id => setup.Device(id) is { } device ? StationHardware.ChannelsOf(device) : null); }
+        catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
         var temp = Path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(setup, Json));
