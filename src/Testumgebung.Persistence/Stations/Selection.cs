@@ -71,6 +71,15 @@ public sealed class SelectionConfig
     /// <summary>Eigener Auswahlablauf: Projektdatei (.tproj.json) mit dem Baustein „Test auswählen“.</summary>
     public string? CustomProject { get; set; }
 
+    /// <summary>
+    /// Festes Prüfprogramm (Name des Ablaufs): „Start“ führt es direkt aus, ohne FA- bzw. Kennungsabfrage und ohne
+    /// Zuordnung. Leer = normale Auswahl.
+    /// </summary>
+    public string? FixedTest { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool UsesFixedTest => !string.IsNullOrWhiteSpace(FixedTest);
+
     public bool Enabled => UseManual || UseRules || UseCustom;
 }
 

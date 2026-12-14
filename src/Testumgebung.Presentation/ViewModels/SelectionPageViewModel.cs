@@ -189,7 +189,7 @@ public sealed class SelectionPageViewModel : ObservableObject
         IsDirty = false;
         Error = null;
         _simulation = null;
-        OnPropertiesChanged(nameof(UseSelection), nameof(OrderSession), nameof(UseManual), nameof(UseRules), nameof(UseCustom), nameof(NoMatchMessage),
+        OnPropertiesChanged(nameof(UseSelection), nameof(OrderSession), nameof(UseManual), nameof(UseRules), nameof(UseCustom), nameof(UseFixedTest), nameof(FixedTest), nameof(NoMatchMessage),
             nameof(AlternativeText), nameof(CustomProject), nameof(MethodsText), nameof(TestNames), nameof(Tests));
         RaiseSimulation();
     }
@@ -205,6 +205,32 @@ public sealed class SelectionPageViewModel : ObservableObject
     {
         get => _draft.OrderSession;
         set { if (_draft.OrderSession != value) { _draft.OrderSession = value; OnPropertyChanged(); Edited(); } }
+    }
+
+    /// <summary>FA-Abfrage überspringen: „Start“ führt direkt das gewählte Prüfprogramm aus.</summary>
+    public bool UseFixedTest
+    {
+        get => _draft.FixedTest is not null;
+        set
+        {
+            if (UseFixedTest == value) return;
+            _draft.FixedTest = value ? TestNames.FirstOrDefault() ?? "" : null;
+            OnPropertiesChanged(nameof(UseFixedTest), nameof(FixedTest));
+            Edited();
+        }
+    }
+
+    public string FixedTest
+    {
+        get => _draft.FixedTest ?? "";
+        set
+        {
+            var name = (value ?? "").Trim();
+            if (_draft.FixedTest is null || _draft.FixedTest == name) return;
+            _draft.FixedTest = name;
+            OnPropertyChanged();
+            Edited();
+        }
     }
 
     public bool UseManual
@@ -226,6 +252,7 @@ public sealed class SelectionPageViewModel : ObservableObject
     }
 
     public string MethodsText => !_useSelection ? "Keine Auswahl: der Prüfplatz prüft den geöffneten bzw. freigegebenen Ablauf."
+        : _draft.UsesFixedTest ? $"Ohne FA-Abfrage: „Start“ führt direkt „{_draft.FixedTest}“ aus."
         : !_draft.Enabled ? "Keine Methode aktiv – kein Start möglich."
         : "Reihenfolge: " + string.Join(" → ", new[] { _draft.UseCustom ? "eigener Auswahlablauf" : null, _draft.UseRules ? "Kennungsregeln" : null, _draft.UseManual ? "manuelle Auswahl" : null }.OfType<string>());
 
@@ -369,18 +396,23 @@ public sealed class SelectionPageViewModel : ObservableObject
             Error = "Nicht gespeichert: Während einer Prüfung kann die Prüfplatzkonfiguration nicht geändert werden.";
             return;
         }
-        if (_useSelection && !_draft.Enabled)
+        if (_useSelection && UseFixedTest && !_draft.UsesFixedTest)
+        {
+            Error = "Für den Start ohne FA-Abfrage ein festes Prüfprogramm wählen.";
+            return;
+        }
+        if (_useSelection && !_draft.UsesFixedTest && !_draft.Enabled)
         {
             Error = "Mindestens eine Auswahlmethode aktivieren oder die Auswahl für diesen Prüfplatz ausschalten.";
             return;
         }
-        if (_useSelection && _draft.UseCustom && string.IsNullOrWhiteSpace(_draft.CustomProject))
+        if (_useSelection && !_draft.UsesFixedTest && _draft.UseCustom && string.IsNullOrWhiteSpace(_draft.CustomProject))
         {
             Error = "Für den eigenen Auswahlablauf eine Projektdatei wählen.";
             return;
         }
         var bad = _draft.Rules.Where(selectionRule => string.IsNullOrWhiteSpace(selectionRule.Pattern) || string.IsNullOrWhiteSpace(selectionRule.Test)).ToList();
-        if (_useSelection && _draft.UseRules && bad.Count > 0)
+        if (_useSelection && !_draft.UsesFixedTest && _draft.UseRules && bad.Count > 0)
         {
             Error = "Jede Regel braucht ein Kennungsmuster und eine Testkennung.";
             return;

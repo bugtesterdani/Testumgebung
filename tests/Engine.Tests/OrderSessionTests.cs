@@ -131,6 +131,30 @@ public sealed class OrderSessionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Festes_Pruefprogramm_startet_beim_ersten_Start_ohne_FA_Abfrage()
+    {
+        var project = Program();
+        var setup = StationSetup.Default(project, 1);
+        setup.Stations[0].Selection = new SelectionConfig { FixedTest = project.Definition.Name };
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: project, clock: SystemClock.Instance,
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+        Assert.False(station.Selection.ShowPanel);
+        Assert.True(station.CanStart);
+        var session = station.StartAsync();
+        await ui.Until(() => station.ActiveContent is { IsAwaiting: true, Title: "scan" }, "Seriennummer");
+        Assert.False(station.Selection.IsActive);
+        Assert.True(station.IsRunning);
+        station.RequestAbort();
+        await session.Within();
+        await station.WaitForCompletionAsync().Within();
+        ui.Pump();
+        Assert.False(station.IsRunning);
+        Assert.False(station.Selection.ShowPanel);
+    }
+
     [SqliteFact]
     public async Task Datenbank_speichert_Auftrag_und_Seriennummer_auch_nach_Schemamigration()
     {

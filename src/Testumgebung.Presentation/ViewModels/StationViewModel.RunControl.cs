@@ -37,6 +37,12 @@ public sealed partial class StationViewModel
             await Selection.StartSelectedAsync().ConfigureAwait(true);
             return;
         }
+        if (PairContext is null && SelectionConfig is { UsesFixedTest: true } fixedSelection)
+        {
+            if (BlockProductionForReference()) return;
+            await StartFixedProgramAsync(fixedSelection).ConfigureAwait(true);
+            return;
+        }
         if (SelectionConfig is { Enabled: true })
         {
             Selection.Activate();
@@ -45,6 +51,34 @@ public sealed partial class StationViewModel
         }
         if (BlockProductionForReference()) return;
         await StartStationProgramAsync().ConfigureAwait(true);
+    }
+
+    private bool _loadingFixedProgram;
+
+    /// <summary>Festes Prüfprogramm ohne FA-Abfrage starten; im Auftragsmodus bleibt es eine durchgehende Prüfsitzung.</summary>
+    private async Task StartFixedProgramAsync(SelectionConfig config)
+    {
+        if (_loadingFixedProgram) return;
+        var emergencyGeneration = _coordinator?.EmergencyGeneration;
+        TestProject project;
+        ReleaseInfo? release;
+        _loadingFixedProgram = true;
+        try
+        {
+            await RefreshProgramSourcesAsync().ConfigureAwait(true);
+            var test = TestSelector.Resolve(AvailableTests(), config.FixedTest!, null)
+                ?? throw new InvalidOperationException($"Festes Prüfprogramm „{config.FixedTest}“ ist für diesen Platz nicht verfügbar.");
+            (project, release) = await LoadTestAsync(test).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is ProjectFormatException or ReleasePackageException or InvalidOperationException)
+        {
+            Error = ex.Message;
+            return;
+        }
+        finally { _loadingFixedProgram = false; }
+        if (EmergencyChanged(emergencyGeneration)) return;
+        if (config.OrderSession && !Selection.ValidateOrderProgram(project)) return;
+        await RunProjectAsync(project, release, null, null, orderSession: config.OrderSession).ConfigureAwait(true);
     }
 
     private async Task StartStationProgramAsync(ReferenceRunRequest? reference = null)

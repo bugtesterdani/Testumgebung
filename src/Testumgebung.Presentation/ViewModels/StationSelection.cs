@@ -27,7 +27,7 @@ public sealed partial class StationViewModel
     /// <summary>Konfiguration der Auswahl (Prüfplatzkonfiguration); null = ohne Auswahl.</summary>
     internal SelectionConfig? SelectionConfig => _coordinator?.Setup.Station(Name)?.Selection;
 
-    public bool UsesSelection => SelectionConfig is { Enabled: true };
+    public bool UsesSelection => SelectionConfig is { Enabled: true, UsesFixedTest: false };
 
     internal IUiDispatcher Ui => _ui;
 
@@ -144,7 +144,7 @@ public sealed class StationSelectionViewModel : ObservableObject
     }
 
     /// <summary>Panel sichtbar: aktiv und gerade kein Prüfling in Prüfung.</summary>
-    public bool OrderSession => _station.PairContext is not null || _station.SelectionConfig is { Enabled: true, OrderSession: true };
+    public bool OrderSession => _station.PairContext is not null || _station.SelectionConfig is { Enabled: true, OrderSession: true, UsesFixedTest: false };
     public bool ShowPanel => (_isActive || OrderSession) && _station.CanBeginRun;
     public bool ShowOrderField => !OrderSession;
     public bool CanEditScan => !_busy && !_starting && !_orderRunActive && _station.CanBeginRun;
@@ -273,7 +273,7 @@ public sealed class StationSelectionViewModel : ObservableObject
     /// <summary>„Start“ ohne laufende Auswahl: Erfassung öffnen.</summary>
     public void Activate()
     {
-        if (_station.PairContext is null && _station.SelectionConfig is not { Enabled: true }) return;
+        if (_station.PairContext is null && !_station.UsesSelection) return;
         IsActive = true;
         Kennung = "";
         SetOutcome(null);
@@ -380,7 +380,7 @@ public sealed class StationSelectionViewModel : ObservableObject
         finally { completion.TrySetResult(); }
     }
 
-    private bool ValidateOrderProgram(TestProject project)
+    internal bool ValidateOrderProgram(TestProject project)
     {
         var duts = project.Definition.Loop.Descendants().OfType<GroupDefinition>().Where(group => group.IsDutRun).ToList();
         if (duts.Count == 0 || duts.Any(dut => !dut.Variables.Any(variable => variable.Name == dut.DutIdVariable && variable.Type == VarType.String)))
