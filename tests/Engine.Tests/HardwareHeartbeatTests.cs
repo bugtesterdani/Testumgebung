@@ -288,4 +288,29 @@ public sealed class HardwareHeartbeatTests
         }
         finally { shell.StopSafetyWatchdog(); }
     }
+
+    [Fact]
+    public void Optional_configuration_round_trips_and_old_configuration_remains_disabled()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "tu-heartbeat-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new StationSetupStore(Path.Combine(directory, "stations.json"));
+            Directory.CreateDirectory(directory);
+            File.WriteAllText(store.Path, "{\"format\":1,\"sicherheit\":{}}");
+            Assert.False(store.Load()!.Sicherheit.HardwareWatchdog.Aktiv);
+            var setup = StationSetup.Default(new TestProject(Test(Group("loop"))), 1);
+            setup.Devices.Add(new() { Id = "daq", Name = "DAQ", Adapter = InstrumentCatalog.DaqmxReplica, Resource = "Dev1" });
+            setup.Sicherheit.HardwareWatchdog = Options(true);
+            store.Save(setup);
+            var restored = store.Load()!.Sicherheit.HardwareWatchdog;
+            Assert.True(restored.Aktiv);
+            Assert.Equal(20, restored.Halbperiode);
+            Assert.Equal("Dev1/port1/line0", Assert.Single(restored.Herzschlag).Kanal);
+            Assert.Equal("Dev1/port0/line0", restored.Rueckmeldung!.Kanal);
+            setup.Stations[0].Resources.Add(new() { Name = "R", Device = "daq", Channel = "Dev1/port1/line0" });
+            Assert.Throws<StationSetupException>(() => store.Save(setup));
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
 }
