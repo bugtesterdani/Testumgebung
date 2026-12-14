@@ -39,7 +39,7 @@ freigegebene Versionen werden ausgeführt. Ohne Auftragsmodus gilt der programmi
 Wiederholungen; es wird kein zusätzliches Prüflingslimit gesetzt. In der Ansicht „Zwei Prüfplätze“ bleibt
 der gemeinsame FA Pflicht; ein festes Prüfprogramm am ersten Platz ersetzt nur die Zuordnung nach dem
 FA-Scan (auch wenn alle anderen Auswahlmethoden deaktiviert sind). Beide Seiten prüfen dasselbe Programm
-mit dem eingegebenen gemeinsamen Auftrag und erfassen ihre Seriennummer unabhängig.
+mit dem eingegebenen gemeinsamen Auftrag und erfassen ihre Seriennummer unabhängig. Gut- und Schlechtmuster werden ebenfalls mit dem fest konfigurierten Prüfprogramm geprüft, jeweils als einzelne Referenzprüfung.
 
 
 ## Release-Meldungen nach einem Softwareupdate

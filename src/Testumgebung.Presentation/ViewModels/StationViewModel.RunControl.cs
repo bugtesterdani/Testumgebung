@@ -56,7 +56,7 @@ public sealed partial class StationViewModel
     private bool _loadingFixedProgram;
 
     /// <summary>Festes Prüfprogramm ohne FA-Abfrage starten; im Auftragsmodus bleibt es eine durchgehende Prüfsitzung.</summary>
-    private async Task StartFixedProgramAsync(SelectionConfig config)
+    private async Task StartFixedProgramAsync(SelectionConfig config, ReferenceRunRequest? reference = null)
     {
         if (_loadingFixedProgram) return;
         var emergencyGeneration = _coordinator?.EmergencyGeneration;
@@ -77,12 +77,23 @@ public sealed partial class StationViewModel
         }
         finally { _loadingFixedProgram = false; }
         if (EmergencyChanged(emergencyGeneration)) return;
+        if (reference is not null)
+        {
+            await RunReferenceAsync(project, release, reference, null).ConfigureAwait(true);
+            return;
+        }
         if (config.OrderSession && !Selection.ValidateOrderProgram(project)) return;
         await RunProjectAsync(project, release, null, null, orderSession: config.OrderSession).ConfigureAwait(true);
     }
 
     private async Task StartStationProgramAsync(ReferenceRunRequest? reference = null)
     {
+        // A reference must qualify the same program as the subsequent fixed-program production run.
+        if (reference is not null && SelectionConfig is { FixedTest: not null } fixedSelection)
+        {
+            await StartFixedProgramAsync(fixedSelection, reference).ConfigureAwait(true);
+            return;
+        }
         var emergencyGeneration = _coordinator?.EmergencyGeneration;
         TestProject project;
         ReleaseInfo? release = null;
