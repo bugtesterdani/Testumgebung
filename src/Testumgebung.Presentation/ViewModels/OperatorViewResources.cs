@@ -25,6 +25,23 @@ public sealed class OperatorViewResources
             && uri.UserInfo.Length == 0
             && string.Equals(uri.Host, Origin.Host, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Build a complete offline response without ever falling through to the network.</summary>
+    public OperatorViewResourceResponse Respond(string address, string method)
+    {
+        if (!IsLocal(address))
+            return new(403, "Forbidden", Stream.Null, "text/plain; charset=utf-8");
+        if (method != "GET" && method != "HEAD")
+            return new(405, "Method Not Allowed", Stream.Null, "text/plain; charset=utf-8");
+        if (!TryOpen(address, out var stream, out var contentType))
+            return new(404, "Not Found", Stream.Null, "text/plain; charset=utf-8");
+        if (method == "HEAD")
+        {
+            stream!.Dispose();
+            stream = Stream.Null;
+        }
+        return new(200, "OK", stream!, contentType!);
+    }
+
     public bool TryOpen(string address, out Stream? stream, out string? contentType)
     {
         stream = null;
@@ -52,4 +69,12 @@ public sealed class OperatorViewResources
         stream = new MemoryStream(data, writable: false);
         return true;
     }
+}
+
+/** A response owns its body stream; the browser adapter transfers or disposes it. */
+public sealed record OperatorViewResourceResponse(int StatusCode, string ReasonPhrase, Stream Body, string ContentType)
+    : IDisposable
+{
+    public string Headers => $"Content-Type: {ContentType}\r\nContent-Security-Policy: {OperatorViewResources.ContentSecurityPolicy}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff";
+    public void Dispose() => Body.Dispose();
 }
