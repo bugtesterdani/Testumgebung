@@ -15,6 +15,7 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
     private static Task<CoreWebView2Environment>? _environment;
     private WebView2CompositionControl? _view;
     private bool _disposed;
+    private bool _visibleRequested;
 
     public static bool RuntimeAvailable()
     {
@@ -44,7 +45,8 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
         cancellationToken.ThrowIfCancellationRequested();
         if (!IsRuntimeAvailable) throw new InvalidOperationException("Microsoft Edge WebView2 Runtime fehlt.");
         var resources = new OperatorViewResources(definition);
-        var view = new WebView2CompositionControl { Visibility = Visibility.Hidden };
+        _visibleRequested = true;
+        var view = new WebView2CompositionControl { Visibility = Visibility.Hidden, AllowExternalDrop = false };
         _view = view;
         surface.Content = view;
         try
@@ -61,7 +63,7 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             var core = view.CoreWebView2;
             Configure(core, environment, resources, view);
             core.Navigate(resources.EntryPoint.AbsoluteUri);
-            view.Visibility = Visibility.Visible;
+            view.Visibility = _visibleRequested ? Visibility.Visible : Visibility.Hidden;
         }
         catch
         {
@@ -137,6 +139,7 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
     public void SetVisible(bool visible)
     {
         surface.Dispatcher.VerifyAccess();
+        _visibleRequested = visible;
         if (_view is not null) _view.Visibility = visible ? Visibility.Visible : Visibility.Hidden;
     }
 
@@ -146,7 +149,11 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
         var view = _view;
         _view = null;
         if (ReferenceEquals(surface.Content, view)) surface.Content = null;
-        view?.Dispose();
+        try { view?.Dispose(); }
+        catch (System.Runtime.InteropServices.COMException error)
+        {
+            System.Diagnostics.Trace.TraceWarning($"WebView2 shutdown: {error.Message}");
+        }
     }
 
     public void Dispose()
