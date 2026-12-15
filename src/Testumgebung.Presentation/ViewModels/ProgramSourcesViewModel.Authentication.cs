@@ -108,6 +108,26 @@ public sealed partial class ProgramSourcesViewModel
         using var cancellation = _sourceOperation = new CancellationTokenSource();
         try { await work(cancellation.Token); } finally { _sourceOperation = null; }
     }
+    /// <summary>Read-only remote snapshot into a new local folder; never modifies or publishes a release.</summary>
+    public Task ExportRemoteSourceAsync(string parentDirectory) => Execute(() => RunSourceAsync(async token =>
+    {
+        Require();
+        var source = Selected ?? throw new InvalidOperationException("Quelle auswählen und speichern.");
+        if (!Sources.Contains(source)) throw new InvalidOperationException("Zuerst die gespeicherte Programmquelle auswählen.");
+        using var snapshot = await _hub.Service.SourceProviders.Get(source.Provider).ExportAsync(source, Revision.Trim(), token);
+        _ = new Testumgebung.Persistence.ProjectSerializer().Load(snapshot.ProjectFile);
+        var archive = SourceArchive.Build(snapshot);
+        token.ThrowIfCancellationRequested();
+        var target = Path.Combine(Path.GetFullPath(parentDirectory), "Testumgebung-Quelle-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(target);
+        using var stream = new MemoryStream(archive);
+        using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+        System.IO.Compression.ZipFileExtensions.ExtractToDirectory(zip, target);
+        LocalProject = Path.Combine(target, source.ProjectPath);
+        OnPropertyChanged(nameof(LocalProject));
+        Status = $"Remote-Stand {snapshot.Version.Revision} lokal exportiert: {target}. Keine Freigabe oder Platzzuordnung geändert.";
+    }));
+
     public Task TestConnectionAsync() => Execute(() => RunSourceAsync(async token =>
     {
         Require(); var source = Selected ?? throw new InvalidOperationException("Quelle auswählen und speichern.");

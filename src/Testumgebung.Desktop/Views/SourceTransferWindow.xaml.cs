@@ -7,11 +7,13 @@ public partial class SourceTransferWindow : Window
 {
     private readonly Func<string, bool> _transfer;
     private readonly bool _export;
-    public SourceTransferWindow(bool export, Func<string, bool> transfer)
+    private readonly Func<string?> _failureMessage;
+    public SourceTransferWindow(bool export, Func<string, bool> transfer, Func<string?> failureMessage)
     {
         InitializeComponent();
         _export = export;
         _transfer = transfer;
+        _failureMessage = failureMessage;
         Title = export ? "Anmeldedaten exportieren" : "Anmeldedaten importieren";
         Heading.Text = Title;
         Hint.Text = export
@@ -29,6 +31,6 @@ public partial class SourceTransferWindow : Window
             return;
         }
         if (_transfer(Password.Password)) DialogResult = true;
-        else Error.Text = "Übertragung fehlgeschlagen. Details stehen im Status der Programmquellen.";
+        else Error.Text = _failureMessage() ?? "Übertragung fehlgeschlagen.";
     }
 }

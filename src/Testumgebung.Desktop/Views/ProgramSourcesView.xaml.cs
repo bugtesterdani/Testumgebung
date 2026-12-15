@@ -27,7 +27,7 @@ public partial class ProgramSourcesView : UserControl
         var picker = new Microsoft.Win32.SaveFileDialog { Filter = "Verschlüsselte Anmeldedaten (*.tusourceauth)|*.tusourceauth", DefaultExt = ".tusourceauth", AddExtension = true };
         var owner = Window.GetWindow(this);
         if (picker.ShowDialog(owner) != true) return;
-        new SourceTransferWindow(true, password => model.ExportAuthentication(picker.FileName, password)) { Owner = owner }.ShowDialog();
+        new SourceTransferWindow(true, password => model.ExportAuthentication(picker.FileName, password), () => model.Status) { Owner = owner }.ShowDialog();
     }
     private void OnImportLogin(object sender, RoutedEventArgs eventArgs)
     {
@@ -35,13 +35,19 @@ public partial class ProgramSourcesView : UserControl
         var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Verschlüsselte Anmeldedaten (*.tusourceauth)|*.tusourceauth" };
         var owner = Window.GetWindow(this);
         if (picker.ShowDialog(owner) != true) return;
-        if (new SourceTransferWindow(false, password => model.ImportAuthentication(picker.FileName, password)) { Owner = owner }.ShowDialog() == true
+        if (new SourceTransferWindow(false, password => model.ImportAuthentication(picker.FileName, password), () => model.Status) { Owner = owner }.ShowDialog() == true
             && MessageBox.Show(owner, "Importierte Anmeldung jetzt am Repository prüfen?", "Repository-Anmeldung", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             _ = model.TestConnectionAsync();
     }
     private void OnRemoveLogin(object sender, RoutedEventArgs eventArgs)
     {
         if (DataContext is ProgramSourcesViewModel model) model.RemoveAuthentication();
+    }
+    private async void OnExportRemoteSource(object sender, RoutedEventArgs eventArgs)
+    {
+        if (DataContext is not ProgramSourcesViewModel model) return;
+        var picker = new Microsoft.Win32.OpenFolderDialog { Title = "Zielordner für den lokalen Remote-Export" };
+        if (picker.ShowDialog(Window.GetWindow(this)) == true) await model.ExportRemoteSourceAsync(picker.FolderName);
     }
     private void OnCancelConnection(object sender, RoutedEventArgs eventArgs)
     {

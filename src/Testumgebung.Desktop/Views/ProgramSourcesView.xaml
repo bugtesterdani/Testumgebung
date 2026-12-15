@@ -58,6 +58,8 @@
   <TextBlock Text="{Binding AssignmentText}" TextWrapping="Wrap"/>
   <Separator Margin="0,8"/>
   <TextBlock Text="Lokale Entwicklung – keine Veröffentlichung" FontWeight="SemiBold"/>
+  <Button Content="Remote-Stand lokal exportieren …" Click="OnExportRemoteSource" Style="{StaticResource ToolButton}" HorizontalAlignment="Left"/>
+  <TextBlock Text="Exportiert die oben gewählte Revision (oder aktuellen Remote-Stand) samt Dateien in einen neuen lokalen Ordner. Ändert keine Freigabe." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
   <TextBlock Text="Pfad zur Projektdatei in deiner lokalen Arbeitskopie"/>
   <TextBox Text="{Binding LocalProject, UpdateSourceTrigger=PropertyChanged}"/>
   <Button Content="Lokal im Editor öffnen und an diesem Platz als Entwurf testen" Command="{Binding OpenLocalCommand}" Style="{StaticResource ToolButton}" HorizontalAlignment="Left"/>

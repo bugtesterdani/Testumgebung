@@ -104,4 +104,47 @@ public sealed class SourceAuthenticationTests : IDisposable
         File.WriteAllText(file, "null"); Assert.Throws<IOException>(() => store.Get(source));
         File.WriteAllText(file, "not json"); Assert.Throws<JsonException>(() => store.Get(source));
     }
+    [Theory]
+    [InlineData("Git", SourceLoginMode.GitAccessToken)]
+    [InlineData("Git", SourceLoginMode.GitDeployToken)]
+    [InlineData("SVN", SourceLoginMode.SvnPassword)]
+    public void Portable_profile_is_encrypted_randomized_and_bound_to_source(string provider, SourceLoginMode mode)
+    {
+        var source = Source(provider);
+        var credentials = new SourceCredentials(mode, "transfer-fixture-user", "transfer-fixture-token");
+        const string password = "fixture transport passphrase";
+        var bytes = SourceCredentialTransfer.Export(source, credentials, password);
+        var second = SourceCredentialTransfer.Export(source, credentials, password);
+        Assert.False(bytes.SequenceEqual(second));
+        Assert.DoesNotContain(credentials.Secret, Encoding.UTF8.GetString(bytes));
+        Assert.DoesNotContain(credentials.Username, Encoding.UTF8.GetString(bytes));
+        foreach (var file in new[] { "target-one.json", "target-two.json" })
+        {
+            var target = Path.Combine(_root, file);
+            var protector = new Protector();
+            new SourceCredentialStore(target, protector).Save(source, SourceCredentialTransfer.Import(source, bytes, password), true);
+            var restored = new SourceCredentialStore(target, protector).Get(source)!;
+            Assert.Equal(mode, restored.Mode);
+            Assert.Equal(credentials.Username, restored.Username);
+            Assert.Equal(credentials.Secret, restored.Secret);
+        }
+        Assert.Throws<IOException>(() => SourceCredentialTransfer.Import(source, bytes, "another transport passphrase"));
+        Assert.Throws<IOException>(() => SourceCredentialTransfer.Import(source with { Id = "different" }, bytes, password));
+        Assert.Throws<IOException>(() => SourceCredentialTransfer.Import(source with { Repository = "https://elsewhere.invalid" }, bytes, password));
+        Assert.Throws<IOException>(() => SourceCredentialTransfer.Import(source with { Provider = "Other" }, bytes, password));
+        bytes[^1] ^= 1;
+        Assert.Throws<IOException>(() => SourceCredentialTransfer.Import(source, bytes, password));
+        Assert.Throws<IOException>(() => SourceCredentialTransfer.Import(source, bytes[..10], password));
+    }
+
+    [Fact]
+    public void Portable_profile_rejects_weak_passwords_nonportable_modes_and_oversized_input()
+    {
+        var source = Source();
+        var credentials = new SourceCredentials(SourceLoginMode.GitDeployToken, "user", "secret");
+        Assert.Throws<ArgumentException>(() => SourceCredentialTransfer.Export(source, credentials, "short"));
+        Assert.Throws<ArgumentException>(() => SourceCredentialTransfer.Export(source, new(SourceLoginMode.External), "transport password"));
+        Assert.Throws<ArgumentException>(() => SourceCredentialTransfer.Export(source, new(SourceLoginMode.SvnWindows), "transport password"));
+        Assert.Throws<IOException>(() => SourceCredentialTransfer.Import(source, new byte[SourceCredentialTransfer.MaximumFileBytes + 1], "transport password"));
+    }
 }
