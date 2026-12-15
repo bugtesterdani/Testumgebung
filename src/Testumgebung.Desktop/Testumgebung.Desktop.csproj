@@ -57,4 +57,5 @@
     <Content Include="../../docs/beispiele/*.md" Link="docs/beispiele/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\docs\beispiele\*.tproj.json" Link="docs\beispiele\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="../../build/WindowsProjection.targets" />
 </Project>
