@@ -279,6 +279,47 @@ public sealed class OperatorViewTests : IDisposable
         Assert.NotEmpty(OperatorViewValidation.Validate(new("null", null!)));
     }
 
+    [Fact]
+    public void Clipboard_preserves_embedded_views_across_copy_cut_duplicate_and_projects()
+    {
+        var source = Project();
+        source.Definition.OperatorViews.AddRange([View("used"), View("exit"), View("unused")]);
+        var group = new GroupDefinition("group", "Group").Add(Step("inner", "used"));
+        group.ExitGroup = new GroupDefinition("exit-group", "Exit").Add(Step("exit-step", "exit"));
+        source.Definition.Loop.Add(group);
+        var sourceEditor = new EditorViewModel(source);
+        var duplicate = sourceEditor.Duplicate(sourceEditor.FindNode("inner"));
+        Assert.Equal("used", duplicate!.Step!.OperatorView);
+        Assert.Equal(3, source.Definition.OperatorViews.Count);
+        sourceEditor.Copy(sourceEditor.FindNode("group"));
+        var target = Project();
+        target.Definition.OperatorViews.Add(View("used", "different"));
+        var dialogs = new TransferDialogs { Accept = false };
+        var targetEditor = new EditorViewModel(target, dialogs: dialogs);
+        targetEditor.SelectedNode = targetEditor.FindNode("loop");
+        Assert.Null(targetEditor.Paste());
+        Assert.Single(target.Definition.OperatorViews);
+        Assert.Empty(target.Definition.Loop.Children);
+        Assert.Contains("Namenskonflikt", targetEditor.Notice);
+        dialogs.Accept = true;
+        var pasted = targetEditor.Paste();
+        Assert.NotNull(pasted);
+        Assert.Equal(new[] { "exit", "used" }, target.Definition.OperatorViews.Select(view => view.Name).Order());
+        Assert.Empty(OperatorViewValidation.Errors(target.Definition));
+        Assert.Contains(pasted.Group!.Descendants().OfType<StepDefinition>(), step => step.OperatorView == "exit");
+        sourceEditor.Cut(sourceEditor.FindNode("inner"));
+        Assert.Null(source.Definition.Find("inner"));
+        sourceEditor.SelectedNode = sourceEditor.FindNode("group");
+        Assert.Equal("used", sourceEditor.Paste()!.Step!.OperatorView);
+        // A stale clipboard must never allow a failed copy to delete the wrong step.
+        var wrong = Step("wrong", "missing");
+        source.Definition.Loop.Add(wrong);
+        sourceEditor.RebuildTree();
+        sourceEditor.Cut(sourceEditor.FindNode("wrong"));
+        Assert.Same(wrong, source.Definition.Find("wrong"));
+        Assert.Contains("Werkeransicht", sourceEditor.Notice);
+    }
+
     private sealed class TransferDialogs : Testumgebung.Presentation.Mvvm.IFileDialogService
     {
         public string? Folder { get; set; }
@@ -290,6 +331,7 @@ public sealed class OperatorViewTests : IDisposable
         public string? OpenFolder(string title) => Folder;
         public string? OpenFile(string title, string filter) => File;
         public string? SaveFile(string title, string filter, string suggestedName) => File;
-        public bool ConfirmReplace(string message) => true;
+        public bool Accept { get; set; } = true;
+        public bool ConfirmReplace(string message) => Accept;
     }
 }

@@ -57,6 +57,8 @@ nur nach ausdrücklicher Bestätigung ersetzt. Ablehnen bricht den Import ab,
 ohne das Projekt zu verändern. Kollidierende Baustein- oder Knoten-IDs und
 abweichende DLL-Inhalte werden abgelehnt.
 
+Auch Kopieren, Ausschneiden, Einfügen und Duplizieren von Schritten bzw. Gruppen erhalten die direkt referenzierten HTML-Ansichten. Projektübergreifendes Einfügen übernimmt fehlende Ansichten und fragt bei abweichenden gleichnamigen Dateien vor dem Ersetzen nach.
+
 Ressourcen, Grenzwerte und andere projekt- oder prüfplatzspezifische
 Abhängigkeiten sind weiterhin am Zielprojekt zu prüfen. Ein exportierter
 Baustein ist keine eigenständige produktive Freigabe.

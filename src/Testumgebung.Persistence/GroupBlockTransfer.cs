@@ -41,9 +41,7 @@ public static class GroupBlockTransfer
         var root = package.GroupLibrary.SingleOrDefault(block => block.Id == package.Name)
             ?? throw new ProjectFormatException("Gruppenbaustein-Export enthält keinen Hauptbaustein.");
         EnsureNoBlockConflicts(target, package);
-        var views = new List<OperatorViewDefinition>(target.OperatorViews);
-        foreach (var incoming in package.OperatorViews)
-            MergeView(views, incoming, confirmReplace);
+        var views = OperatorViewTransfer.Merge(target.OperatorViews, package.OperatorViews, confirmReplace);
         var assemblies = new List<ManagedAssembly>(target.Assemblies);
         foreach (var assembly in package.Assemblies)
             MergeAssembly(assemblies, assembly);
@@ -65,19 +63,6 @@ public static class GroupBlockTransfer
         foreach (var block in package.Library)
             if (target.Library.Any(existing => existing.Id == block.Id)) throw new ProjectFormatException($"Codebaustein '{block.Id}' existiert bereits.");
     }
-
-    private static void MergeView(List<OperatorViewDefinition> views, OperatorViewDefinition incoming, Func<string, bool> confirm)
-    {
-        var index = views.FindIndex(view => OperatorViewValidation.SameName(view.Name, incoming.Name));
-        if (index < 0) { views.Add(incoming); return; }
-        if (SameFiles(views[index], incoming)) return;
-        if (!confirm($"Werkeransicht '{incoming.Name}' existiert bereits mit anderem Inhalt. Ersetzen? Auch vorhandene Verwendungen nutzen dann diesen Stand."))
-            throw new ProjectFormatException($"Import abgebrochen: Namenskonflikt bei Werkeransicht '{incoming.Name}'.");
-        views[index] = incoming;
-    }
-
-    private static bool SameFiles(OperatorViewDefinition first, OperatorViewDefinition second)
-        => first.Files.Count == second.Files.Count && first.Files.All(file => second.Files.Any(other => file.Path == other.Path && file.Data.AsSpan().SequenceEqual(other.Data)));
 
     private static void MergeAssembly(List<ManagedAssembly> assemblies, ManagedAssembly incoming)
     {
