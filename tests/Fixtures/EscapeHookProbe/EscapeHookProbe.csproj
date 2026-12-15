@@ -8,4 +8,5 @@
   <ItemGroup>
     <ProjectReference Include="../../../src/Testumgebung.Desktop/Testumgebung.Desktop.csproj" />
   </ItemGroup>
+  <Import Project="../../../build/WindowsProjection.targets" />
 </Project>
