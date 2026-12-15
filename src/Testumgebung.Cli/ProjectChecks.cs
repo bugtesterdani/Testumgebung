@@ -33,7 +33,7 @@ public static class ProjectChecks
         report.Pass(suite, "Projekt laden", $"{project.Definition.Name} v{project.Definition.Version}");
         var cabValid = CheckCabLabels(project, report, suite);
 
-        foreach (var warning in OperatorViewValidation.Warnings(project.Definition)) report.Pass(suite, "Werkeransicht – Warnung", warning);
+        ReportOperatorViewWarnings(project, report, suite);
         var structure = project.Definition.Validate().ToList();
         if (structure.Count > 0) report.Fail(suite, "Ablaufstruktur", string.Join(Environment.NewLine, structure));
         else report.Pass(suite, "Ablaufstruktur");
@@ -71,6 +71,11 @@ public static class ProjectChecks
             report.Fail(suite, "Speichern und erneut laden", ex.Message);
         }
         return (project, structure.Count == 0 && blockErrors.Count == 0 && roundtripValid && cabValid);
+    }
+
+    private static void ReportOperatorViewWarnings(TestProject project, Report report, string suite)
+    {
+        foreach (var warning in OperatorViewValidation.Warnings(project.Definition)) report.Pass(suite, "Werkeransicht – Warnung", warning);
     }
 
     private static bool CheckCabLabels(TestProject project, Report report, string suite)

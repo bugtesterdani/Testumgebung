@@ -71,7 +71,7 @@ public static partial class OperatorViewValidation
         => Path.GetExtension(file.Path).ToLowerInvariant() is ".html" or ".css" or ".js" or ".mjs"
             && ExternalReference().IsMatch(Encoding.UTF8.GetString(file.Data));
 
-    [GeneratedRegex(@"(?:https?://|(?<!:)//[A-Za-z0-9][A-Za-z0-9.-]*(?:[/:?]|\.[A-Za-z]))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:https?://|[""'`(=]\s*//[A-Za-z0-9]|(?<!:)//[A-Za-z0-9][A-Za-z0-9.-]*(?:[/:?]|\.[A-Za-z]))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ExternalReference();
 
     [GeneratedRegex(@"^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:\.|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

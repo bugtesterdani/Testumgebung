@@ -19,10 +19,12 @@ public sealed class ProjectPropertiesViewModel : PropertiesViewModel
     public ProjectPropertiesViewModel(EditorViewModel editor)
     {
         _editor = editor;
+        OperatorViews = new(editor);
         Variables = new VariableListViewModel(editor.Project.Definition.Root, editor.MarkChanged);
     }
 
     public override string Title => "Projekt";
+    public OperatorViewsViewModel OperatorViews { get; }
 
     public string Name => _editor.Project.Definition.Name;
     public string Version => _editor.Project.Definition.Version;

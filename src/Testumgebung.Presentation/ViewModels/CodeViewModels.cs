@@ -721,6 +721,38 @@ public sealed class LibraryViewModel : ObservableObject
     public ObservableCollection<ManagedAssembly> Assemblies { get; } = [];
     public ManagedAssembly? SelectedAssembly { get; set; }
     public RelayCommand ImportAssemblyCommand { get; }
+    public RelayCommand ExportGroupCommand => new(ExportGroup);
+    public RelayCommand ImportGroupCommand => new(ImportGroup);
+
+    private void ExportGroup()
+    {
+        try
+        {
+            var group = SelectedGroup?.Block ?? throw new InvalidOperationException("Gruppenbaustein auswählen.");
+            var path = _editor.Dialogs?.SaveFile("Gruppenbaustein exportieren", "Gruppenbaustein (*.tgroup.json)|*.tgroup.json", group.Id + ".tgroup.json");
+            if (path is null) return;
+            File.WriteAllText(path, GroupBlockTransfer.Export(_editor.Project.Definition, group.Id));
+            Message = "Gruppenbaustein exportiert.";
+        }
+        catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { Message = ex.Message; }
+    }
+
+    private void ImportGroup()
+    {
+        try
+        {
+            var dialogs = _editor.Dialogs;
+            var path = dialogs?.OpenFile("Gruppenbaustein importieren", "Gruppenbaustein (*.tgroup.json)|*.tgroup.json");
+            if (path is null) return;
+            var group = GroupBlockTransfer.Import(_editor.Project.Definition, File.ReadAllText(path), message => dialogs!.ConfirmReplace(message));
+            _editor.RebuildTree();
+            _editor.MarkStructureChanged();
+            _editor.RaiseLibraryChanged();
+            SelectedGroup = GroupBlocks.Single(block => block.Id == group.Id);
+            Message = "Gruppenbaustein importiert.";
+        }
+        catch (Exception ex) when (ex is ProjectFormatException or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException) { Message = ex.Message; }
+    }
     public RelayCommand RemoveAssemblyCommand { get; }
 
     public void ImportAssembly(string path)

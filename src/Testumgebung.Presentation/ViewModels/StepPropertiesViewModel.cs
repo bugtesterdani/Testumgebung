@@ -107,6 +107,17 @@ public sealed class StepPropertiesViewModel : PropertiesViewModel
 
     /// <summary>Filter Anzeige/Datei/Datenbank (Override).</summary>
     public StorageSettingsViewModel Storage { get; }
+    public IReadOnlyList<string> OperatorViewNames => ["", .. _editor.Project.Definition.OperatorViews.Select(view => view.Name).Order(StringComparer.Ordinal)];
+    public string OperatorView
+    {
+        get => OperatorViewNames.FirstOrDefault(name => OperatorViewValidation.SameName(name, Step.OperatorView)) ?? "";
+        set
+        {
+            var next = string.IsNullOrEmpty(value) ? null : value;
+            if (next == Step.OperatorView) return;
+            Step.OperatorView = next; _editor.MarkChanged(); OnPropertyChanged();
+        }
+    }
     public override NodeOptionsViewModel Options { get; }
 
     /// <summary>Werkzeuge für CodeBlocks im Ablauf (Build prüfen, Variablen, Umwandeln).</summary>

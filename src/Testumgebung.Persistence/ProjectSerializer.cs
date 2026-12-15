@@ -88,10 +88,6 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             Description = project.Description,
             LimitSets = project.LimitSets.Count == 0 ? null : project.LimitSets,
             Assemblies = def.Assemblies.Count == 0 ? null : def.Assemblies.OrderBy(managedAssembly => managedAssembly.Name, StringComparer.Ordinal).ToList(),
-            OperatorViews = def.OperatorViews.Count == 0 ? null : def.OperatorViews.OrderBy(view => view.Name, StringComparer.Ordinal)
-                .Select(view => view with { Files = view.Files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray() }).ToList(),
-            ProgramOperatorView = string.IsNullOrEmpty(def.ProgramOperatorView) ? null : def.ProgramOperatorView,
-            ProgramOperatorViewLiveData = def.ProgramOperatorViewLiveData ? null : false,
             Variables = def.Root.Variables.Select(ToDto).ToList(),
             Init = ToDto(def.Init),
             Loop = ToDto(def.Loop),
@@ -120,7 +116,16 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
                 Content = database.Content,
             }).ToList(),
         };
+        WriteOperatorViews(dto, def);
         return JsonSerializer.Serialize(dto, Options);
+    }
+
+    private static void WriteOperatorViews(ProjectDto dto, TestDefinition def)
+    {
+        dto.OperatorViews = def.OperatorViews.Count == 0 ? null : def.OperatorViews.OrderBy(view => view.Name, StringComparer.Ordinal)
+            .Select(view => view with { Files = view.Files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray() }).ToList();
+        dto.ProgramOperatorView = string.IsNullOrEmpty(def.ProgramOperatorView) ? null : def.ProgramOperatorView;
+        dto.ProgramOperatorViewLiveData = def.ProgramOperatorViewLiveData ? null : false;
     }
 
     public TestProject Deserialize(string json) => DeserializeProject(json, null);

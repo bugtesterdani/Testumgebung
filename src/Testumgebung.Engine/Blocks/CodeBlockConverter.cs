@@ -100,6 +100,7 @@ public static partial class CodeBlockConverter
             if (port.Direction == PortDirection.Output) parameters[BlockCatalog.OutputBindingPrefix + port.Name] = port.Name;
         }
         var step = catalog.Create(BlockCatalog.LibraryBlock, codeStep.Id, codeStep.Name, parameters);
+        step.OperatorView = codeStep.OperatorView;
         step.Description = codeStep.Description;
         return (block, step, deps.Warnings);
     }

@@ -5,11 +5,11 @@ $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'KI-Paket benötigt die vierstellige Buildversion.' }
 $base = (Resolve-Path -LiteralPath $Layout).Path
 $out = (Resolve-Path -LiteralPath $Output).Path
-$required = @('LICENSE', 'docs/ki-testprogramme.md', 'docs/ki/bausteinkatalog.json', 'docs/ki/konvertierungsbeispiel.tproj.json')
+$required = @('LICENSE', 'docs/ki-testprogramme.md', 'docs/html-werkeransichten.md', 'docs/ki/bausteinkatalog.json', 'docs/ki/konvertierungsbeispiel.tproj.json')
 foreach ($name in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $base $name) -PathType Leaf)) { throw "KI-Paket: Datei fehlt im Publish-Layout: $name" }
 }
-$files = @('LICENSE', 'docs/ki-testprogramme.md', 'docs/kommandozeile.md', 'docs/handbuch-csharp-dll.md', 'docs/portable-python.md',
+$files = @('LICENSE', 'docs/ki-testprogramme.md', 'docs/html-werkeransichten.md', 'docs/kommandozeile.md', 'docs/handbuch-csharp-dll.md', 'docs/portable-python.md',
     'docs/aktivierung-und-haltepunkte.md', 'docs/live-gruppenergebnis.md', 'docs/visuelle-blockprogrammierung.md', 'docs/knotenansicht.md', 'docs/live-log-und-fortschritt.md', 'docs/dynamische-verbindungen.md', 'docs/parallele-gruppen.md', 'docs/externe-prozesse.md', 'docs/zwei-pruefplaetze.md', 'docs/eigene-geraete.md', 'docs/labjack-redlab.md', 'docs/licensing/labjack-redlab.md') |
     ForEach-Object { Get-Item -LiteralPath (Join-Path $base $_) }
 foreach ($directory in @('docs/ki', 'docs/handbuch', 'docs/beispiele')) {
