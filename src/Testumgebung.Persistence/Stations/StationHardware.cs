@@ -578,6 +578,8 @@ public sealed partial class StationCoordinator
 
     /// <summary>Konfiguration ersetzt (gespeichert).</summary>
     public event Action? SetupChanged;
+    /// <summary>Eine begonnene Konfigurationsübernahme scheiterte; die bisherige Konfiguration bleibt aktiv.</summary>
+    public event Action? SetupReplaceFailed;
     public Action? BeforeSetupReplace { get; set; }
     public Func<string?>? HardwareWatchdogRefusal { get; set; }
     public bool HardwareWatchdogEnabled => Volatile.Read(ref _setup).Sicherheit.HardwareWatchdog.Aktiv;
@@ -589,21 +591,45 @@ public sealed partial class StationCoordinator
     /// <summary>Vor dem Speichern Start-/Abschaltsperren prüfen; bei laufender Prüfung oder Abschaltung nichts persistieren.</summary>
     public void Replace(StationSetup setup, Action? persist)
     {
-        lock (_gate)
+        var restorePrevious = false;
+        try
         {
-            setup.ValidateSafety();
-            if (_shutdownStations.Count > 0) throw new InvalidOperationException("Abschaltsequenz läuft; Konfigurationswechsel gesperrt.");
-            if (EmergencyBlocked) throw new InvalidOperationException("PC-weite Notabschaltung: Konfigurationswechsel bis zur Quittierung gesperrt.");
-            if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");
-            if (_running.Count > 0)
-                throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
-            BeforeSetupReplace?.Invoke();
-            var old = Pool.Detach(persist);
-            _setup = setup;
-            LoadError = null;
-            DevicePool.DisposeDetached(old);
+            lock (_gate)
+            {
+                ValidateReplacement(setup);
+                BeforeSetupReplace?.Invoke();
+                restorePrevious = true;
+                var old = Pool.Detach(persist);
+                _setup = setup;
+                restorePrevious = false;
+                LoadError = null;
+                DevicePool.DisposeDetached(old);
+            }
+        }
+        catch
+        {
+            // Notify only after releasing both coordinator and pool gates. The retained
+            // configuration can then rebind its heartbeat, without hiding the save error.
+            if (restorePrevious) NotifySetupReplaceFailed();
+            throw;
         }
         SetupChanged?.Invoke();
+    }
+
+    private void ValidateReplacement(StationSetup setup)
+    {
+        setup.ValidateSafety();
+        if (_shutdownStations.Count > 0) throw new InvalidOperationException("Abschaltsequenz läuft; Konfigurationswechsel gesperrt.");
+        if (EmergencyBlocked) throw new InvalidOperationException("PC-weite Notabschaltung: Konfigurationswechsel bis zur Quittierung gesperrt.");
+        if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");
+        if (_running.Count > 0)
+            throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
+    }
+
+    private void NotifySetupReplaceFailed()
+    {
+        try { SetupReplaceFailed?.Invoke(); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceError("Konfigurationswechsel fehlgeschlagen (Wiederanlauf): " + ex.Message); }
     }
 
     public HardwareRegistry BuildRegistry(string station, TestProject project, int seed = 1)

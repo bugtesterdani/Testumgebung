@@ -17,12 +17,16 @@ public sealed partial class ShellViewModel
         Coordinator.BeforeSetupReplace = StopHeartbeatBeforeSetupReplace;
         Emergency.StopHardwareHeartbeat = () => Volatile.Read(ref _hardwareHeartbeat)?.Stop();
         Coordinator.StartupAcknowledged += message => _ui.Post(() => { if (_heartbeatInitialized) _ = InitializeHardwareWatchdogAsync(); });
-        Coordinator.SetupChanged += () => _ui.Post(() => { if (_heartbeatInitialized) _ = InitializeHardwareWatchdogAsync(); });
+        Coordinator.SetupChanged += QueueHardwareWatchdogInitialization;
+        Coordinator.SetupReplaceFailed += QueueHardwareWatchdogInitialization;
         Emergency.Changed += () => _ui.Post(() =>
         {
             if (_heartbeatInitialized && !Emergency.IsActive) _ = InitializeHardwareWatchdogAsync();
         });
     }
+
+    private void QueueHardwareWatchdogInitialization()
+        => _ui.Post(() => { if (_heartbeatInitialized) _ = InitializeHardwareWatchdogAsync(); });
 
     private void StopHeartbeatBeforeSetupReplace()
     {

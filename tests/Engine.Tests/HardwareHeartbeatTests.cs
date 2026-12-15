@@ -313,4 +313,73 @@ public sealed class HardwareHeartbeatTests
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
+
+    [Theory]
+    [InlineData("save")]
+    [InlineData("active-output")]
+    [InlineData("emergency")]
+    public async Task Failed_configuration_replacement_restores_retained_heartbeat_unless_emergency(string failure)
+    {
+        var project = new TestProject(Test(Group("loop")));
+        var setup = StationSetup.Default(project, 1);
+        setup.Devices.Add(new() { Id = "daq", Name = "DAQ", Adapter = InstrumentCatalog.DaqmxReplica, Resource = "Dev1" });
+        setup.Sicherheit.HardwareWatchdog = Options();
+        setup.Sicherheit.Notabschaltung = new() { JeGeraet = 1, Gesamtbudget = 3, GnadenfristProzesse = 0 };
+        var coordinator = new StationCoordinator(setup, new ResourceManager());
+        var simulator = new SimulatedDaqmxApi(false);
+        using var driver = new DaqmxDevice("Dev1", simulator);
+        SafeStateIsolationTests.Field<Dictionary<string, IHardwareAdapter>>(coordinator.Pool, "_devices").Add("daq", driver);
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: project, stations: coordinator);
+        shell.StartSafetyWatchdog();
+        try
+        {
+            var startup = shell.InitializeHardwareWatchdogAsync();
+            await ui.Until(() => startup.IsCompleted, "Herzschlag bereit");
+            await startup;
+            Assert.Null(coordinator.HardwareWatchdogRefusal!());
+            var candidate = setup.Clone();
+            candidate.Sicherheit.HardwareWatchdog = new();
+            var notified = 0;
+            var changed = 0;
+            coordinator.SetupReplaceFailed += () => notified++;
+            coordinator.SetupChanged += () => changed++;
+            if (failure == "active-output")
+            {
+                coordinator.Pool.Outputs.Register("daq", "DEV1/AO0", setup.Stations[0].Name, "R", 60, null).Written("", "", 1);
+                Assert.Throws<InvalidOperationException>(() => coordinator.Replace(candidate));
+            }
+            else
+            {
+                var error = new IOException("Datei nicht schreibbar");
+                Assert.Same(error, Assert.Throws<IOException>(() => coordinator.Replace(candidate, () =>
+                {
+                    if (failure == "emergency")
+                        shell.Emergency.Trigger(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "Notabschaltung beim Speichern"));
+                    throw error;
+                })));
+            }
+            Assert.Same(setup, coordinator.Setup);
+            Assert.Same(driver, coordinator.Pool.Adapters["daq"]);
+            Assert.Equal(1, notified);
+            Assert.Equal(0, changed);
+            if (failure == "emergency")
+            {
+                await ui.Until(() => shell.Emergency.Completion?.IsCompleted == true, "Notabschaltung abgeschlossen");
+                Assert.NotNull(coordinator.HardwareWatchdogRefusal!());
+                Assert.Equal(0, simulator.DoValue(0));
+            }
+            else
+            {
+                await ui.Until(() => coordinator.HardwareWatchdogRefusal!() is null, "Alter Herzschlag wieder bereit");
+                Assert.Null(coordinator.TryBeginRun(setup.Stations[0].Name, project.Definition));
+                coordinator.EndRun(setup.Stations[0].Name);
+            }
+        }
+        finally
+        {
+            coordinator.Pool.Outputs.ConfirmSafe("daq");
+            shell.StopSafetyWatchdog();
+        }
+    }
 }
