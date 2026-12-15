@@ -14,6 +14,13 @@ namespace Testumgebung.Desktop.Views;
 public sealed class HtmlOperatorOverlay : DockPanel
 {
     private readonly ContentControl _surface = new();
+    private readonly Grid _body = new();
+    private readonly DockPanel _bar = new() { Background = SystemColors.ControlBrush, Margin = new Thickness(0, 0, 0, 4) };
+    private readonly Func<FrameworkElement> _createPrompt;
+    private readonly Func<FrameworkElement> _createSafety;
+    private FrameworkElement? _prompt;
+    private FrameworkElement? _safety;
+    private bool _safetyOnly;
     private readonly Func<ContentControl, IOperatorViewHost> _createHost;
     private readonly TextBlock _failure = new() { Text = "HTML-Ansicht nicht verfügbar", VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _reload = new() { Content = "Ansicht neu laden", Margin = new Thickness(8, 0, 0, 0) };
@@ -26,11 +33,14 @@ public sealed class HtmlOperatorOverlay : DockPanel
 
     public HtmlOperatorOverlay() : this(surface => new WebViewOperatorHost(surface)) { }
 
-    public HtmlOperatorOverlay(Func<ContentControl, IOperatorViewHost> createHost)
+    public HtmlOperatorOverlay(Func<ContentControl, IOperatorViewHost> createHost,
+        Func<FrameworkElement>? createPrompt = null, Func<FrameworkElement>? createSafety = null)
     {
         _createHost = createHost ?? throw new ArgumentNullException(nameof(createHost));
+        _createPrompt = createPrompt ?? (() => new HtmlOperatorPromptPanel());
+        _createSafety = createSafety ?? (() => new StartupSafetyPanel());
         Visibility = Visibility.Collapsed;
-        var bar = new DockPanel { Background = SystemColors.ControlBrush, Margin = new Thickness(0, 0, 0, 4) };
+        var bar = _bar;
         var abort = new Button { Content = "Werkerabbruch", Padding = new Thickness(12, 4, 12, 4) };
         abort.SetBinding(Button.CommandProperty, new Binding(nameof(StationViewModel.AbortCommand)));
         SetDock(abort, Dock.Right);
@@ -48,7 +58,8 @@ public sealed class HtmlOperatorOverlay : DockPanel
         bar.Children.Add(state);
         SetDock(bar, Dock.Top);
         Children.Add(bar);
-        Children.Add(_surface);
+        _body.Children.Add(_surface);
+        Children.Add(_body);
         _reload.Click += (_, _) => { _failed = false; _definition = null; Refresh(); };
         Loaded += (_, _) =>
         {
@@ -93,6 +104,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
         _station = station;
         _definition = null;
         _failed = false;
+        _safetyOnly = false;
         if (station is not null)
         {
             station.PropertyChanged += StationChanged;
@@ -112,40 +124,95 @@ public sealed class HtmlOperatorOverlay : DockPanel
 
     private void Refresh()
     {
-        // The station safety and native operator interaction always take priority.
         var station = _station;
-        var definition = station?.CurrentHtmlOperatorView;
-        if (definition is null || station is null || _parent?.IsVisible != true || station.StartupBlocked || station.EmergencyBlocked || station.IsAborting)
+        if (station is null || _parent?.IsVisible != true)
         {
-            CloseHost();
-            _definition = null;
-            _failed = false;
-            Visibility = Visibility.Collapsed;
+            ResetNativeDisplay();
             return;
         }
-
+        if (station.StartupBlocked || station.EmergencyBlocked)
+        {
+            if (_definition is not null || _safetyOnly) ShowSafetyOnly();
+            else ResetNativeDisplay();
+            return;
+        }
+        _safetyOnly = false;
+        var definition = station.CurrentHtmlOperatorView;
+        if (definition is null || station.IsAborting)
+        {
+            ResetNativeDisplay();
+            return;
+        }
         if (!ReferenceEquals(definition, _definition))
         {
             CloseHost();
             _definition = definition;
             _failed = false;
         }
-        // Until the H3 dialog protocol exists, all native dialogs retain their existing layout.
-        if (station.Contents.Count != 0)
-        {
-            _host?.SetVisible(false);
-            Visibility = Visibility.Collapsed;
-            return;
-        }
+        DisplayProgram(station, definition);
+    }
+
+    private void DisplayProgram(StationViewModel station, OperatorViewDefinition definition)
+    {
+        Background = null;
+        _bar.Visibility = Visibility.Visible;
+        if (_safety is not null) _safety.Visibility = Visibility.Collapsed;
         Visibility = Visibility.Visible;
         _failure.Visibility = _reload.Visibility = _failed ? Visibility.Visible : Visibility.Collapsed;
-        _surface.Visibility = _failed ? Visibility.Collapsed : Visibility.Visible;
+        _body.Visibility = _failed ? Visibility.Collapsed : Visibility.Visible;
+        _surface.Visibility = Visibility.Visible;
         if (_failed) return;
+
+        UpdatePrompt(station.Contents.Count != 0);
         if (_host is not null) { _host.SetVisible(true); return; }
         var host = _host = _createHost(_surface);
         var revision = ++_revision;
         host.Failed += (_, e) => HandleFailure(host, revision, e.Reason);
         _ = OpenAsync(host, definition, revision);
+    }
+
+    private void UpdatePrompt(bool visible)
+    {
+        if (visible && _prompt is null)
+        {
+            _prompt = _createPrompt();
+            _body.Children.Add(_prompt);
+        }
+        if (_prompt is not null) _prompt.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        _surface.IsEnabled = !visible;
+    }
+
+    private void ShowSafetyOnly()
+    {
+        CloseHost();
+        _definition = null;
+        _failed = false;
+        _safetyOnly = true;
+        Background = SystemColors.WindowBrush;
+        _bar.Visibility = Visibility.Collapsed;
+        _surface.Visibility = Visibility.Collapsed;
+        UpdatePrompt(false);
+        if (_safety is null)
+        {
+            _safety = _createSafety();
+            _body.Children.Add(_safety);
+        }
+        _safety.Visibility = Visibility.Visible;
+        _body.Visibility = Visibility.Visible;
+        Visibility = Visibility.Visible;
+    }
+
+    private void ResetNativeDisplay()
+    {
+        CloseHost();
+        _definition = null;
+        _failed = false;
+        _safetyOnly = false;
+        _bar.Visibility = Visibility.Visible;
+        if (_safety is not null) _safety.Visibility = Visibility.Collapsed;
+        UpdatePrompt(false);
+        Background = null;
+        Visibility = Visibility.Collapsed;
     }
 
     private async Task OpenAsync(IOperatorViewHost host, OperatorViewDefinition definition, int revision)
