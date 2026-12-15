@@ -5,6 +5,7 @@ using System.Windows.Input;
 using Testumgebung.Contracts;
 using Testumgebung.Desktop.Views;
 using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Hardware;
 using Testumgebung.Persistence;
@@ -86,7 +87,7 @@ public sealed class HtmlOperatorOverlayTests
                 try
                 {
                     Until(dispatcher, () => station.Contents.Any(content => content.IsAwaiting));
-                    var prompt = Assert.Single(station.Contents.Where(content => content.IsAwaiting));
+                    var prompt = Assert.Single(station.Contents, content => content.IsAwaiting);
                     Assert.Equal(Visibility.Visible, promptPanel.Visibility);
                     Assert.False(hosts[1].InputEnabled);
                     Assert.False(hosts[1].Disposed);
