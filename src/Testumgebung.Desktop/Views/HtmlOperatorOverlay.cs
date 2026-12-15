@@ -13,17 +13,21 @@ namespace Testumgebung.Desktop.Views;
 public sealed class HtmlOperatorOverlay : DockPanel
 {
     private readonly ContentControl _surface = new();
+    private readonly Func<ContentControl, IOperatorViewHost> _createHost;
     private readonly TextBlock _failure = new() { Text = "HTML-Ansicht nicht verfügbar", VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _reload = new() { Content = "Ansicht neu laden", Margin = new Thickness(8, 0, 0, 0) };
     private UIElement? _parent;
     private StationViewModel? _station;
     private OperatorViewDefinition? _definition;
-    private WebViewOperatorHost? _host;
+    private IOperatorViewHost? _host;
     private bool _failed;
     private int _revision;
 
-    public HtmlOperatorOverlay()
+    public HtmlOperatorOverlay() : this(surface => new WebViewOperatorHost(surface)) { }
+
+    public HtmlOperatorOverlay(Func<ContentControl, IOperatorViewHost> createHost)
     {
+        _createHost = createHost ?? throw new ArgumentNullException(nameof(createHost));
         Visibility = Visibility.Collapsed;
         var bar = new DockPanel { Background = SystemColors.ControlBrush, Margin = new Thickness(0, 0, 0, 4) };
         var abort = new Button { Content = "Werkerabbruch", Padding = new Thickness(12, 4, 12, 4) };
@@ -132,19 +136,19 @@ public sealed class HtmlOperatorOverlay : DockPanel
         _surface.Visibility = _failed ? Visibility.Collapsed : Visibility.Visible;
         if (_failed) return;
         if (_host is not null) { _host.SetVisible(true); return; }
-        var host = _host = new WebViewOperatorHost(_surface);
+        var host = _host = _createHost(_surface);
         var revision = ++_revision;
         host.Failed += (_, e) => HandleFailure(host, revision, e.Reason);
         _ = OpenAsync(host, definition, revision);
     }
 
-    private async Task OpenAsync(WebViewOperatorHost host, OperatorViewDefinition definition, int revision)
+    private async Task OpenAsync(IOperatorViewHost host, OperatorViewDefinition definition, int revision)
     {
         try { await host.OpenAsync(definition); }
         catch (Exception e) { HandleFailure(host, revision, e.Message); }
     }
 
-    private void HandleFailure(WebViewOperatorHost host, int revision, string reason)
+    private void HandleFailure(IOperatorViewHost host, int revision, string reason)
     {
         if (revision != _revision || !ReferenceEquals(host, _host)) return;
         CloseHost();
