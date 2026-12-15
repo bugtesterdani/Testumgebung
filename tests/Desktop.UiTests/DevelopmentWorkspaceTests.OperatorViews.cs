@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -31,6 +32,17 @@ public sealed partial class DevelopmentWorkspaceTests
         Sta.Flush(dispatcher);
         var model = Assert.IsType<OperatorViewsViewModel>(viewList.DataContext);
         Assert.Equal("index.html", Assert.Single(model.Files).Path);
+        var folder = Path.Combine(Path.GetTempPath(), "operator-view-ui-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            File.WriteAllText(Path.Combine(folder, "index.html"), "<html>new</html>");
+            model.Replace(folder);
+            Sta.Flush(dispatcher);
+            Assert.Equal("Fixture", definition.ProgramOperatorView);
+            Assert.Equal("Fixture", combo.SelectedItem);
+        }
+        finally { Directory.Delete(folder, true); }
         shell.Editor.SelectedNode = shell.Editor.FindNode(step.Id);
         page.UpdateLayout(); Sta.Flush(dispatcher);
         var stepCombo = Descendants(page).OfType<ComboBox>().First(control => AutomationProperties.GetName(control) == "HTML-Werkeransicht des Schritts");

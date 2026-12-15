@@ -113,7 +113,8 @@ public sealed class StepPropertiesViewModel : PropertiesViewModel
         get => OperatorViewNames.FirstOrDefault(name => OperatorViewValidation.SameName(name, Step.OperatorView)) ?? "";
         set
         {
-            var next = string.IsNullOrEmpty(value) ? null : value;
+            if (value is null) return;
+            var next = value.Length == 0 ? null : value;
             if (next == Step.OperatorView) return;
             Step.OperatorView = next; _editor.MarkChanged(); OnPropertyChanged();
         }

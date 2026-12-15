@@ -28,7 +28,8 @@ public sealed class OperatorViewsViewModel : ObservableObject
         get => Names.FirstOrDefault(name => OperatorViewValidation.SameName(name, Definition.ProgramOperatorView)) ?? "";
         set
         {
-            var next = string.IsNullOrEmpty(value) ? null : value;
+            if (value is null) return; // A rebinding ItemsSource clears selection transiently; empty string is the explicit clear.
+            var next = value.Length == 0 ? null : value;
             if (OperatorViewValidation.SameName(next, Definition.ProgramOperatorView)) return;
             Definition.ProgramOperatorView = next; _editor.MarkChanged(); OnPropertyChanged();
         }
@@ -36,7 +37,7 @@ public sealed class OperatorViewsViewModel : ObservableObject
     public bool LiveData
     {
         get => Definition.ProgramOperatorViewLiveData;
-        set { Definition.ProgramOperatorViewLiveData = value; _editor.MarkChanged(); OnPropertyChanged(); }
+        set { if (Definition.ProgramOperatorViewLiveData == value) return; Definition.ProgramOperatorViewLiveData = value; _editor.MarkChanged(); OnPropertyChanged(); }
     }
     public RelayCommand ImportCommand { get; }
     public RelayCommand ReplaceCommand { get; }
