@@ -5715,6 +5715,47 @@
       "bundled_manifests": [],
       "license_effective": "BSD-3-Clause",
       "code_references": []
+    },
+    "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57": {
+      "name": "runtimepack.Microsoft.Windows.SDK.NET.Ref",
+      "version": "10.0.19041.57",
+      "projects": [
+        "src/Testumgebung.Desktop/Testumgebung.Desktop.csproj",
+        "tests/Desktop.UiTests/Desktop.UiTests.csproj"
+      ],
+      "direct_in": [],
+      "targets": [
+        "net10.0-windows10.0.19041.0"
+      ],
+      "package_sha512": "TI9FqukRZSFfSZ6fLh0cjO0X0OIAn5vZKGU/iNzINt3IZeK7o9Y1Dmtp+xwEv696XO1cHMB7aUqTjql3/KY9xg==",
+      "assets_files": [],
+      "metadata": {
+        "id": "Microsoft.Windows.SDK.NET.Ref",
+        "version": "10.0.19041.57",
+        "authors": "Microsoft",
+        "license": "Microsoft Windows SDK License; C#/WinRT MIT source attribution",
+        "licenseUrl": "https://aka.ms/WinSDKLicenseURL",
+        "projectUrl": "https://aka.ms/WinSDKProjectURL",
+        "license_type": "url",
+        "evidence": "Original targeting pack nuspec and upstream C#/WinRT license",
+        "license_files": [
+          {
+            "path": "licenses/third-party/microsoft/windows-sdk.html",
+            "sha256": "2dc27de28f4d0d2f471899c818a5e9787de21061774390204170d4207d77d"
+          },
+          {
+            "path": "licenses/third-party/microsoft/windows-sdk.txt",
+            "sha256": "574a1547d1a3954a24a25abbc5a585fc8fc214b905a67bd4dd214c2e328c5152"
+          },
+          {
+            "path": "licenses/third-party/microsoft/cswinrt-LICENSE.txt",
+            "sha256": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b"
+          }
+        ]
+      },
+      "bundled_manifests": [],
+      "license_effective": "Microsoft Windows SDK License plus MIT for C#/WinRT; see per-file attribution",
+      "code_references": []
     }
   },
   "dependency_edges": [
@@ -54987,6 +55028,25 @@
       "license": "BSD-3-Clause",
       "scope": "Original SDK package and resolved NuGet dependency; no re-audit of historical MSIX payload",
       "package_file_sha512": "424rmGU0W+m74G3HM6s+MvPDZa8hGdIsU87vRgVDkzKg67q5Hp2t7quzdEXWqh1KkofUHkcgwHj2dZts1fDR0Q=="
+    },
+    {
+      "component": "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57",
+      "date": "2026-12-15",
+      "license": "Microsoft Windows SDK License plus MIT for C#/WinRT; see per-file attribution",
+      "scope": "Exact targeting-pack runtime assemblies; historical bundle not re-audited; SDK license applies to package, upstream projection source MIT",
+      "upstream_license": "https://github.com/microsoft/CsWinRT/blob/master/LICENSE",
+      "files": [
+        {
+          "path": "Microsoft.Windows.SDK.NET.dll",
+          "sha256": "0ec371d93798852e36461c8adddbeadce0f963a04752f0b64e54fe19c1c834a7",
+          "license": "Windows SDK terms; C#/WinRT MIT source attribution"
+        },
+        {
+          "path": "WinRT.Runtime.dll",
+          "sha256": "bcf3a14e8712a90837fc5c0d8c8a24696af2bd7f74e9767597ec81ededfb23db",
+          "license": "C#/WinRT MIT; included in Windows SDK package"
+        }
+      ]
     }
   ]
 }
