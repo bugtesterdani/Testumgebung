@@ -15,6 +15,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
     private readonly ContentControl _surface = new();
     private readonly TextBlock _failure = new() { Text = "HTML-Ansicht nicht verfügbar", VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _reload = new() { Content = "Ansicht neu laden", Margin = new Thickness(8, 0, 0, 0) };
+    private UIElement? _parent;
     private StationViewModel? _station;
     private OperatorViewDefinition? _definition;
     private WebViewOperatorHost? _host;
@@ -44,11 +45,23 @@ public sealed class HtmlOperatorOverlay : DockPanel
         Children.Add(bar);
         Children.Add(_surface);
         _reload.Click += (_, _) => { _failed = false; _definition = null; Refresh(); };
-        Loaded += (_, _) => Attach(DataContext as StationViewModel);
-        Unloaded += (_, _) => Attach(null);
+        Loaded += (_, _) =>
+        {
+            _parent = VisualTreeHelper.GetParent(this) as UIElement;
+            if (_parent is not null) _parent.IsVisibleChanged += ParentVisibilityChanged;
+            Attach(DataContext as StationViewModel);
+        };
+        Unloaded += (_, _) =>
+        {
+            if (_parent is not null) _parent.IsVisibleChanged -= ParentVisibilityChanged;
+            _parent = null;
+            Attach(null);
+        };
         DataContextChanged += (_, e) => { if (IsLoaded) Attach(e.NewValue as StationViewModel); };
         AddHandler(Keyboard.PreviewKeyDownEvent, (KeyEventHandler)OnPreviewKeyDown, true);
     }
+
+    private void ParentVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e) => Refresh();
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -92,7 +105,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
         // The station safety and native operator interaction always take priority.
         var station = _station;
         var definition = station?.CurrentHtmlOperatorView;
-        if (definition is null || station is null || station.StartupBlocked || station.EmergencyBlocked || station.IsAborting)
+        if (definition is null || station is null || _parent?.IsVisible != true || station.StartupBlocked || station.EmergencyBlocked || station.IsAborting)
         {
             CloseHost();
             _definition = null;
@@ -108,7 +121,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
             _failed = false;
         }
         // Until the H3 dialog protocol exists, all native dialogs retain their existing layout.
-        if (station.Contents.Any(content => content.IsAwaiting))
+        if (station.Contents.Count != 0)
         {
             _host?.SetVisible(false);
             Visibility = Visibility.Collapsed;
