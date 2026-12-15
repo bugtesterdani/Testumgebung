@@ -65,6 +65,12 @@ public sealed class WebViewOperatorHostTests
                     Assert.Equal(123, json.RootElement.GetProperty("data").GetInt32());
                     var control = Assert.IsType<WebView2CompositionControl>(surface.Content);
                     Assert.True(native.IsVisible);
+                    var popup = new TaskCompletionSource<bool>();
+                    control.CoreWebView2.NewWindowRequested += (_, e) => popup.TrySetResult(e.Handled);
+                    var open = control.CoreWebView2.ExecuteScriptAsync("window.open('https://example.com/');");
+                    Wait(dispatcher, open);
+                    Wait(dispatcher, popup.Task);
+                    Assert.True(popup.Task.Result);
                     var canceled = new TaskCompletionSource<bool>();
                     control.CoreWebView2.NavigationStarting += (_, e) =>
                     {
