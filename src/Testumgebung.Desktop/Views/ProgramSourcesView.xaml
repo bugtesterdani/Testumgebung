@@ -30,6 +30,8 @@
     <TextBlock Text="Zuerst eine Quelle speichern. Zugangsdaten gelten nur für dieses Windows-Konto und diese Programmquelle." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
     <WrapPanel>
      <Button Content="Anmeldung einstellen …" Click="OnLogin" Style="{StaticResource ToolButton}"/>
+     <Button Content="Anmeldedaten exportieren …" Click="OnExportLogin" Style="{StaticResource ToolButton}"/>
+     <Button Content="Anmeldedaten importieren …" Click="OnImportLogin" Style="{StaticResource ToolButton}"/>
      <Button Content="Lokale Anmeldung entfernen" Click="OnRemoveLogin" Style="{StaticResource ToolButton}"/>
      <Button Content="Verbindung prüfen" Click="OnTestConnection" Style="{StaticResource ToolButton}"/>
      <Button Content="Abruf abbrechen" Click="OnCancelConnection" Style="{StaticResource ToolButton}"/>
@@ -39,7 +41,7 @@
   <TextBlock Text="Git-Commit / SVN-Revision (leer: aktueller Remote-Stand)"/><TextBox Text="{Binding Revision, UpdateSourceTrigger=PropertyChanged}"/>
   <TextBlock Text="Neue Freigabeversion"/><TextBox Text="{Binding NewVersion, UpdateSourceTrigger=PropertyChanged}"/>
   <Button Content="Entwurf aus Remote-Version erstellen" Command="{Binding RemoteDraftCommand}" Style="{StaticResource ToolButton}" HorizontalAlignment="Left"/>
-  <TextBlock Text="Danach den Entwurf in Releases prüfen und ausdrücklich freigeben. Git/SVN müssen auf diesem Entwicklungsrechner verfügbar sein. Die Anmeldung wird lokal eingerichtet. Produktivplätze benötigen diese Clients nicht." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+  <TextBlock Text="Danach den Entwurf in Releases prüfen und ausdrücklich freigeben. Git/SVN müssen auf diesem Entwicklungsrechner verfügbar sein. Die Anmeldung wird lokal eingerichtet. Bei SQL-Quellreferenzen benötigen auch Produktivplätze Git/SVN und Repository-Zugriff, wenn der freigegebene Stand noch nicht im geprüften lokalen Cache liegt." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
   <Separator Margin="0,8"/>
   <TextBlock Text="Platzzuordnung &amp; Standardprogramm" FontWeight="SemiBold"/>
   <TextBlock Text="{Binding ComputerName}"/>

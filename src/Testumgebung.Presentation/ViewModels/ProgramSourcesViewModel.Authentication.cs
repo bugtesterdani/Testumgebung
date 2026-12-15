@@ -59,6 +59,48 @@ public sealed partial class ProgramSourcesViewModel
         try { Require(); if (_busy) return; if (Selected is { } source) _authentication.Remove(source); LoadAuthentication(); Status = "Lokales Zugangsprofil entfernt. Vorhandene Client-Anmeldung wird verwendet."; }
         catch (Exception ex) when (ex is not OperationCanceledException) { Status = ex.Message; }
     }
+    public bool ExportAuthentication(string path, string password)
+    {
+        try
+        {
+            var source = TransferSource();
+            var credentials = _authentication.Get(source) ?? throw new InvalidOperationException("Für diese Quelle ist keine lokale Anmeldung hinterlegt.");
+            var encrypted = SourceCredentialTransfer.Export(source, credentials, password);
+            File.WriteAllBytes(path, encrypted);
+            Status = "Anmeldedaten verschlüsselt exportiert. Datei und Transportpasswort getrennt weitergeben.";
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Status = ex.Message; return false; }
+    }
+
+    public bool ImportAuthentication(string path, string password)
+    {
+        try
+        {
+            var source = TransferSource();
+            using var input = File.OpenRead(path);
+            if (input.Length > SourceCredentialTransfer.MaximumFileBytes) throw new IOException("Exportdatei ist zu groß.");
+            var bytes = new byte[(int)input.Length];
+            input.ReadExactly(bytes);
+            if (input.ReadByte() != -1) throw new IOException("Exportdatei wurde während des Lesens verändert.");
+            var credentials = SourceCredentialTransfer.Import(source, bytes, password);
+            _authentication.Save(source, credentials, true);
+            LoadAuthentication();
+            Status = "Anmeldedaten importiert und für dieses Windows-Konto geschützt gespeichert. Verbindung kann jetzt geprüft werden.";
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Status = ex.Message; return false; }
+    }
+
+    private ProgramSource TransferSource()
+    {
+        Require();
+        if (_busy) throw new InvalidOperationException("Laufenden Abruf zuerst beenden.");
+        var source = Selected ?? throw new InvalidOperationException("Zuerst eine Programmquelle auswählen und speichern.");
+        if (!Sources.Contains(source)) throw new InvalidOperationException("Zuerst die gespeicherte Programmquelle auswählen.");
+        return source;
+    }
+
     private CancellationTokenSource? _sourceOperation;
     public void CancelSourceOperation() => _sourceOperation?.Cancel();
     private async Task RunSourceAsync(Func<CancellationToken, Task> work)
