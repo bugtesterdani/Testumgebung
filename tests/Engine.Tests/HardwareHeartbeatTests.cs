@@ -382,4 +382,30 @@ public sealed class HardwareHeartbeatTests
             shell.StopSafetyWatchdog();
         }
     }
+
+    [Theory]
+    [InlineData(InstrumentCatalog.DaqmxReplica, "Dev1", "Dev1,cDAQ1Mod1", "Dev1/port1/line0", "DEV1/PORT1/LINE0", true)]
+    [InlineData(DaqmxDevice.AdapterName, "Dev1,cDAQ1Mod1", "Dev1", "Dev1/port1/line0", "Dev1/port1/line0", true)]
+    [InlineData(InstrumentCatalog.DaqmxReplica, "Dev1", "Dev1,cDAQ1Mod1", "Dev1/port1/line0", "Dev1/port1/line1", false)]
+    [InlineData(DaqmxDevice.AdapterName, "Dev1", "Dev2", "Dev1/port1/line0", "Dev2/port1/line0", false)]
+    [InlineData(DaqModels.LabJack, "470010001", "470010001", "DIO0", "dio0", true)]
+    [InlineData(DaqModels.RedLab, "01ABCDEF", "01abcdef", "DIO0", "DIO0", true)]
+    [InlineData(DaqModels.LabJack, "470010001", "470010002", "DIO0", "DIO0", false)]
+    [InlineData(DaqModels.RedLab, "01ABCDEF", "01ABCDEF", "DIO0", "DIO1", false)]
+    public void Safe_output_mappings_on_physical_aliases_cannot_overwrite_heartbeat(string adapter, string resource,
+        string aliasResource, string channel, string mappedChannel, bool conflict)
+    {
+        var setup = StationSetup.Default(new TestProject(Test(Group("loop"))), 1);
+        setup.Devices.Add(new() { Id = "heartbeat", Name = "Herzschlag", Adapter = adapter, Resource = resource });
+        setup.Devices.Add(new() { Id = "alias", Name = "Anderer Prüfplatz", Adapter = adapter, Resource = aliasResource,
+            Options = new() { ["Sichere Ausgänge"] = mappedChannel + "=0" } });
+        setup.Sicherheit.HardwareWatchdog = new() { Aktiv = true, Herzschlag = [new("heartbeat", channel)] };
+        if (conflict)
+        {
+            var error = Assert.Throws<StationSetupException>(setup.ValidateSafety);
+            Assert.Contains("Sichere Ausgänge", error.Message);
+            Assert.Contains("alias", error.Message);
+        }
+        else setup.ValidateSafety();
+    }
 }

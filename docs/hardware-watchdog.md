@@ -1,6 +1,6 @@
 # Optionaler Hardware-Watchdog (P4-1)
 
-Standardmäßig ist die Funktion deaktiviert. Ein aktivierter PC-weiter Hardware-Watchdog benutzt ausschließlich konfigurierte digitale Ausgänge; diese dürfen nicht in Prüfprogrammen, Ressourcen oder sicheren Ausgangszuordnungen verwendet werden. Ein externer, unabhängig ausgelegter Sicherheitskreis ist Voraussetzung. Die Anwendung ist keine zertifizierte Sicherheitssteuerung und ersetzt weder eine Risikobeurteilung noch eine normgerechte, fachlich geprüfte Sicherheitsfunktion.
+Standardmäßig ist die Funktion deaktiviert. Ein aktivierter PC-weiter Hardware-Watchdog benutzt ausschließlich konfigurierte digitale Ausgänge; diese dürfen nicht in Prüfprogrammen, Ressourcen oder sicheren Ausgangszuordnungen verwendet werden. Das gilt auch für andere Geräte-IDs desselben physischen Kanals. Ein externer, unabhängig ausgelegter Sicherheitskreis ist Voraussetzung. Die Anwendung ist keine zertifizierte Sicherheitssteuerung und ersetzt weder eine Risikobeurteilung noch eine normgerechte, fachlich geprüfte Sicherheitsfunktion.
 
 ## Einrichtung
 

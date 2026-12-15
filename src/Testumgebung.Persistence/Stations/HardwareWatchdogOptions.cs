@@ -36,12 +36,12 @@ public sealed record HardwareWatchdogOptions
     private static void ValidateHeartbeat(StationSetup setup, HardwareWatchdogChannel channel, HashSet<string> seen)
     {
         var device = ValidateEndpoint(setup, channel);
-        var key = PhysicalKey(setup, channel);
+        var key = PhysicalKey(device, channel.Kanal);
         if (!seen.Add(key) || setup.Stations.SelectMany(station => station.Resources)
             .Any(resource => setup.Device(resource.Device) is not null && PhysicalKey(setup, new(resource.Device, resource.Channel)) == key))
             throw new ArgumentException($"Hardware-Watchdog: {channel.Geraet}/{channel.Kanal} muss exklusiv reserviert sein.");
-        if (new InstrumentOptions(device.Options).Map("Sichere Ausgänge").Keys.Any(name => name.Equals(channel.Kanal, StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException($"Hardware-Watchdog: {channel.Kanal} darf nicht unter Sichere Ausgänge stehen.");
+        if (SafeOutputAlias(setup, key) is { } alias)
+            throw new ArgumentException($"Hardware-Watchdog: {channel.Kanal} darf nicht unter Sichere Ausgänge des Geräts {alias.Id} stehen.");
     }
 
     private static DeviceConfig ValidateEndpoint(StationSetup setup, HardwareWatchdogChannel channel)
@@ -53,13 +53,22 @@ public sealed record HardwareWatchdogOptions
         return device;
     }
 
-    private static string PhysicalKey(StationSetup setup, HardwareWatchdogChannel channel)
+    // A physical device can be configured under several IDs, including overlapping DAQmx device lists.
+    private static DeviceConfig? SafeOutputAlias(StationSetup setup, string key)
     {
-        var device = setup.Device(channel.Geraet)!;
-        return device.Adapter is DaqmxDevice.AdapterName or InstrumentCatalog.DaqmxReplica
-            ? $"{device.Adapter}|{channel.Kanal}".ToUpperInvariant()
-            : $"{device.Adapter}|{device.Resource}|{channel.Kanal}".ToUpperInvariant();
+        foreach (var device in setup.Devices)
+            if (new InstrumentOptions(device.Options).Map("Sichere Ausgänge").Keys.Any(channel => PhysicalKey(device, channel) == key))
+                return device;
+        return null;
     }
+
+    private static string PhysicalKey(StationSetup setup, HardwareWatchdogChannel channel)
+        => PhysicalKey(setup.Device(channel.Geraet)!, channel.Kanal);
+
+    private static string PhysicalKey(DeviceConfig device, string channel)
+        => device.Adapter is DaqmxDevice.AdapterName or InstrumentCatalog.DaqmxReplica
+            ? $"{device.Adapter}|{channel}".ToUpperInvariant()
+            : $"{device.Adapter}|{device.Resource?.Trim()}|{channel}".ToUpperInvariant();
 
     public void ValidateChannels(Func<string, IReadOnlyList<InstrumentChannel>?> channels)
     {
