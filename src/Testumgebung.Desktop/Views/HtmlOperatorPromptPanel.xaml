@@ -6,7 +6,7 @@
     <Grid Background="#66000000" KeyboardNavigation.TabNavigation="Cycle">
         <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="640" Margin="16">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding Contents}">
+                <ItemsControl ItemsSource="{Binding}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Border Style="{StaticResource Card}" Margin="0,0,0,10" Padding="18">
