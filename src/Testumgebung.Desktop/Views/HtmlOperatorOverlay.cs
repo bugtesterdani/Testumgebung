@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Presentation.ViewModels;
@@ -69,11 +70,16 @@ public sealed class HtmlOperatorOverlay : DockPanel
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || e.IsRepeat || !_surface.IsKeyboardFocusWithin ||
+        if (e.Key != Key.Escape || e.IsRepeat || !IsRendererKey(e) ||
             _station is not { CanAbort: true } station) return;
         e.Handled = true; // prevent the parent WPF EscapeAbortBehavior from also aborting
         station.RequestAbort();
     }
+
+    private bool IsRendererKey(KeyEventArgs e)
+        => _surface.IsKeyboardFocusWithin
+            || _surface.Content is IKeyboardInputSink sink && sink.HasFocusWithin()
+            || e.OriginalSource is Visual source && _surface.IsAncestorOf(source);
 
     private void Attach(StationViewModel? station)
     {
