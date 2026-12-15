@@ -83,7 +83,7 @@ public sealed class HtmlOperatorOverlayTests
                     { RoutedEvent = Keyboard.PreviewKeyDownEvent };
                 input.RaiseEvent(key);
                 Assert.True(key.Handled);
-                Until(dispatcher, () => run.IsCompleted);
+                Until(dispatcher, () => run.IsCompleted && station.LastStatus is not null);
                 Assert.True(station.LastStatus!.Value.OperatorAbort);
                 Assert.Equal(Visibility.Collapsed, overlay.Visibility);
                 Assert.True(hosts[2].Disposed);
