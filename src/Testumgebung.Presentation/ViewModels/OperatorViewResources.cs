@@ -6,6 +6,15 @@ namespace Testumgebung.Presentation.ViewModels;
 public sealed class OperatorViewResources
 {
     public const string ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
+    private static readonly IReadOnlyDictionary<string, string> ContentTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        [".html"] = "text/html; charset=utf-8", [".css"] = "text/css; charset=utf-8",
+        [".js"] = "text/javascript; charset=utf-8", [".mjs"] = "text/javascript; charset=utf-8",
+        [".json"] = "application/json", [".svg"] = "image/svg+xml",
+        [".png"] = "image/png", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg",
+        [".webp"] = "image/webp", [".gif"] = "image/gif",
+        [".woff"] = "font/woff", [".woff2"] = "font/woff2", [".ttf"] = "font/ttf"
+    };
     private readonly Dictionary<string, byte[]> _files;
     public Uri Origin { get; }
     public Uri EntryPoint => new(Origin, "index.html");
@@ -50,22 +59,7 @@ public sealed class OperatorViewResources
         var uri = new Uri(address);
         var path = Uri.UnescapeDataString(uri.AbsolutePath[1..]);
         if (!OperatorViewValidation.ValidPath(path) || !_files.TryGetValue(path, out var data)) return false;
-        contentType = Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".html" => "text/html; charset=utf-8",
-            ".css" => "text/css; charset=utf-8",
-            ".js" or ".mjs" => "text/javascript; charset=utf-8",
-            ".json" => "application/json",
-            ".svg" => "image/svg+xml",
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".webp" => "image/webp",
-            ".gif" => "image/gif",
-            ".woff" => "font/woff",
-            ".woff2" => "font/woff2",
-            ".ttf" => "font/ttf",
-            _ => "application/octet-stream"
-        };
+        contentType = ContentTypes.GetValueOrDefault(Path.GetExtension(path), "application/octet-stream");
         stream = new MemoryStream(data, writable: false);
         return true;
     }
