@@ -32,9 +32,11 @@ bleiben startbar; eine nur importierte, unbenutzte Ansicht ist kein Startgrund.
 
 Die programmweite HTML-Ansicht wird erst nach tatsächlichem Start des
 Prüflaufs im Einzel- oder Doppelplatz angezeigt. Die native Kopfleiste zeigt
-Platz, Status und Werkerabbruch. Bei aktivem Werkerdialog, Sperre, Notabschaltung
-oder Abbruch wird die native Standardansicht verwendet. H3 ergänzt die
-Schrittansicht und dialogbezogene Datenbrücke; diese sind hier nicht vorweggenommen.
+Platz, Status und Werkerabbruch. Native Werkerinteraktionen werden bei aktiver HTML-Ansicht
+als WPF-Overlay mit den vorhandenen Eingabe- und Bestätigungsbefehlen dargestellt.
+Bei Sperre oder Notabschaltung wird der Browser geschlossen und ausschließlich das
+native Sicherheits-/Quittierungspanel angezeigt; beim Werkerabbruch erscheint
+wieder die Standardansicht. H3 ergänzt die Schrittansicht und dialogbezogene Datenbrücke.
 Die bestehende globale EscapeKeyHook- und SafetyWatchdog-Logik bleibt unverändert.
 Der Composition-Host behandelt kurze geroutete ESC-Ereignisse des Platzes.
 Bei einem gemeldeten Rendererfehler wird der Controller geschlossen, ein
@@ -47,7 +49,10 @@ dem laufenden Test folgt in H3.
 H2 befindet sich im Draft-PR. Der isolierte Host kompiliert; eine fehlende
 Windows-SDK-Projektion wurde im lokalen Lauf identifiziert und korrigiert.
 Der lokale Grafiktest scheitert danach an fehlender Direct3D-Unterstützung der
-Testumgebung. Eine echte Browser- und Fokusprüfung auf Windows mit nutzbarem
+Testumgebung. Auf WPF-Rendering-Tier 0 wechselt der Host vorsorglich ohne Browser zur
+nativen Ansicht. Der vollständige Desktop-/UI-Testprojekt-Build, der Runtime- und Ressourcen-Testlauf
+sowie die deterministischen WPF-Tests für Rückfall, Reload, Prompt-Layer, Sperre und geroutetes ESC
+waren in einer separaten lokalen Quellcodekopie erfolgreich (SDK 10.0.403, Runtime 10.0.15; Release-Pins unverändert). Eine echte Browser- und Fokusprüfung auf Windows mit nutzbarem
 Grafikgerät sowie die vollständigen Windows-Coverage- und Lizenz-Gates bleiben
 Freigabevoraussetzungen. Die Integration behandelt gemeldete Browserprozessfehler;
 ein Fehler im WPF-/Direct3D-Host selbst ist hiervon zu unterscheiden.
