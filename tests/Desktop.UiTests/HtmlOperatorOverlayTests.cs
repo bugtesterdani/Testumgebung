@@ -1,0 +1,105 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Testumgebung.Contracts;
+using Testumgebung.Desktop.Views;
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+using Testumgebung.Hardware;
+using Testumgebung.Persistence;
+using Testumgebung.Presentation.ViewModels;
+
+namespace Testumgebung.Desktop.UiTests;
+
+public sealed class HtmlOperatorOverlayTests
+{
+    private sealed class FakeHost(ContentControl surface) : IOperatorViewHost
+    {
+        public bool IsRuntimeAvailable => true;
+        public bool Disposed { get; private set; }
+        public event EventHandler<OperatorViewMessageEventArgs>? MessageReceived { add { } remove { } }
+        public event EventHandler<OperatorViewFailureEventArgs>? Failed;
+        public Task OpenAsync(OperatorViewDefinition definition, CancellationToken cancellationToken = default)
+        {
+            surface.Content = new TextBlock { Text = definition.Name };
+            return Task.CompletedTask;
+        }
+        public void SendJson(string json) { }
+        public void SetVisible(bool visible) { }
+        public void Fail() => Failed?.Invoke(this, new OperatorViewFailureEventArgs("RenderProcessUnresponsive"));
+        public void Close() => surface.Content = null;
+        public void Dispose() { Close(); Disposed = true; }
+    }
+
+    [Fact]
+    public void Native_fallback_and_reload_do_not_stop_simulated_run()
+    {
+        Sta.Run(dispatcher =>
+        {
+            var wait = BlockCatalog.Default.Create(BlockCatalog.Wait, "wait", parameters: new Dictionary<string, string> { ["Dauer"] = "60000" });
+            var definition = new TestDefinition("HTML", "1", new("init", "Init"),
+                new GroupDefinition("loop", "Loop").Add(wait), new("fin", "Ende"));
+            definition.OperatorViews.Add(new("view", [new("index.html", [])]));
+            definition.ProgramOperatorView = "view";
+            var project = new TestProject(definition);
+            var station = new StationViewModel("P1", () => project, new ResourceManager(),
+                new WpfUiDispatcher(dispatcher), clock: SystemClock.Instance, operatorViewRuntimeAvailable: () => true);
+            var hosts = new List<FakeHost>();
+            var overlay = new HtmlOperatorOverlay(surface => { var host = new FakeHost(surface); hosts.Add(host); return host; })
+                { DataContext = station };
+            var grid = new Grid();
+            grid.Children.Add(new TextBlock { Text = "Native Standardansicht" });
+            grid.Children.Add(overlay);
+            var window = Sta.ShowHost(grid);
+            Task? run = null;
+            try
+            {
+                Assert.Equal(Visibility.Collapsed, overlay.Visibility);
+                run = station.StartSimulationAsync();
+                Until(dispatcher, () => hosts.Count == 1 && station.IsRunning);
+                Assert.Equal(Visibility.Visible, overlay.Visibility);
+                hosts[0].Fail();
+                Assert.True(hosts[0].Disposed);
+                Assert.True(station.IsRunning);
+                Assert.Contains(station.Protocol, entry => entry.Text == "HTML-Ansicht nicht verfügbar");
+                var bar = Assert.IsType<DockPanel>(overlay.Children[0]);
+                var reload = bar.Children.OfType<Button>().Single(button => (string)button.Content == "Ansicht neu laden");
+                Assert.Equal(Visibility.Visible, reload.Visibility);
+                reload.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal(2, hosts.Count);
+                Assert.True(station.IsRunning);
+                grid.Visibility = Visibility.Collapsed;
+                Sta.Flush(dispatcher);
+                Assert.True(hosts[1].Disposed);
+                Assert.True(station.IsRunning);
+                grid.Visibility = Visibility.Visible;
+                Until(dispatcher, () => hosts.Count == 3);
+                station.RequestAbort();
+                Until(dispatcher, () => run.IsCompleted);
+                Assert.Equal(Visibility.Collapsed, overlay.Visibility);
+                Assert.True(hosts[2].Disposed);
+            }
+            finally
+            {
+                if (run is not null && !run.IsCompleted)
+                {
+                    station.RequestAbort();
+                    Until(dispatcher, () => run.IsCompleted);
+                }
+                window.Close();
+            }
+        });
+    }
+
+    private static void Until(Dispatcher dispatcher, Func<bool> done)
+    {
+        if (done()) return;
+        var frame = new DispatcherFrame();
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromMilliseconds(10) };
+        timer.Tick += (_, _) => { if (done() || DateTime.UtcNow >= deadline) frame.Continue = false; };
+        timer.Start();
+        try { Dispatcher.PushFrame(frame); } finally { timer.Stop(); }
+        Assert.True(done());
+    }
+}
