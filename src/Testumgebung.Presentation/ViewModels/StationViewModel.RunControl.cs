@@ -226,6 +226,11 @@ public sealed partial class StationViewModel
     private async Task<bool> ValidateRunProjectAsync(TestProject project, ReleaseInfo? release, string? pythonVenv)
     {
         _runPythonFingerprint = null;
+        if (OperatorViewRuntime.Refusal(project.Definition, _operatorViewRuntimeAvailable) is { } htmlRefusal)
+        {
+            Error = htmlRefusal;
+            return false;
+        }
         if (release is not null && _releases is not null)
         {
             var package = await _releases.Service.OpenAsync(release).ConfigureAwait(true);
@@ -481,7 +486,7 @@ public sealed partial class StationViewModel
 
     internal void RaiseRunState()
     {
-        OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint));
+        OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint), nameof(CurrentHtmlOperatorView));
         Selection.RaiseRunning();
         StartCommand.RaiseCanExecuteChanged();
         AbortCommand.RaiseCanExecuteChanged();
