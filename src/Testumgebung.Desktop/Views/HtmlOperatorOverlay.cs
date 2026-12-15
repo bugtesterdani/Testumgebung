@@ -81,7 +81,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || e.IsRepeat || !IsRendererKey(e) ||
+        if (e.Key != Key.Escape || e.IsRepeat || !_surface.IsEnabled || !IsRendererKey(e) ||
             _station is not { CanAbort: true } station) return;
         e.Handled = true; // prevent the parent WPF EscapeAbortBehavior from also aborting
         station.RequestAbort();
