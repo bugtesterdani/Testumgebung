@@ -92,6 +92,11 @@ public sealed class PairedStationsViewModel : ObservableObject
 
     private bool BlockPairStart(StationViewModel first, StationViewModel second)
     {
+        if (first.BlockHardwareWatchdogStart() || second.BlockHardwareWatchdogStart())
+        {
+            Status = "Gemeinsamer Start gesperrt: Hardware-Watchdog nicht bereit.";
+            return true;
+        }
         if (BlockPairForWear(first, second)) return true;
         var firstBlocked = first.BlockProductionForReference();
         var secondBlocked = second.BlockProductionForReference();

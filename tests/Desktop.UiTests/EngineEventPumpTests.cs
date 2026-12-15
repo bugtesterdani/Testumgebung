@@ -42,7 +42,9 @@ public sealed partial class DevelopmentWorkspaceTests
                 abort.InvokeClick();
                 accepted = elapsed.Elapsed;
             }));
-            PumpFloodUntil(dispatcher, () => accepted is not null && runtime.AbortObserved.Task.IsCompleted);
+            PumpFloodUntil(dispatcher, () => accepted is not null && runtime.AbortSignalReceived,
+                state: () => $"Klick: {accepted}; Button aktiv: {abort.IsEnabled}; CanAbort: {station.CanAbort}; Signal: {runtime.AbortSignalReceived}; Lauf: {station.RunTask?.Status}",
+                pollPriority: DispatcherPriority.Input);
             Assert.True(accepted < TimeSpan.FromSeconds(1), $"Abbruch erst nach {accepted}");
             Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(1), $"Engine-Signal erst nach {elapsed.Elapsed}");
             Assert.True(station.IsAborting);
@@ -73,10 +75,11 @@ public sealed partial class DevelopmentWorkspaceTests
         public void InvokeClick() => OnClick();
     }
 
-    private static void PumpFloodUntil(Dispatcher dispatcher, Func<bool> done, TimeSpan? timeout = null, Func<string>? state = null)
+    private static void PumpFloodUntil(Dispatcher dispatcher, Func<bool> done, TimeSpan? timeout = null, Func<string>? state = null,
+        DispatcherPriority pollPriority = DispatcherPriority.Background)
     {
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromMilliseconds(5) };
+        var timer = new DispatcherTimer(pollPriority, dispatcher) { Interval = TimeSpan.FromMilliseconds(5) };
         var deadline = new DispatcherTimer(DispatcherPriority.Send, dispatcher) { Interval = timeout ?? TimeSpan.FromSeconds(5) };
         timer.Tick += (_, _) => { if (done()) frame.Continue = false; };
         deadline.Tick += (_, _) => frame.Continue = false;
@@ -90,7 +93,10 @@ public sealed partial class DevelopmentWorkspaceTests
     {
         public CancellationTokenSource Stop { get; } = new();
         public TaskCompletionSource FullSecond { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource AbortObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private CancellationToken _runToken;
+        // FullSecond publishes the token before the STA begins measuring. CancelAsync sets the
+        // token immediately; an asynchronously scheduled registration is not the signal itself.
+        public bool AbortSignalReceived => _runToken.IsCancellationRequested;
         public TaskCompletionSource ReleaseExit { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Count;
         public Task<string> GetRuntimeInfoAsync(CodeLanguage language, CancellationToken cancellationToken) => Task.FromResult("flood fixture");
@@ -103,7 +109,7 @@ public sealed partial class DevelopmentWorkspaceTests
                 return new(ResultRating.NResult, values);
             }
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, Stop.Token);
-            using var registration = cancellationToken.Register(() => AbortObserved.TrySetResult());
+            _runToken = cancellationToken;
             var watch = Stopwatch.StartNew();
             while (true)
             {

@@ -298,7 +298,7 @@ public sealed class StationSelectionViewModel : ObservableObject
     /// <summary>Test zuordnen: eigener Auswahlablauf (falls aktiv) → Kennungsregeln → manuelle Auswahl.</summary>
     public async Task AssignAsync()
     {
-        if (!_isActive || _busy) return;
+        if (!_isActive || _busy || _station.BlockHardwareWatchdogStart()) return;
         var config = _station.SelectionConfig ?? new SelectionConfig();
         var id = ScanText.Trim();
         _busy = true;

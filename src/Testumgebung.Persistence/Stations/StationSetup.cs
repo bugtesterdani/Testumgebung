@@ -102,6 +102,7 @@ public sealed class SafetySettings
     public LoopWatchdogOptions Schleifenwaechter { get; set; } = new();
     public StepLimitOptions Schrittlimit { get; set; } = new();
     public EmergencyStopOptions Notabschaltung { get; set; } = new();
+    public HardwareWatchdogOptions HardwareWatchdog { get; set; } = new();
 }
 
 /// <summary>Prüfplätze, Gerätezuordnungen und Sicherheit in %ProgramData%/Testumgebung/pruefplaetze.json.</summary>
@@ -118,6 +119,7 @@ public sealed class StationSetup
             (Sicherheit.Schrittlimit ?? throw new ArgumentException("Schrittlimit: Sicherheitskonfiguration fehlt.")).Validate();
             if (Sicherheit.Notabschaltung is not { } emergency) throw new ArgumentException("Notabschaltung: Sicherheitskonfiguration fehlt.");
             emergency.Validate();
+            (Sicherheit.HardwareWatchdog ?? throw new ArgumentException("Hardware-Watchdog: Konfiguration fehlt.")).Validate(this);
             ValidateOutputLimits();
             foreach (var station in Stations) station.Abschaltsequenz?.Validate(this, station);
         }
@@ -291,6 +293,8 @@ public sealed class StationSetupStore(string path)
     public void Save(StationSetup setup)
     {
         setup.ValidateSafety();
+        try { setup.Sicherheit.HardwareWatchdog.ValidateChannels(id => setup.Device(id) is { } device ? StationHardware.ChannelsOf(device) : null); }
+        catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
         var temp = Path + ".tmp";
         File.WriteAllText(temp, JsonSerializer.Serialize(setup, Json));

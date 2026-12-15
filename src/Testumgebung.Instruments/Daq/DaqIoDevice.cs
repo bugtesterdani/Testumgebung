@@ -26,7 +26,10 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter, IChann
     private readonly SemaphoreSlim _gate;
     private readonly Func<IDaqIoSession> _open;
     private readonly InstrumentOptions _options;
-    private readonly List<string> _log = [];
+    // A pooled device may receive heartbeat I/O continuously, including while idle.
+    private const int LogCapacity = 300;
+    private readonly object _logGate = new();
+    private readonly Queue<string> _log = new(LogCapacity);
     private bool _disposed;
     public DaqIoDevice(string adapter, string model, string resource, InstrumentOptions options, Func<IDaqIoSession>? open = null)
     {
@@ -48,7 +51,19 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter, IChann
     public string Model { get; }
     public string Resource { get; }
     public string Name => $"{Model} ({Resource})";
-    public IReadOnlyList<string> Log => Locked(() => _log.ToArray(), default);
+    public IReadOnlyList<string> Log
+    {
+        get { lock (_logGate) return _log.ToArray(); }
+    }
+
+    private void Note(string message)
+    {
+        lock (_logGate)
+        {
+            if (_log.Count == LogCapacity) _log.Dequeue();
+            _log.Enqueue(message);
+        }
+    }
     public IReadOnlyList<InstrumentChannel> Channels => Locked(() => Session().Channels, default);
     private IDaqIoSession Session()
     {
@@ -71,19 +86,19 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter, IChann
         var info = Channel(channel, ChannelAccess.Read);
         var value = Session().Read(info.Name);
         if (!double.IsFinite(value)) throw new InstrumentException($"{Model}: ungültiger Messwert auf {info.Name}.");
-        _log.Add($"Lesen {info.Name}: {Scpi.N(value)} {info.Unit}"); return value;
+        Note($"Lesen {info.Name}: {Scpi.N(value)} {info.Unit}"); return value;
     }, cancellationToken);
     public Task WriteAsync(string channel, double value, CancellationToken cancellationToken) => Run(() =>
     {
         var info = Channel(channel, ChannelAccess.Write);
         if (!double.IsFinite(value) || value < info.Min || value > info.Max || info.Unit == "bool" && value is not (0 or 1))
             throw new InstrumentException($"{Model}: Ausgangswert für {info.Name} außerhalb des zulässigen Bereichs {info.Min}..{info.Max} {info.Unit}.");
-        Session().Write(info.Name, value); _log.Add($"Setzen {info.Name}: {Scpi.N(value)} {info.Unit}"); return true;
+        Session().Write(info.Name, value); Note($"Setzen {info.Name}: {Scpi.N(value)} {info.Unit}"); return true;
     }, cancellationToken);
     public Task<InstrumentProbe> ProbeAsync(CancellationToken cancellationToken) => Run(() =>
     {
         var session = Session();
-        return new InstrumentProbe(true, session.Identity, session.Channels.Select(channel => $"{channel.Name}: {channel.Access}, {channel.Min}..{channel.Max} {channel.Unit}").ToArray(), _log.ToArray());
+        return new InstrumentProbe(true, session.Identity, session.Channels.Select(channel => $"{channel.Name}: {channel.Access}, {channel.Min}..{channel.Max} {channel.Unit}").ToArray(), Log);
     }, cancellationToken);
     public Task SafeStateAsync(CancellationToken cancellationToken) => SafeStateCoreAsync(null, cancellationToken);
     public Task SafeStateAsync(Action<string, double> channelWritten, CancellationToken cancellationToken)

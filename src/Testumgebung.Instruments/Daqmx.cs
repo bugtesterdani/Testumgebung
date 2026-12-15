@@ -431,7 +431,7 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
         }
     }
 
-    public Task<double> ReadAsync(string channel, CancellationToken cancellationToken) => Task.Run(() =>
+    public Task<double> ReadAsync(string channel, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var channel2 = Channel(channel);
         cancellationToken.ThrowIfCancellationRequested();
@@ -449,7 +449,7 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
         });
     }, cancellationToken);
 
-    public Task WriteAsync(string channel, double value, CancellationToken cancellationToken) => Task.Run(() =>
+    public Task WriteAsync(string channel, double value, CancellationToken cancellationToken) => HardwareExecution.Run(() =>
     {
         var channel2 = Channel(channel);
         cancellationToken.ThrowIfCancellationRequested();

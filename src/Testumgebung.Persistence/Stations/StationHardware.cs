@@ -375,6 +375,8 @@ public static class StationHardware
             issues.Add(new(ConfigSeverity.Error, null, null, $"Geräte-ID '{dup.Key}' ist mehrfach vergeben."));
         var channelsOf = new Dictionary<string, IReadOnlyList<InstrumentChannel>?>(StringComparer.Ordinal);
         CheckDevices();
+        try { setup.Sicherheit.HardwareWatchdog.ValidateChannels(id => channelsOf.GetValueOrDefault(id)); }
+        catch (ArgumentException ex) { issues.Add(new(ConfigSeverity.Error, null, null, ex.Message)); }
         if (setup.Stations.Count == 0)
             issues.Add(new(ConfigSeverity.Error, null, null, "Kein Prüfplatz konfiguriert."));
         foreach (var dup in setup.Stations.GroupBy(station => station.Name).Where(group => group.Count() > 1 || string.IsNullOrWhiteSpace(group.Key)))
@@ -576,6 +578,11 @@ public sealed partial class StationCoordinator
 
     /// <summary>Konfiguration ersetzt (gespeichert).</summary>
     public event Action? SetupChanged;
+    /// <summary>Eine begonnene Konfigurationsübernahme scheiterte; die bisherige Konfiguration bleibt aktiv.</summary>
+    public event Action? SetupReplaceFailed;
+    public Action? BeforeSetupReplace { get; set; }
+    public Func<string?>? HardwareWatchdogRefusal { get; set; }
+    public bool HardwareWatchdogEnabled => Volatile.Read(ref _setup).Sicherheit.HardwareWatchdog.Aktiv;
 
     /// <summary>Neue Konfiguration übernehmen – nur ohne laufende Prüfung (Geräteinstanzen werden neu angelegt).</summary>
     /// <exception cref="InvalidOperationException">Ein Prüfplatz prüft gerade.</exception>
@@ -584,24 +591,50 @@ public sealed partial class StationCoordinator
     /// <summary>Vor dem Speichern Start-/Abschaltsperren prüfen; bei laufender Prüfung oder Abschaltung nichts persistieren.</summary>
     public void Replace(StationSetup setup, Action? persist)
     {
-        lock (_gate)
+        var restorePrevious = false;
+        try
         {
-            setup.ValidateSafety();
-            if (_shutdownStations.Count > 0) throw new InvalidOperationException("Abschaltsequenz läuft; Konfigurationswechsel gesperrt.");
-            if (EmergencyBlocked) throw new InvalidOperationException("PC-weite Notabschaltung: Konfigurationswechsel bis zur Quittierung gesperrt.");
-            if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");
-            if (_running.Count > 0)
-                throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
-            var old = Pool.Detach(persist);
-            _setup = setup;
-            LoadError = null;
-            DevicePool.DisposeDetached(old);
+            lock (_gate)
+            {
+                ValidateReplacement(setup);
+                BeforeSetupReplace?.Invoke();
+                restorePrevious = true;
+                var old = Pool.Detach(persist);
+                _setup = setup;
+                restorePrevious = false;
+                LoadError = null;
+                DevicePool.DisposeDetached(old);
+            }
+        }
+        catch
+        {
+            // Notify only after releasing both coordinator and pool gates. The retained
+            // configuration can then rebind its heartbeat, without hiding the save error.
+            if (restorePrevious) NotifySetupReplaceFailed();
+            throw;
         }
         SetupChanged?.Invoke();
     }
 
+    private void ValidateReplacement(StationSetup setup)
+    {
+        setup.ValidateSafety();
+        if (_shutdownStations.Count > 0) throw new InvalidOperationException("Abschaltsequenz läuft; Konfigurationswechsel gesperrt.");
+        if (EmergencyBlocked) throw new InvalidOperationException("PC-weite Notabschaltung: Konfigurationswechsel bis zur Quittierung gesperrt.");
+        if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");
+        if (_running.Count > 0)
+            throw new InvalidOperationException("Konfiguration kann nicht übernommen werden, solange geprüft wird: " + string.Join(", ", _running.Keys) + ".");
+    }
+
+    private void NotifySetupReplaceFailed()
+    {
+        try { SetupReplaceFailed?.Invoke(); }
+        catch (Exception ex) { System.Diagnostics.Trace.TraceError("Konfigurationswechsel fehlgeschlagen (Wiederanlauf): " + ex.Message); }
+    }
+
     public HardwareRegistry BuildRegistry(string station, TestProject project, int seed = 1)
     {
+        if (HardwareWatchdogStartRefusal() is { } refusal) throw new StationSetupException(refusal);
         _shutdownProject = project;
         return StationHardware.Build(Setup, station, project, Pool, seed);
     }
@@ -619,6 +652,7 @@ public sealed partial class StationCoordinator
             if (_setup.Station(station) is null) return $"{station} ist in der Prüfplatzkonfiguration nicht vorhanden.";
             if (LoadError is { } error) return error;
             if (_startupPending) return "Sicherer Zustand beim Start wird noch geprüft.";
+            if (HardwareWatchdogStartRefusal() is { } heartbeatRefusal) return heartbeatRefusal;
             if (ShutdownStartRefusal(station) is { } shutdownRefusal) return shutdownRefusal;
             if (_startupProblems.TryGetValue(station, out var startup) && startup.Count > 0) return "Startprüfung nicht quittiert: " + string.Join(" ", startup);
             if (Pool.PendingShutdown(_setup, station) is { } shutdown) return shutdown;
@@ -628,6 +662,10 @@ public sealed partial class StationCoordinator
             return null;
         }
     }
+
+    public string? HardwareWatchdogStartRefusal()
+        => !HardwareWatchdogEnabled ? null : HardwareWatchdogRefusal is { } refusal
+            ? refusal() : "Hardware-Watchdog nicht initialisiert.";
 
     /// <summary>Zyklusrisiko eines Ablaufs zusammen mit den laufenden Abläufen der anderen Prüfplätze.</summary>
     public LockCycle? CycleRiskWithRunning(string station, TestDefinition definition)

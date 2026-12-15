@@ -32,6 +32,8 @@ public sealed partial class StationCoordinator
 {
     private bool _startupPending;
     private bool _startupChecked;
+    private int _hardwareWatchdogSafetyBlocked;
+    public bool HardwareWatchdogSafetyBlocked => Volatile.Read(ref _hardwareWatchdogSafetyBlocked) != 0;
     private Task<IReadOnlyDictionary<string, IReadOnlyList<string>>>? _startupSafetyTask;
     private readonly HashSet<string> _startupAcknowledgements = new(StringComparer.Ordinal);
     private readonly Dictionary<string, IReadOnlyList<string>> _startupProblems = new(StringComparer.Ordinal);
@@ -42,7 +44,12 @@ public sealed partial class StationCoordinator
     {
         lock (_gate) return (_startupProblems.GetValueOrDefault(station) ?? []).Concat(_shutdownProblems.GetValueOrDefault(station) ?? []).ToArray();
     }
-    public void BeginStartupSafety() { lock (_gate) _startupPending = true; }
+    public void BeginStartupSafety() { lock (_gate) { _startupPending = true; RefreshHardwareWatchdogSafetyBlock(); } }
+
+    // Caller holds the coordinator gate; the heartbeat reads only the published flag.
+    private void RefreshHardwareWatchdogSafetyBlock()
+        => Volatile.Write(ref _hardwareWatchdogSafetyBlocked,
+            _startupPending || _shutdownProblems.Count > 0 || _startupProblems.Values.Any(problems => problems.Count > 0) ? 1 : 0);
     public event Action<string>? StartupAcknowledged;
 
     public bool AcknowledgeStartup(string station, string user, string reason)
@@ -57,6 +64,7 @@ public sealed partial class StationCoordinator
             else _startupAcknowledgements.Add(station);
             _startupProblems.Remove(station);
             _shutdownProblems.Remove(station);
+            RefreshHardwareWatchdogSafetyBlock();
         }
         StartupAcknowledged?.Invoke(text);
         return true;
@@ -96,6 +104,7 @@ public sealed partial class StationCoordinator
                     .Select(result => result.Problem!).Concat(sequenceResults.Where(result => result.Name == station.Name).SelectMany(result => result.Problems)).Concat(unassignedProblems).Concat(outputLimitProblems).ToArray();
             _startupPending = false;
             _startupChecked = true;
+            RefreshHardwareWatchdogSafetyBlock();
             return new Dictionary<string, IReadOnlyList<string>>(_startupProblems);
         }
     }

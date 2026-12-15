@@ -76,6 +76,12 @@ public partial class MainWindow : Window
             services: _services, settingsStore: store, identity: identity, releases: _releases,
             stations: coordinator, stationStore: exampleMode ? null : stationStore,
             operatorAudio: new Audio.OperatorAudioPlayer(), emergencyLog: _faultLog);
+        App.EmergencySafeState = () =>
+        {
+            Shell.RequestHardwareWatchdogStop();
+            if (coordinator.HardwareWatchdogEnabled) Shell.StopHardwareWatchdog();
+            return Task.FromResult(coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(2.5)));
+        };
         Shell.DevelopmentMode = developmentMode;
         var escapeHook = new EscapeKeyHook();
         try { escapeHook.Start(); Shell.StartSafetyWatchdog(escape: escapeHook); }

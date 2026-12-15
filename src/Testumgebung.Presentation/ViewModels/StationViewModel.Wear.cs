@@ -8,7 +8,14 @@ public sealed partial class StationViewModel
 {
     private string? _wearReservationFailure;
 
-    private bool CanAttemptPhysicalStart() => CanBeginRun && !BlockWearStart();
+    private bool CanAttemptPhysicalStart() => CanBeginRun && !BlockHardwareWatchdogStart() && !BlockWearStart();
+
+    internal bool BlockHardwareWatchdogStart()
+    {
+        if (_coordinator?.HardwareWatchdogStartRefusal() is not { } refusal) return false;
+        Error = refusal;
+        return true;
+    }
 
     internal bool BlockWearStart()
     {
