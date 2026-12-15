@@ -1,7 +1,7 @@
 {
   "version": 1,
   "dependencies": {
-    "net10.0-windows7.0": {
+    "net10.0-windows10.0.19041.0": {
       "Microsoft.Data.SqlClient": {
         "type": "Direct",
         "requested": "[7.1.2, )",
@@ -786,7 +786,7 @@
         "contentHash": "iSd5GL/Ifyy2zhbv8u8SYpMnqeIADW4nO6b3n5kaK0OOSz15GaQS8K9YmbVyYwYR4i53d7A1IJstMlamos9Uzg=="
       }
     },
-    "net10.0-windows7.0/win-x64": {
+    "net10.0-windows10.0.19041.0/win-x64": {
       "Microsoft.Data.SqlClient": {
         "type": "Direct",
         "requested": "[7.1.2, )",
