@@ -25,7 +25,7 @@ public static class ProjectChecks
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
                                        or InvalidDataException or InvalidOperationException or ArgumentException or FormatException
-                                       or KeyNotFoundException or NotSupportedException)
+                                       or KeyNotFoundException or NotSupportedException or ProjectFormatException)
         {
             report.Fail(suite, "Projekt laden", ex.Message);
             return (null, false);
@@ -33,6 +33,7 @@ public static class ProjectChecks
         report.Pass(suite, "Projekt laden", $"{project.Definition.Name} v{project.Definition.Version}");
         var cabValid = CheckCabLabels(project, report, suite);
 
+        foreach (var warning in OperatorViewValidation.Warnings(project.Definition)) report.Pass(suite, "Werkeransicht – Warnung", warning);
         var structure = project.Definition.Validate().ToList();
         if (structure.Count > 0) report.Fail(suite, "Ablaufstruktur", string.Join(Environment.NewLine, structure));
         else report.Pass(suite, "Ablaufstruktur");

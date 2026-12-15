@@ -191,6 +191,7 @@ public static partial class ReleasePackage
         var flow = root.DeepClone().AsObject();
         flow.Remove("library");
         flow.Remove("assemblies");
+        flow.Remove("operatorViews");
         flow.Remove("groupLibrary");
         flow.Remove("simulation");
         flow.Remove("simulationOutputs");
@@ -200,6 +201,8 @@ public static partial class ReleasePackage
 
         AddBlockEntries(root["library"] as JsonArray, list);
         AddBlockEntries(root["groupLibrary"] as JsonArray, list);
+        foreach (var view in definition.OperatorViews.OrderBy(view => view.Name, StringComparer.Ordinal))
+            list.Add(new ManifestEntry("Werkeransichten", "Werkeransicht " + view.Name, "", OperatorViewHash(view)));
 
         foreach (var managedAssembly in definition.Assemblies.OrderBy(managedAssembly2 => managedAssembly2.Name, StringComparer.Ordinal))
             list.Add(new ManifestEntry("Codeartefakte", "DLL/" + managedAssembly.Name, "", Sha256(managedAssembly.Data)));
@@ -221,6 +224,23 @@ public static partial class ReleasePackage
         list.Add(new ManifestEntry("Definitionen", "Hardwareprofil (Simulation)", definition.Version,
             Sha256((root["simulation"]?.ToJsonString() ?? "[]") + (root["simulationOutputs"]?.ToJsonString() ?? ""))));
         return list;
+    }
+
+    private static string OperatorViewHash(Testumgebung.Domain.Definitions.OperatorViewDefinition view)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        Span<byte> length = stackalloc byte[8];
+        foreach (var file in view.Files.OrderBy(file => file.Path, StringComparer.Ordinal))
+        {
+            var path = Encoding.UTF8.GetBytes(file.Path);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(length, path.Length);
+            hash.AppendData(length);
+            hash.AppendData(path);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt64LittleEndian(length, file.Data.LongLength);
+            hash.AppendData(length);
+            hash.AppendData(file.Data);
+        }
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     private static void AddBlockEntries(JsonArray? blocks, List<ManifestEntry> list)

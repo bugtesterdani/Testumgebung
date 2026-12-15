@@ -80,6 +80,7 @@ public enum RepeatResultPolicy
 public sealed class StepDefinition(string id, string name, IStepAction action) : NodeDefinition(id, name)
 {
     public IStepAction Action { get; set; } = action;
+    public string? OperatorView { get; set; }
 
     /// <summary>Bausteintyp aus dem Katalog. null = nur im Code definiert (nicht als Projektdatei speicherbar).</summary>
     public string? BlockType { get; set; }
@@ -207,6 +208,9 @@ public sealed class TestDefinition
     /// <summary>Bibliothek wiederverwendbarer Codebausteine dieses Projekts.</summary>
     public List<Code.CodeBlockDefinition> Library { get; } = [];
     public List<Code.ManagedAssembly> Assemblies { get; } = [];
+    public List<OperatorViewDefinition> OperatorViews { get; } = [];
+    public string? ProgramOperatorView { get; set; }
+    public bool ProgramOperatorViewLiveData { get; set; } = true;
 
     /// <summary>Wiederverwendbare grafische Bausteine (aus Gruppen erstellt).</summary>
     public List<GroupBlockDefinition> GroupLibrary { get; } = [];
@@ -294,6 +298,7 @@ public sealed class TestDefinition
         foreach (var dup in GroupLibrary.GroupBy(groupBlock => groupBlock.Id).Where(group => group.Count() > 1))
             diagnostics.Add($"Baustein-Id '{dup.Key}' ist mehrfach vergeben.");
         ValidateSystemVariables(all, diagnostics);
+        diagnostics.AddRange(OperatorViewValidation.Errors(this));
         foreach (var dup in all.GroupBy(node => node.Id).Where(group => group.Count() > 1))
             diagnostics.Add($"Knoten-Id '{dup.Key}' ist mehrfach vergeben.");
         foreach (var group in all.OfType<GroupDefinition>())

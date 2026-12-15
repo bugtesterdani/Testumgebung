@@ -17,7 +17,9 @@ if (args[0] == "export")
                 ? (object)new { p.Name, p.Label, Kind = p.Kind.ToString(), p.Default, p.Required, p.Choices, p.Hint }
                 : new { p.Name, p.Label, Kind = p.Kind.ToString(), p.Default, p.Required, p.Choices, p.Hint, p.VisibleWhen, p.Advanced, p.Section })
     });
-    var catalog = new { Format = ProjectSerializer.FormatName, FormatVersion = ProjectSerializer.FormatVersion, Blocks = blocks };
+    var catalog = new { Format = ProjectSerializer.FormatName, FormatVersion = ProjectSerializer.FormatVersion,
+        OperatorViews = new { ProjectFields = new[] { "operatorViews", "programOperatorView", "programOperatorViewLiveData" },
+            StepField = "operatorView", OperatorViewValidation.MaximumFileBytes, OperatorViewValidation.MaximumViewBytes }, Blocks = blocks };
     File.WriteAllText(args[1], JsonSerializer.Serialize(catalog, jsonOptions) + "\n");
     Console.WriteLine($"Exported {BlockCatalog.Default.All.Count} blocks.");
 }
@@ -26,6 +28,7 @@ else
     var serializer = new ProjectSerializer();
     var project = serializer.Load(args[1]);
     var errors = project.Definition.Validate().ToList();
+    foreach (var warning in OperatorViewValidation.Warnings(project.Definition)) Console.WriteLine("Warnung: " + warning);
     foreach (var step in project.Definition.AllNodes().OfType<StepDefinition>())
         errors.AddRange(BlockCatalog.Default.Rebuild(step).Select(error => step.Id + ": " + error));
     foreach (var issue in CabProjectDiagnostics.Check(project.Definition))
