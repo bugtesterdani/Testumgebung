@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.Windows.Input;
 using Testumgebung.Contracts;
 using Testumgebung.Desktop.Views;
 using Testumgebung.Domain.Definitions;
@@ -17,6 +18,7 @@ public sealed class HtmlOperatorOverlayTests
     {
         public bool IsRuntimeAvailable => true;
         public bool Disposed { get; private set; }
+        public UIElement? Input => surface.Content as UIElement;
         public event EventHandler<OperatorViewMessageEventArgs>? MessageReceived { add { } remove { } }
         public event EventHandler<OperatorViewFailureEventArgs>? Failed;
         public Task OpenAsync(OperatorViewDefinition definition, CancellationToken cancellationToken = default)
@@ -74,8 +76,13 @@ public sealed class HtmlOperatorOverlayTests
                 Assert.True(station.IsRunning);
                 grid.Visibility = Visibility.Visible;
                 Until(dispatcher, () => hosts.Count == 3);
-                station.RequestAbort();
+                var input = Assert.IsAssignableFrom<UIElement>(hosts[2].Input);
+                var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(input)!, Environment.TickCount, Key.Escape)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                input.RaiseEvent(key);
+                Assert.True(key.Handled);
                 Until(dispatcher, () => run.IsCompleted);
+                Assert.True(station.LastStatus!.Value.OperatorAbort);
                 Assert.Equal(Visibility.Collapsed, overlay.Visibility);
                 Assert.True(hosts[2].Disposed);
             }
