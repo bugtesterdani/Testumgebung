@@ -123,6 +123,33 @@ public sealed class DaqIoTests
         await device.WriteAsync("DAC0",2,default);
         Assert.Equal(2,await device.ReadAsync("AIN0",default));
     }
+    [Theory]
+    [InlineData("T7")]
+    [InlineData(DaqModels.AutoUsb)]
+    public async Task Continuous_heartbeat_writes_and_feedback_reads_retain_only_recent_log_entries(string model)
+    {
+        using var device = InstrumentCatalog.Create(DaqModels.Simulation, model, "continuous-log-" + model,
+            new Dictionary<string, string> { ["AI-Kanaele"] = "3", ["AO-Kanaele"] = "1", ["DIO-Kanaele"] = "8" });
+        using var emergency = HardwareExecution.EnterEmergency();
+        await device.WriteAsync("DIO4", 1, default);
+        for (var index = 0; index < 1000; index++)
+        {
+            var level = index % 2;
+            await device.WriteAsync("DIO0", level, default);
+            Assert.Equal(level, await device.ReadAsync("DIO0", default));
+        }
+        var log = device.Log;
+        Assert.Equal(300, log.Count);
+        Assert.DoesNotContain(log, line => line.Contains("DIO4"));
+        Assert.StartsWith("Setzen DIO0: 0", log[0]);
+        Assert.StartsWith("Lesen DIO0: 1", log[^1]);
+        Assert.Equal(log, (await device.ProbeAsync(default)).Log);
+        await device.WriteAsync("DIO4", 0, default);
+        Assert.Equal(300, device.Log.Count);
+        Assert.StartsWith("Setzen DIO4: 0", device.Log[^1]);
+        Assert.StartsWith("Setzen DIO0: 0", log[0]); // snapshot is independent of later writes
+    }
+
     internal static InstrumentOptions Options(params (string Key, string Value)[] values) => new(values.ToDictionary(value => value.Key, value => value.Value));
     private sealed class FakeSession : IDaqIoSession
     {
