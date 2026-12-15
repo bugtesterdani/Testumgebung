@@ -70,6 +70,55 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.Null(loginFailure);
                 Assert.DoesNotContain("fixture-token", File.ReadAllText(credentialsFile));
                 Assert.Equal("fixture-token", new SourceCredentialStore(credentialsFile, new RepositorySecretProtector()).Get(model.Selected!)!.Secret);
+                Assert.Contains(Descendants(panel).OfType<Button>(), b => b.Content?.ToString() == "Anmeldedaten exportieren …");
+                Assert.Contains(Descendants(panel).OfType<Button>(), b => b.Content?.ToString() == "Anmeldedaten importieren …");
+                Assert.Contains(Descendants(panel).OfType<Button>(), b => b.Content?.ToString() == "Remote-Stand lokal exportieren …");
+                var transferFile = Path.Combine(directory, "profile.tusourceauth");
+                var transfer = new SourceTransferWindow(true, pass => model.ExportAuthentication(transferFile, pass), () => model.Status) { Owner = window };
+                Exception? transferFailure = null;
+                _ = dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    try
+                    {
+                        var pass = (PasswordBox)transfer.FindName("Password");
+                        var confirmation = (PasswordBox)transfer.FindName("Confirmation");
+                        pass.Password = "fixture transport password";
+                        confirmation.Password = "different fixture password";
+                        Click(transfer, "Übernehmen");
+                        Assert.False(File.Exists(transferFile));
+                        confirmation.Password = pass.Password;
+                        Click(transfer, "Übernehmen");
+                        Assert.Empty(pass.Password);
+                        Assert.Empty(confirmation.Password);
+                    }
+                    catch (Exception ex) { transferFailure = ex; transfer.Close(); }
+                }));
+                Assert.True(transfer.ShowDialog());
+                Assert.Null(transferFailure);
+                Assert.True(File.Exists(transferFile));
+                model.RemoveAuthentication();
+                var import = new SourceTransferWindow(false, pass => model.ImportAuthentication(transferFile, pass), () => model.Status) { Owner = window };
+                Exception? importFailure = null;
+                _ = dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    try
+                    {
+                        var pass = (PasswordBox)import.FindName("Password");
+                        var confirmation = (PasswordBox)import.FindName("Confirmation");
+                        Assert.Equal(Visibility.Collapsed, confirmation.Visibility);
+                        pass.Password = "incorrect transport password";
+                        Click(import, "Übernehmen");
+                        Assert.Null(credentials.Get(model.Selected!));
+                        Assert.Contains("Transportpasswort", ((TextBlock)import.FindName("Error")).Text);
+                        pass.Password = "fixture transport password";
+                        Click(import, "Übernehmen");
+                        Assert.Empty(pass.Password);
+                    }
+                    catch (Exception ex) { importFailure = ex; import.Close(); }
+                }));
+                Assert.True(import.ShowDialog());
+                Assert.Null(importFailure);
+                Assert.Equal("fixture-token", credentials.Get(model.Selected!)!.Secret);
                 model.RemoveAuthentication();
                 Assert.Null(credentials.Get(model.Selected!));
                 window.UpdateLayout(); CaptureVisual(window, "programmquellen.png");

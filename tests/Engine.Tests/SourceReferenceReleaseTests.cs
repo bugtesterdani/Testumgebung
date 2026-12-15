@@ -5,6 +5,7 @@ using Testumgebung.Domain.Code;
 using Testumgebung.Persistence;
 using Testumgebung.Persistence.Programs;
 using Testumgebung.Persistence.Releases;
+using Testumgebung.Presentation.Releases;
 
 namespace Testumgebung.Engine.Tests;
 
@@ -195,5 +196,38 @@ public sealed partial class ProgramSourcesTests
         Assert.True(opened.IsIntact);
         Assert.Equal(commit, opened.Manifest.Source!.Revision);
         Assert.Equal("original commit", opened.Project.Description);
+        // A separate production station refreshes its central catalog and retrieves the exact new release.
+        var catalog = new FolderProgramCatalogStore(P("git-reference-catalog"));
+        await catalog.UpgradeAsync();
+        var source = Source(uri);
+        await catalog.SaveAsync((await catalog.ReadAsync()) with { Sources = [source], Stations = [new("station", source.Id)] });
+        service.ProgramCatalog = catalog;
+        Assert.All(await service.ReviewAsync(draft, Both), check => Assert.True(check.Passed, check.Detail));
+        var first = await service.ReleaseAsync((await service.ListAsync()).Single(), Both, true);
+        var production = new ReleaseService(service.Store)
+        {
+            ProgramCatalog = catalog,
+            SourceProviders = new([new GitProgramSource(allowLocalRepositories: true)]),
+            SourceCacheDirectory = P("production-reference-cache")
+        };
+        await using var hub = new ReleaseHub(production);
+        await hub.RefreshAsync();
+        Assert.Equal(first.ReleaseId, hub.ResolveStation("station", "")!.Release.ReleaseId);
+        Assert.Equal("original commit", (await hub.OpenResolvedAsync(first)).Project.Description);
+        var next = await service.CreateRemoteDraftAsync(source, null, "released-next", Both);
+        Assert.All(await service.ReviewAsync(next, Both), check => Assert.True(check.Passed, check.Detail));
+        var secondRelease = await service.ReleaseAsync((await service.ListAsync()).Single(info => info.ReleaseId == next.ReleaseId), Both, true);
+        // Simulate a station with missing repository access; it must see the new metadata, not silently stay on the old version.
+        production.SourceProviders = new([new GitProgramSource("nonexistent-git-fixture.exe", allowLocalRepositories: true)]);
+        await hub.RefreshAsync();
+        Assert.Equal(secondRelease.ReleaseId, hub.ResolveStation("station", "")!.Release.ReleaseId);
+        Assert.NotNull(hub.Error);
+        await Assert.ThrowsAsync<ReleasePackageException>(() => hub.OpenResolvedAsync(secondRelease));
+        production.SourceProviders = new([new GitProgramSource(allowLocalRepositories: true)]);
+        await hub.RefreshAsync();
+        Assert.Null(hub.Error);
+        Assert.Equal("new branch head", (await hub.OpenResolvedAsync(secondRelease)).Project.Description);
+        Assert.Equal(await Git(work, "rev-parse", "HEAD"), secondRelease.Source!.Revision);
+        Assert.Equal("original commit", (await hub.OpenResolvedAsync(first)).Project.Description);
     }
 }

@@ -66,19 +66,28 @@ public sealed partial class ReleaseHub : IAsyncDisposable
                 bool known;
                 lock (_gate) known = _released.TryGetValue(current.ProjectName, out var cached) && cached.Info.ReleaseId == current.ReleaseId;
                 if (known) continue;
-                var opened = await Service.OpenAsync(current, ct).ConfigureAwait(false);
-                if (!opened.IsIntact)
+                try
                 {
-                    rejected = $"Freigegebene Version {current.Version} ist beschädigt und wird nicht verwendet: {string.Join("; ", opened.Problems)}";
-                    continue;
+                    var opened = await Service.OpenAsync(current, ct).ConfigureAwait(false);
+                    if (!opened.IsIntact)
+                    {
+                        rejected = $"Freigegebene Version {current.Version} ist beschädigt und wird nicht verwendet: {string.Join("; ", opened.Problems)}";
+                        continue;
+                    }
+                    var differences = await Service.VerifyEnvironmentAsync(current, ct).ConfigureAwait(false);
+                    if (differences.Count > 0)
+                    {
+                        rejected = $"Freigegebene Version {current.Version}: Laufzeitumgebung weicht ab: {string.Join("; ", differences)}";
+                        continue;
+                    }
+                    lock (_gate) _released[current.ProjectName] = (current, opened.ProjectJson);
                 }
-                var differences = await Service.VerifyEnvironmentAsync(current, ct).ConfigureAwait(false);
-                if (differences.Count > 0)
+                catch (ReleasePackageException ex) when (current.Source is not null)
                 {
-                    rejected = $"Freigegebene Version {current.Version}: Laufzeitumgebung weicht ab: {string.Join("; ", differences)}";
-                    continue;
+                    // A missing remote revision must not hide a new release or prevent other repositories from updating.
+                    rejected = $"Freigegebene Version {current.Version}: {ex.Message}";
+                    lock (_gate) _released.Remove(current.ProjectName);
                 }
-                lock (_gate) _released[current.ProjectName] = (current, opened.ProjectJson);
             }
             lock (_gate)
             {

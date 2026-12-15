@@ -59,6 +59,48 @@ public sealed partial class ProgramSourcesViewModel
         try { Require(); if (_busy) return; if (Selected is { } source) _authentication.Remove(source); LoadAuthentication(); Status = "Lokales Zugangsprofil entfernt. Vorhandene Client-Anmeldung wird verwendet."; }
         catch (Exception ex) when (ex is not OperationCanceledException) { Status = ex.Message; }
     }
+    public bool ExportAuthentication(string path, string password)
+    {
+        try
+        {
+            var source = TransferSource();
+            var credentials = _authentication.Get(source) ?? throw new InvalidOperationException("Für diese Quelle ist keine lokale Anmeldung hinterlegt.");
+            var encrypted = SourceCredentialTransfer.Export(source, credentials, password);
+            File.WriteAllBytes(path, encrypted);
+            Status = "Anmeldedaten verschlüsselt exportiert. Datei und Transportpasswort getrennt weitergeben.";
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Status = ex.Message; return false; }
+    }
+
+    public bool ImportAuthentication(string path, string password)
+    {
+        try
+        {
+            var source = TransferSource();
+            using var input = File.OpenRead(path);
+            if (input.Length > SourceCredentialTransfer.MaximumFileBytes) throw new IOException("Exportdatei ist zu groß.");
+            var bytes = new byte[(int)input.Length];
+            input.ReadExactly(bytes);
+            if (input.ReadByte() != -1) throw new IOException("Exportdatei wurde während des Lesens verändert.");
+            var credentials = SourceCredentialTransfer.Import(source, bytes, password);
+            _authentication.Save(source, credentials, true);
+            LoadAuthentication();
+            Status = "Anmeldedaten importiert und für dieses Windows-Konto geschützt gespeichert. Verbindung kann jetzt geprüft werden.";
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Status = ex.Message; return false; }
+    }
+
+    private ProgramSource TransferSource()
+    {
+        Require();
+        if (_busy) throw new InvalidOperationException("Laufenden Abruf zuerst beenden.");
+        var source = Selected ?? throw new InvalidOperationException("Zuerst eine Programmquelle auswählen und speichern.");
+        if (!Sources.Contains(source)) throw new InvalidOperationException("Zuerst die gespeicherte Programmquelle auswählen.");
+        return source;
+    }
+
     private CancellationTokenSource? _sourceOperation;
     public void CancelSourceOperation() => _sourceOperation?.Cancel();
     private async Task RunSourceAsync(Func<CancellationToken, Task> work)
@@ -66,6 +108,26 @@ public sealed partial class ProgramSourcesViewModel
         using var cancellation = _sourceOperation = new CancellationTokenSource();
         try { await work(cancellation.Token); } finally { _sourceOperation = null; }
     }
+    /// <summary>Read-only remote snapshot into a new local folder; never modifies or publishes a release.</summary>
+    public Task ExportRemoteSourceAsync(string parentDirectory) => Execute(() => RunSourceAsync(async token =>
+    {
+        Require();
+        var source = Selected ?? throw new InvalidOperationException("Quelle auswählen und speichern.");
+        if (!Sources.Contains(source)) throw new InvalidOperationException("Zuerst die gespeicherte Programmquelle auswählen.");
+        using var snapshot = await _hub.Service.SourceProviders.Get(source.Provider).ExportAsync(source, Revision.Trim(), token);
+        _ = new Testumgebung.Persistence.ProjectSerializer().Load(snapshot.ProjectFile);
+        var archive = SourceArchive.Build(snapshot);
+        token.ThrowIfCancellationRequested();
+        var target = Path.Combine(Path.GetFullPath(parentDirectory), "Testumgebung-Quelle-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(target);
+        using var stream = new MemoryStream(archive);
+        using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+        System.IO.Compression.ZipFileExtensions.ExtractToDirectory(zip, target);
+        LocalProject = Path.Combine(target, source.ProjectPath);
+        OnPropertyChanged(nameof(LocalProject));
+        Status = $"Remote-Stand {snapshot.Version.Revision} lokal exportiert: {target}. Keine Freigabe oder Platzzuordnung geändert.";
+    }));
+
     public Task TestConnectionAsync() => Execute(() => RunSourceAsync(async token =>
     {
         Require(); var source = Selected ?? throw new InvalidOperationException("Quelle auswählen und speichern.");
