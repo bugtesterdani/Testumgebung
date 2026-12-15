@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -44,6 +45,10 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
         Close();
         cancellationToken.ThrowIfCancellationRequested();
         if (!IsRuntimeAvailable) throw new InvalidOperationException("Microsoft Edge WebView2 Runtime fehlt.");
+        // CompositionControl initializes Direct3D on Loaded, outside the awaited browser task.
+        // Fail closed to the native display when WPF reports no hardware rendering tier.
+        if (RenderCapability.Tier == 0)
+            throw new InvalidOperationException("Keine Direct3D-Grafikbeschleunigung für HTML-Ansicht verfügbar.");
         var resources = new OperatorViewResources(definition);
         _visibleRequested = true;
         var view = new WebView2CompositionControl { Visibility = Visibility.Hidden, AllowExternalDrop = false };
