@@ -1,5 +1,6 @@
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Hardware;
+using Testumgebung.Engine.Blocks;
 using Testumgebung.Persistence;
 using Testumgebung.Presentation.ViewModels;
 
@@ -14,6 +15,29 @@ public sealed class OperatorViewRuntimeTests
         definition.OperatorViews.Add(new("unused", [new("index.html", [])]));
         Assert.False(OperatorViewRuntime.RequiresHtml(definition));
         Assert.Null(OperatorViewRuntime.Refusal(definition, () => throw new InvalidOperationException()));
+    }
+
+    [Fact]
+    public async Task Missing_runtime_allows_standard_simulated_program()
+    {
+        var wait = BlockCatalog.Default.Create(BlockCatalog.Wait, "wait",
+            parameters: new Dictionary<string, string> { ["Dauer"] = "60000" });
+        var project = new TestProject(new TestDefinition("Native", "1", new("init", "Init"),
+            new GroupDefinition("loop", "Loop").Add(wait), new("end", "End")));
+        var station = new StationViewModel("Test", () => project, new ResourceManager(),
+            operatorViewRuntimeAvailable: () => false);
+        var run = station.StartSimulationAsync();
+        try
+        {
+            Assert.NotNull(station.Run);
+            Assert.True(station.IsRunning);
+            Assert.Null(station.CurrentHtmlOperatorView);
+        }
+        finally
+        {
+            station.RequestAbort();
+            await run.WaitAsync(TimeSpan.FromSeconds(10));
+        }
     }
 
     [Theory]
