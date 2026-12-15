@@ -71,6 +71,7 @@
                 <TextBlock Text="Protokoll" DockPanel.Dock="Top" Style="{StaticResource SectionTitle}"/>
                 <views:ProtocolGrid/>
             </DockPanel>
+            <views:HtmlOperatorOverlay Grid.RowSpan="4" Panel.ZIndex="100" />
         </Grid>
     </Border>
 </UserControl>
