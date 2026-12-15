@@ -10,5 +10,6 @@
     <KnownFrameworkReference Update="Microsoft.NETCore.App;Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms;Microsoft.AspNetCore.App"
       DefaultRuntimeFrameworkVersion="$(PinnedNetRuntimeFrameworkVersion)"
       LatestRuntimeFrameworkVersion="$(PinnedNetRuntimeFrameworkVersion)" />
+    <KnownAppHostPack Update="Microsoft.NETCore.App" AppHostPackVersion="$(PinnedNetRuntimeFrameworkVersion)" />
   </ItemGroup>
 </Project>
