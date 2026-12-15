@@ -47,7 +47,9 @@ public sealed class HtmlOperatorOverlayTests
             var station = new StationViewModel("P1", () => project, new ResourceManager(),
                 new WpfUiDispatcher(dispatcher), clock: SystemClock.Instance, operatorViewRuntimeAvailable: () => true);
             var hosts = new List<FakeHost>();
-            var overlay = new HtmlOperatorOverlay(surface => { var host = new FakeHost(surface); hosts.Add(host); return host; })
+            var promptPanel = new TextBlock { Text = "Native prompt" };
+            var overlay = new HtmlOperatorOverlay(surface => { var host = new FakeHost(surface); hosts.Add(host); return host; },
+                createPrompt: () => promptPanel)
                 { DataContext = station };
             var grid = new Grid();
             grid.Children.Add(new TextBlock { Text = "Native Standardansicht" });
@@ -70,6 +72,13 @@ public sealed class HtmlOperatorOverlayTests
                 reload.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal(2, hosts.Count);
                 Assert.True(station.IsRunning);
+                var prompt = new OperatorContentViewModel(new OperatorPrompt(OperatorPromptKind.Instruction, "Native"));
+                station.Contents.Add(prompt);
+                Assert.Equal(Visibility.Visible, promptPanel.Visibility);
+                Assert.False(hosts[1].Disposed);
+                Assert.True(station.IsRunning);
+                station.Contents.Remove(prompt);
+                Assert.Equal(Visibility.Collapsed, promptPanel.Visibility);
                 grid.Visibility = Visibility.Collapsed;
                 Sta.Flush(dispatcher);
                 Assert.True(hosts[1].Disposed);
@@ -95,6 +104,48 @@ public sealed class HtmlOperatorOverlayTests
                     station.RequestAbort();
                     Until(dispatcher, () => run.IsCompleted);
                 }
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Locked_place_releases_web_host_and_keeps_only_native_safety_panel()
+    {
+        Sta.Run(dispatcher =>
+        {
+            var wait = BlockCatalog.Default.Create(BlockCatalog.Wait, "wait",
+                parameters: new Dictionary<string, string> { ["Dauer"] = "60000" });
+            var definition = new TestDefinition("HTML safety", "1", new("init", "Init"),
+                new GroupDefinition("loop", "Loop").Add(wait), new("fin", "Ende"));
+            definition.OperatorViews.Add(new("view", [new("index.html", [])]));
+            definition.ProgramOperatorView = "view";
+            var project = new TestProject(definition);
+            var station = new StationViewModel("P1", () => project, new ResourceManager(),
+                new WpfUiDispatcher(dispatcher), clock: SystemClock.Instance, operatorViewRuntimeAvailable: () => true);
+            FakeHost? host = null;
+            var nativeSafety = new TextBlock { Text = "Native safety and acknowledgement" };
+            var overlay = new HtmlOperatorOverlay(surface => host = new FakeHost(surface), createSafety: () => nativeSafety)
+                { DataContext = station };
+            var grid = new Grid();
+            grid.Children.Add(overlay);
+            var window = Sta.ShowHost(grid);
+            var run = station.StartSimulationAsync();
+            try
+            {
+                Until(dispatcher, () => host is not null && station.IsRunning);
+                station.BlockForApplicationShutdown();
+                Sta.Flush(dispatcher);
+                Assert.True(host!.Disposed);
+                Assert.True(station.IsRunning);
+                Assert.Equal(Visibility.Visible, overlay.Visibility);
+                Assert.Equal(Visibility.Collapsed, overlay.Children[0].Visibility);
+                Assert.True(nativeSafety.IsVisible);
+            }
+            finally
+            {
+                station.RequestAbort();
+                Until(dispatcher, () => run.IsCompleted);
                 window.Close();
             }
         });
