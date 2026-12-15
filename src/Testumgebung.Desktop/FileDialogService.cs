@@ -49,6 +49,15 @@ public sealed class FileDialogService(string? examplesFolder = null) : IFileDial
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
+    public string? OpenFolder(string title)
+    {
+        var dialog = new OpenFolderDialog { Title = title };
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
+    }
+
+    public bool ConfirmReplace(string message)
+        => MessageBox.Show(message, "Testumgebung", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
     public string? SaveFile(string title, string filter, string suggestedName)
     {
         var dialog = new SaveFileDialog { Filter = filter, Title = title, FileName = suggestedName };

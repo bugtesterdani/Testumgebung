@@ -127,6 +127,8 @@ bleibt der bisherige UTF-8-Druckplatzhaltermechanismus deaktiviert; die Datei wi
 
 ## Werkeransicht gestalten
 
+Zusätzlich lassen sich [HTML-Werkeransichten](../html-werkeransichten.md) aus Ordnern einbetten, programmweit bzw. je Schritt zuordnen und versionieren. Die HTML-Ausführung und Vorschau folgen separat.
+
 Projekt-Eigenschaften (Editor ohne Auswahl bzw. „Projekt“) → **Werkeransicht: Layout und Darstellung**:
 Position „Aktueller Schritt und Fortschritt“ (oben, links, unten), Ablaufübersicht und Protokoll ein/aus,
 „Alle Messwerte standardmäßig anzeigen“ (aus = nur FAIL/ERROR, der Werker kann alle einblenden). Das Layout ist Teil des

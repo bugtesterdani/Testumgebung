@@ -28,7 +28,9 @@ public sealed class AiProjectGuideTests
                 ? (object)new { p.Name, p.Label, Kind = p.Kind.ToString(), p.Default, p.Required, p.Choices, p.Hint }
                 : new { p.Name, p.Label, Kind = p.Kind.ToString(), p.Default, p.Required, p.Choices, p.Hint, p.VisibleWhen, p.Advanced, p.Section })
         });
-        var expected = JsonSerializer.SerializeToNode(new { Format = ProjectSerializer.FormatName, FormatVersion = ProjectSerializer.FormatVersion, Blocks = blocks },
+        var expected = JsonSerializer.SerializeToNode(new { Format = ProjectSerializer.FormatName, FormatVersion = ProjectSerializer.FormatVersion,
+            OperatorViews = new { ProjectFields = new[] { "operatorViews", "programOperatorView", "programOperatorViewLiveData" },
+                StepField = "operatorView", OperatorViewValidation.MaximumFileBytes, OperatorViewValidation.MaximumViewBytes }, Blocks = blocks },
             new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
         var shipped = JsonNode.Parse(File.ReadAllText(Documentation("bausteinkatalog.json")));
         Assert.True(JsonNode.DeepEquals(expected, shipped), "Regenerate docs/ki/bausteinkatalog.json using build/project-format-reference.ps1.");

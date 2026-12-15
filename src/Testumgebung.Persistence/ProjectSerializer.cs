@@ -116,7 +116,16 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
                 Content = database.Content,
             }).ToList(),
         };
+        WriteOperatorViews(dto, def);
         return JsonSerializer.Serialize(dto, Options);
+    }
+
+    private static void WriteOperatorViews(ProjectDto dto, TestDefinition def)
+    {
+        dto.OperatorViews = def.OperatorViews.Count == 0 ? null : def.OperatorViews.OrderBy(view => view.Name, StringComparer.Ordinal)
+            .Select(view => view with { Files = view.Files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray() }).ToList();
+        dto.ProgramOperatorView = string.IsNullOrEmpty(def.ProgramOperatorView) ? null : def.ProgramOperatorView;
+        dto.ProgramOperatorViewLiveData = def.ProgramOperatorViewLiveData ? null : false;
     }
 
     public TestProject Deserialize(string json) => DeserializeProject(json, null);
@@ -177,6 +186,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         def.PythonEnvironmentId = dto.PythonEnvironmentId;
         foreach (var variableDto in dto.Variables ?? []) def.Root.Variables.Add(FromDto(variableDto, "Hauptablauf"));
         ReadLibraries(dto, def);
+        ReadOperatorViews(dto, def);
         var project = new TestProject(def) { Description = dto.Description };
         ReadLimitSets(dto.LimitSets, project);
         ReadSimulation(dto, project);
@@ -247,6 +257,15 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             foreach (var portDto in groupBlockDto.Ports ?? []) block.Ports.Add(FromDto(portDto, block.Name));
             def.GroupLibrary.Add(block);
         }
+    }
+
+    private static void ReadOperatorViews(ProjectDto dto, TestDefinition def)
+    {
+        def.OperatorViews.AddRange(dto.OperatorViews ?? []);
+        def.ProgramOperatorView = string.IsNullOrEmpty(dto.ProgramOperatorView) ? null : dto.ProgramOperatorView;
+        def.ProgramOperatorViewLiveData = dto.ProgramOperatorViewLiveData ?? true;
+        var errors = OperatorViewValidation.Errors(def).ToArray();
+        if (errors.Length != 0) throw new ProjectFormatException(string.Join(Environment.NewLine, errors));
     }
 
     private static void ReadManagedAssemblies(ProjectDto dto, TestDefinition def)
@@ -402,6 +421,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             Name = step.Name,
             Description = step.Description,
             Block = step.BlockType,
+            OperatorView = string.IsNullOrEmpty(step.OperatorView) ? null : step.OperatorView,
             Parameters = step.Parameters.Where(parameter => parameter.Key != StepLimitOptions.Parameter || !string.IsNullOrEmpty(parameter.Value))
                 .Where(parameter => step.BlockType != TraceBlocks.Point
                 || parameter.Key != TraceBlocks.AfterEndCallParameter || parameter.Value != TraceBlocks.AfterEndAutomatic)
@@ -462,6 +482,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         var id = Require(dto.Id, "id");
         var step = CreateLoadedStep(dto, id, type);
         step.Description = dto.Description;
+        step.OperatorView = string.IsNullOrEmpty(dto.OperatorView) ? null : dto.OperatorView;
         step.Disabled = dto.Disabled == true;
         RestoreDebugRules(step, dto);
         step.Storage = FromDto(dto.Storage);
@@ -610,6 +631,9 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         public OperatorLayout? OperatorLayout { get; set; }
         public List<BusDatabaseDto>? BusDatabases { get; set; }
         public List<ManagedAssembly>? Assemblies { get; set; }
+        public List<OperatorViewDefinition>? OperatorViews { get; set; }
+        public string? ProgramOperatorView { get; set; }
+        public bool? ProgramOperatorViewLiveData { get; set; }
     }
 
     /// <summary>Busbeschreibung im Originaltext (DBC/LDF).</summary>
@@ -722,6 +746,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
     private sealed class StepDto : NodeDto
     {
         public string? Block { get; set; }
+        public string? OperatorView { get; set; }
         public Dictionary<string, string>? Parameters { get; set; }
     }
 

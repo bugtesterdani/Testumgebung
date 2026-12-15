@@ -203,6 +203,29 @@
                 <TextBlock Style="{StaticResource Label}" Text="Python-Umgebung" />
                 <ComboBox ItemsSource="{Binding PythonEnvironments}" IsEditable="True" Text="{Binding PythonEnvironmentId, UpdateSourceTrigger=LostFocus}" Margin="0,0,0,6" />
                 <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Leer: bisherige Auswahl. bundled: mitgeliefert. id:…: feste portable Umgebung; fehlende IDs verhindern den Start." Margin="0,0,0,10" />
+                <GroupBox Header="Werkeransichten (HTML)" Margin="0,8" DataContext="{Binding OperatorViews}">
+                    <StackPanel Margin="6">
+                        <TextBlock Text="Eingebettete HTML-Ansichten (index.html, Bilder, CSS, JavaScript); Vorschau und Laufzeit folgen separat." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+                        <ListBox ItemsSource="{Binding Views}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" MaxHeight="120" AutomationProperties.Name="HTML-Werkeransichten"/>
+                        <TextBlock Text="Name"/>
+                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name der HTML-Werkeransicht"/>
+                        <WrapPanel>
+                            <Button Content="Ordner importieren" Command="{Binding ImportCommand}"/>
+                            <Button Content="Durch Ordner ersetzen" Command="{Binding ReplaceCommand}"/>
+                            <Button Content="Als Ordner exportieren" Command="{Binding ExportCommand}"/>
+                            <Button Content="Umbenennen" Command="{Binding RenameCommand}"/>
+                            <Button Content="Löschen" Command="{Binding DeleteCommand}"/>
+                        </WrapPanel>
+                        <ListView ItemsSource="{Binding Files}" MaxHeight="160">
+                            <ListView.View><GridView><GridViewColumn Header="Datei" DisplayMemberBinding="{Binding Path}"/><GridViewColumn Header="Bytes" DisplayMemberBinding="{Binding Data.Length}"/></GridView></ListView.View>
+                        </ListView>
+                        <ItemsControl ItemsSource="{Binding Diagnostics}"/>
+                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
+                        <TextBlock Text="Programmweite HTML-Werkeransicht"/>
+                        <ComboBox ItemsSource="{Binding Names}" SelectedItem="{Binding ProgramView}" AutomationProperties.Name="Programmweite HTML-Werkeransicht"/>
+                        <CheckBox Content="LiveData bereitstellen" IsChecked="{Binding LiveData}"/>
+                    </StackPanel>
+                </GroupBox>
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Variablen des Hauptablaufs" />
                 <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,8"
                            Text="Gemeinsame Auftragsdaten: Init ermittelt sie, der Test Loop liest sie." />
@@ -511,6 +534,8 @@
                     <TextBox Grid.Column="1" Text="{Binding Name}" Margin="0,4" />
                 </Grid>
 
+                <TextBlock Style="{StaticResource Label}" Text="HTML-Werkeransicht (optional)"/>
+                <ComboBox ItemsSource="{Binding OperatorViewNames}" SelectedItem="{Binding OperatorView}" AutomationProperties.Name="HTML-Werkeransicht des Schritts"/>
                 <TextBlock Style="{StaticResource SectionTitle}" Text="Parameter" Margin="0,14,0,6" />
                 <CheckBox Content="Erweitert" IsChecked="{Binding ShowAdvanced}" Margin="0,0,0,6"
                           Visibility="{Binding HasAdvancedParameters, Converter={StaticResource BoolVis}}" />

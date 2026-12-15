@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Formatanleitung und Bausteinkatalog für Befehl „anleitung“ und Hinweise bei Fehlern. -->
+    <None Include="..\..\docs\html-werkeransichten.md" Link="ki\html-werkeransichten.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\ki-testprogramme.md" Link="ki\ki-testprogramme.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\ki\bausteinkatalog.json" Link="ki\bausteinkatalog.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\ki\konvertierungsbeispiel.tproj.json" Link="ki\konvertierungsbeispiel.tproj.json" CopyToOutputDirectory="PreserveNewest" />

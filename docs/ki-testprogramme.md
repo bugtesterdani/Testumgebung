@@ -86,6 +86,9 @@ Vorhandensein implementiert daher kein neues Verhalten.
 | `loop` | Gruppenobjekt, üblicherweise mit `repeat.mode = Endless` |
 | `finalization` | Gruppenobjekt für Abschluss und Abbruchbehandlung |
 | `simulation` | Simulationsressourcen; keine produktive Gerätezuordnung |
+| `operatorViews` | optional: eingebettete HTML-Werkeransichten [{name, files:[{path, data}]}]; data ist Base64 |
+| `programOperatorView` | optional: Name einer eingebetteten programmweiten Ansicht |
+| `programOperatorViewLiveData` | optional: false deaktiviert LiveData; Standard true |
 
 `init`, `loop` und `finalization` müssen vorhanden sein, auch wenn `children` leer
 ist. In diesen direkt typisierten Gruppenobjekten wird kein `art` benötigt.
@@ -94,6 +97,15 @@ Gruppen oder `schritt` für Einzelschritte. IDs müssen im gesamten Ablauf einde
 sein, einschließlich Hauptablauf-ID `main`, Exit-Gruppen und Untergruppen.
 Keine Kommentare, trailing commas, NaN/Infinity oder unmaskierte Zeilenumbrüche
 in JSON-Strings. Quelltextzeilenumbrüche als `\n`, Anführungszeichen als `\"`.
+
+HTML-Werkeransichten sind Teil der Projektdatei und Freigabe. Jede Ansicht benötigt
+`index.html` an der Wurzel. Nur relative, mit / getrennte Dateipfade; keine
+leeren Segmente, .. oder Laufwerksbuchstaben. Erlaubt: .html, .css, .js, .mjs,
+.json, .svg, .png, .jpg, .jpeg, .webp, .gif, .woff2, .woff, .ttf. Maximal
+5 MiB pro Datei und 20 MiB pro Ansicht. Externe HTTP(S)- und //-Referenzen
+werden als Warnung gemeldet. Ein Schritt kann optional `operatorView` mit
+dem Namen der eingebetteten Ansicht setzen. H1 speichert die Dateien und
+Referenzen; Darstellung und Interaktionen folgen H2–H4. Siehe [HTML-Werkeransichten](html-werkeransichten.md).
 
 ### Gruppen
 

@@ -119,6 +119,8 @@ public interface IFileDialogService
 
     /// <summary>Beliebige Datei wählen (Filter im Format „Text|*.ext|…“), z. B. für den Kurvenimport.</summary>
     string? OpenFile(string title, string filter) => null;
+    string? OpenFolder(string title) => null;
+    bool ConfirmReplace(string message) => false;
 
     /// <summary>Speicherort wählen (z. B. Konfigurationssicherung).</summary>
     string? SaveFile(string title, string filter, string suggestedName) => null;

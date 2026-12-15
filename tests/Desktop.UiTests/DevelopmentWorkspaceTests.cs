@@ -42,6 +42,7 @@ public sealed partial class DevelopmentWorkspaceTests
             VerifyLocalPasswordLogin(dispatcher);
             VerifyReleaseErrorLayout(dispatcher);
             VerifyProgramSources(dispatcher);
+            VerifyOperatorViews(dispatcher);
             var view = new DevelopmentWorkspace { DataContext = new ShellViewModel() };
             var root = new DirectoryInfo(AppContext.BaseDirectory);
             while (root.Parent is not null && !File.Exists(Path.Combine(root.FullName, "Testumgebung.sln"))) root = root.Parent;

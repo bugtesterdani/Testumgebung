@@ -1,6 +1,16 @@
 {
   "format": "testumgebung.projekt",
   "formatVersion": 1,
+  "operatorViews": {
+    "projectFields": [
+      "operatorViews",
+      "programOperatorView",
+      "programOperatorViewLiveData"
+    ],
+    "stepField": "operatorView",
+    "maximumFileBytes": 5242880,
+    "maximumViewBytes": 20971520
+  },
   "blocks": [
     {
       "type": "analog.ausgeben",

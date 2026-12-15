@@ -157,31 +157,35 @@ public sealed partial class EditorViewModel
     public bool HasClipboard => _clipboard is not null;
 
     /// <summary>Knoten samt Inhalt in die Zwischenablage (als Projekt-JSON eines Hilfsablaufs).</summary>
-    public void Copy(NodeViewModel? node)
+    public void Copy(NodeViewModel? node) => TryCopy(node);
+
+    private bool TryCopy(NodeViewModel? node)
     {
-        if (node is null || node.IsSection) return;
+        if (node is null || node.IsSection) return false;
         var holder = new GroupDefinition("__ablage", "Ablage");
         holder.Children.Add(node.Definition);
         var temp = new TestDefinition("Ablage", "0", new GroupDefinition("__init", "Init"), holder, new GroupDefinition("__fin", "Fin"));
-        var project = new TestProject(temp);
         try
         {
-            _clipboard = _serializer.Serialize(project);
+            temp.OperatorViews.AddRange(OperatorViewTransfer.Referenced(Project.Definition, node.Definition));
+            foreach (var view in temp.OperatorViews) OperatorViewFolders.RequireValid(view);
+            var clipboard = _serializer.Serialize(new TestProject(temp));
+            _clipboard = clipboard;
             Notice = $"„{node.Name}“ kopiert.";
+            PasteCommand.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(HasClipboard));
+            return true;
         }
         catch (ProjectFormatException ex)
         {
             Notice = "Kopieren nicht möglich: " + ex.Message;
+            return false;
         }
-        PasteCommand.RaiseCanExecuteChanged();
-        OnPropertyChanged(nameof(HasClipboard));
     }
 
     public void Cut(NodeViewModel? node)
     {
-        if (!CanDelete(node)) return;
-        Copy(node);
-        if (_clipboard is not null) Delete(node);
+        if (CanDelete(node) && TryCopy(node)) Delete(node);
     }
 
     /// <summary>Einfügen an der festen Einfügeposition (wie aus der Palette); alle IDs werden neu vergeben.</summary>
@@ -189,12 +193,16 @@ public sealed partial class EditorViewModel
     {
         if (_clipboard is null) return null;
         NodeDefinition node;
+        IReadOnlyList<OperatorViewDefinition> views;
         try
         {
             var json = JsonNode.Parse(_clipboard)!;
             var loop = json["loop"]!;
             foreach (var child in loop["children"]!.AsArray()) Renumber(child!);
-            node = _serializer.Deserialize(json.ToJsonString()).Definition.Loop.Children[0];
+            var clipboard = _serializer.Deserialize(json.ToJsonString()).Definition;
+            node = clipboard.Loop.Children[0];
+            views = OperatorViewTransfer.Merge(Project.Definition.OperatorViews, clipboard.OperatorViews,
+                message => _dialogs?.ConfirmReplace(message) == true);
         }
         catch (Exception ex) when (ex is ProjectFormatException or InvalidOperationException or NullReferenceException or System.Text.Json.JsonException)
         {
@@ -202,6 +210,7 @@ public sealed partial class EditorViewModel
             return null;
         }
         var (parent, index) = InsertPosition();
+        Project.Definition.OperatorViews.Clear(); Project.Definition.OperatorViews.AddRange(views);
         parent.Group!.Children.Insert(index, node);
         parent.IsExpanded = true;
         MarkStructureChanged();
@@ -214,7 +223,7 @@ public sealed partial class EditorViewModel
     {
         if (node is null || node.IsSection || node.IsExit) return null;
         var saved = _clipboard;
-        Copy(node);
+        if (!TryCopy(node)) return null;
         SelectedNode = node;
         var copy = Paste();
         _clipboard = saved ?? _clipboard;

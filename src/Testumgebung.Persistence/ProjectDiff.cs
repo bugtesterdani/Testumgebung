@@ -75,12 +75,39 @@ public static class ProjectDiff
         CompareLibrary(list, before.Definition, after.Definition);
         CompareCurves(list, before.Definition, after.Definition);
         CompareBusDatabases(list, before.Definition, after.Definition);
+        CompareOperatorViews(list, before.Definition, after.Definition);
         if (Json(before.Definition.Layout) != Json(after.Definition.Layout))
             list.Add(new(DiffKind.Changed, "Werkeransicht", "Layout", Json(after.Definition.Layout)));
         CompareList(list, "Simulation", before.Simulation, after.Simulation, resource => resource.Name);
         CompareList(list, "Simulation", before.SimulationOutputs, after.SimulationOutputs, output => output.Name);
         CompareList(list, "Simulation", before.SimulationComm, after.SimulationComm, communication => communication.Name);
         return list;
+    }
+
+    private static void CompareOperatorViews(List<DiffEntry> list, TestDefinition before, TestDefinition after)
+    {
+        if (before.ProgramOperatorView != after.ProgramOperatorView || before.ProgramOperatorViewLiveData != after.ProgramOperatorViewLiveData)
+            list.Add(new(DiffKind.Changed, "Werkeransichten", "Programmweite Ansicht", $"{before.ProgramOperatorView} → {after.ProgramOperatorView}; LiveData: {after.ProgramOperatorViewLiveData}"));
+        foreach (var name in before.OperatorViews.Select(view => view.Name).Union(after.OperatorViews.Select(view => view.Name), StringComparer.OrdinalIgnoreCase))
+        {
+            var oldView = before.OperatorViews.FirstOrDefault(view => OperatorViewValidation.SameName(view.Name, name));
+            var newView = after.OperatorViews.FirstOrDefault(view => OperatorViewValidation.SameName(view.Name, name));
+            if (oldView is not null && newView is not null && oldView.Name != newView.Name)
+                list.Add(new(DiffKind.Changed, "Werkeransichten", name, $"Name → {newView.Name}"));
+            CompareViewFiles(list, name, oldView?.Files ?? [], newView?.Files ?? []);
+        }
+    }
+
+    private static void CompareViewFiles(List<DiffEntry> list, string name, IReadOnlyList<OperatorViewFile> before, IReadOnlyList<OperatorViewFile> after)
+    {
+        foreach (var path in before.Select(file => file.Path).Union(after.Select(file => file.Path), StringComparer.Ordinal))
+        {
+            var oldFile = before.FirstOrDefault(file => file.Path == path);
+            var newFile = after.FirstOrDefault(file => file.Path == path);
+            if (oldFile is null) list.Add(new(DiffKind.Added, "Werkeransichten", $"{name}/{path}", "Datei hinzugefügt"));
+            else if (newFile is null) list.Add(new(DiffKind.Removed, "Werkeransichten", $"{name}/{path}", "Datei entfernt"));
+            else if (!oldFile.Data.AsSpan().SequenceEqual(newFile.Data)) list.Add(new(DiffKind.Changed, "Werkeransichten", $"{name}/{path}", "Dateiinhalt geändert"));
+        }
     }
 
     private static Dictionary<string, NodeInfo> Index(TestDefinition definition)
@@ -138,6 +165,7 @@ public static class ProjectDiff
         switch (nodeInfo.Node, nodeInfo2.Node)
         {
             case (StepDefinition sa, StepDefinition sb):
+                if (sa.OperatorView != sb.OperatorView) list.Add(new(DiffKind.Changed, area, item, $"HTML-Werkeransicht: {sa.OperatorView} → {sb.OperatorView}"));
                 if (sa.BlockType != sb.BlockType) list.Add(new(DiffKind.Changed, area, item, $"Baustein: {sa.BlockType} → {sb.BlockType}"));
                 foreach (var key in sa.Parameters.Keys.Union(sb.Parameters.Keys).OrderBy(union => union, StringComparer.Ordinal))
                 {
