@@ -76,8 +76,10 @@ public sealed class HtmlOperatorOverlayTests
                 Assert.True(station.IsRunning);
                 grid.Visibility = Visibility.Visible;
                 Until(dispatcher, () => hosts.Count == 3);
+                window.UpdateLayout();
+                Sta.Flush(dispatcher);
                 var input = Assert.IsAssignableFrom<UIElement>(hosts[2].Input);
-                var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(input)!, Environment.TickCount, Key.Escape)
+                var key = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(overlay)!, Environment.TickCount, Key.Escape)
                     { RoutedEvent = Keyboard.PreviewKeyDownEvent };
                 input.RaiseEvent(key);
                 Assert.True(key.Handled);
