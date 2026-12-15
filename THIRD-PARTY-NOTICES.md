@@ -8,6 +8,13 @@ Microsoft-Windows-Ausnahmen: coreclr.dll, PresentationNative_cor3.dll, wpfgfx_co
 
 ## NuGet und .NET-Laufzeiten
 
+### Microsoft.Web.WebView2 1.0.4402.50
+
+- Lizenz: BSD-3-Clause (SDK, einschließlich Drittanbieterhinweisen)
+- Copyright: Microsoft Corporation
+- Originalnachweise: [LICENSE.txt](licenses/third-party/nuget/Microsoft.Web.WebView2/1.0.4402.50/LICENSE.txt), [NOTICE.txt](licenses/third-party/nuget/Microsoft.Web.WebView2/1.0.4402.50/NOTICE.txt)
+- Evergreen Runtime: separat vorhandene Windows-Komponente, nicht Bestandteil des SDK-Redistributables.
+
 ### BitFaster.Caching 2.6.1
 
 - Lizenz: MIT
