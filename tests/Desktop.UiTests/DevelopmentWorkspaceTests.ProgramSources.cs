@@ -97,7 +97,27 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.Null(transferFailure);
                 Assert.True(File.Exists(transferFile));
                 model.RemoveAuthentication();
-                Assert.True(model.ImportAuthentication(transferFile, "fixture transport password"));
+                var import = new SourceTransferWindow(false, pass => model.ImportAuthentication(transferFile, pass), () => model.Status) { Owner = window };
+                Exception? importFailure = null;
+                _ = dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    try
+                    {
+                        var pass = (PasswordBox)import.FindName("Password");
+                        var confirmation = (PasswordBox)import.FindName("Confirmation");
+                        Assert.Equal(Visibility.Collapsed, confirmation.Visibility);
+                        pass.Password = "incorrect transport password";
+                        Click(import, "Übernehmen");
+                        Assert.Null(credentials.Get(model.Selected!));
+                        Assert.Contains("Transportpasswort", ((TextBlock)import.FindName("Error")).Text);
+                        pass.Password = "fixture transport password";
+                        Click(import, "Übernehmen");
+                        Assert.Empty(pass.Password);
+                    }
+                    catch (Exception ex) { importFailure = ex; import.Close(); }
+                }));
+                Assert.True(import.ShowDialog());
+                Assert.Null(importFailure);
                 Assert.Equal("fixture-token", credentials.Get(model.Selected!)!.Secret);
                 model.RemoveAuthentication();
                 Assert.Null(credentials.Get(model.Selected!));

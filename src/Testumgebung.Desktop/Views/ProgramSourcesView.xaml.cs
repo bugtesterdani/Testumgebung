@@ -31,12 +31,22 @@ public partial class ProgramSourcesView : UserControl
     }
     private void OnImportLogin(object sender, RoutedEventArgs eventArgs)
     {
-        if (DataContext is not ProgramSourcesViewModel model) return;
+        if (DataContext is ProgramSourcesViewModel model) PickLoginImportFile(model);
+    }
+    private void PickLoginImportFile(ProgramSourcesViewModel model)
+    {
         var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Verschlüsselte Anmeldedaten (*.tusourceauth)|*.tusourceauth" };
         var owner = Window.GetWindow(this);
-        if (picker.ShowDialog(owner) != true) return;
-        if (new SourceTransferWindow(false, password => model.ImportAuthentication(picker.FileName, password), () => model.Status) { Owner = owner }.ShowDialog() == true
-            && MessageBox.Show(owner, "Importierte Anmeldung jetzt am Repository prüfen?", "Repository-Anmeldung", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        if (picker.ShowDialog(owner) == true) ShowLoginImportDialog(model, owner, picker.FileName);
+    }
+    private static void ShowLoginImportDialog(ProgramSourcesViewModel model, Window owner, string path)
+    {
+        var dialog = new SourceTransferWindow(false, password => model.ImportAuthentication(path, password), () => model.Status) { Owner = owner };
+        if (dialog.ShowDialog() == true) OfferConnectionTest(model, owner);
+    }
+    private static void OfferConnectionTest(ProgramSourcesViewModel model, Window owner)
+    {
+        if (MessageBox.Show(owner, "Importierte Anmeldung jetzt am Repository prüfen?", "Repository-Anmeldung", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             _ = model.TestConnectionAsync();
     }
     private void OnRemoveLogin(object sender, RoutedEventArgs eventArgs)
