@@ -1,0 +1,18 @@
+using Testumgebung.Domain.Definitions;
+
+namespace Testumgebung.Presentation.ViewModels;
+
+/// <summary>Desktop supplies the startup probe; non-desktop clients do not require a renderer.</summary>
+public static class OperatorViewRuntime
+{
+    public static Func<bool> IsAvailable { get; set; } = () => true;
+
+    public static bool RequiresHtml(TestDefinition definition)
+        => !string.IsNullOrEmpty(definition.ProgramOperatorView)
+            || definition.AllNodes().OfType<StepDefinition>().Any(step => !string.IsNullOrEmpty(step.OperatorView));
+
+    public static string? Refusal(TestDefinition definition, Func<bool> available)
+        => RequiresHtml(definition) && !available()
+            ? "HTML-Werkeransicht benötigt Microsoft Edge WebView2 Runtime. Bitte Runtime installieren."
+            : null;
+}
