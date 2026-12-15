@@ -35,7 +35,20 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
             if (-not $inventory.packages.ContainsKey($key)) { throw "Abhängigkeit fehlt im Lizenzinventar: $key" }
             $package = $inventory.packages[$key]
             $reviewedWindowsRuntime = $key -in @('runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.16') -and $package.license_effective -eq 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
-            if (-not $reviewedWindowsRuntime -and $package.license_effective -notin @('MIT','Apache-2.0','PostgreSQL','BSD-3-Clause')) { throw "Nicht freigegebene NuGet-Lizenz: $key / $($package.license_effective)" }
+            $reviewedWindowsProjection = $key -eq 'runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57' -and $package.license_effective -eq 'Microsoft Windows SDK License plus MIT for C#/WinRT; see per-file attribution'
+            if ($reviewedWindowsProjection) {
+                $projectionHashes = @{
+                    'Microsoft.Windows.SDK.NET.dll' = '0ec371d93798852e36461c8adddbeadce0f963a04752f0b64e54fe19c1c834a7'
+                    'WinRT.Runtime.dll' = 'bcf3a14e8712a90837fc5c0d8c8a24696af2bd7f74e9767597ec81ededfb23db'
+                }
+                foreach ($name in $projectionHashes.Keys) {
+                    $binary = Join-Path $manifest.DirectoryName $name
+                    if (-not (Test-Path -LiteralPath $binary) -or (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant() -ne $projectionHashes[$name]) {
+                        throw "Windows-SDK-Projektionsdatei fehlt oder ist nicht geprüft: $binary"
+                    }
+                }
+            }
+            if (-not $reviewedWindowsRuntime -and -not $reviewedWindowsProjection -and $package.license_effective -notin @('MIT','Apache-2.0','PostgreSQL','BSD-3-Clause')) { throw "Nicht freigegebene NuGet-Lizenz: $key / $($package.license_effective)" }
             foreach ($record in $package.metadata.license_files) {
                 $notice = Join-Path $base $record.path
                 if (-not (Test-Path -LiteralPath $notice) -or (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash.ToLowerInvariant() -ne $record.sha256) { throw "Lizenztext fehlt oder wurde verändert: $($record.path)" }
