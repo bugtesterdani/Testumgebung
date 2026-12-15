@@ -804,7 +804,8 @@
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[2.0.3, )",
           "System.Text.Json": "[11.0.1, )",
           "Testumgebung.Presentation": "[1.0.0, )",
-          "Testumgebung.Workers": "[1.0.0, )"
+          "Testumgebung.Workers": "[1.0.0, )",
+          "Microsoft.Web.WebView2": "[1.0.4402.50, 1.0.4402.50]"
         }
       },
       "testumgebung.domain": {
@@ -870,6 +871,11 @@
         "dependencies": {
           "Testumgebung.Domain": "[1.0.0, )"
         }
+      },
+      "Microsoft.Web.WebView2": {
+        "type": "Transitive",
+        "resolved": "1.0.4402.50",
+        "contentHash": "iSd5GL/Ifyy2zhbv8u8SYpMnqeIADW4nO6b3n5kaK0OOSz15GaQS8K9YmbVyYwYR4i53d7A1IJstMlamos9Uzg=="
       }
     },
     "net10.0-windows7.0/win-x64": {
