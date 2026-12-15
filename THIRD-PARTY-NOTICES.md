@@ -8,6 +8,12 @@ Microsoft-Windows-Ausnahmen: coreclr.dll, PresentationNative_cor3.dll, wpfgfx_co
 
 ## NuGet und .NET-Laufzeiten
 
+### Microsoft.Windows.SDK.NET.Ref 10.0.19041.57
+
+- Windows-SDK-Targeting-Pack: [Originalbedingungen](licenses/third-party/microsoft/windows-sdk.html).
+- Windows-SDK-Projektion und C#/WinRT-Laufzeit: [MIT-Quelllizenz](licenses/third-party/microsoft/cswinrt-LICENSE.txt).
+- Die beiden Runtime-Dateien Microsoft.Windows.SDK.NET.dll und WinRT.Runtime.dll sind versions- und hashgebunden; keine pauschale Freigabe weiterer SDK-Dateien.
+
 ### Microsoft.Web.WebView2 1.0.4402.50
 
 - Lizenz: BSD-3-Clause (SDK, einschließlich Drittanbieterhinweisen)
