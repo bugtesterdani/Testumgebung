@@ -19,6 +19,7 @@ public sealed class HtmlOperatorOverlayTests
         public bool IsRuntimeAvailable => true;
         public bool Disposed { get; private set; }
         public UIElement? Input => surface.Content as UIElement;
+        public bool InputEnabled => surface.IsEnabled;
         public event EventHandler<OperatorViewMessageEventArgs>? MessageReceived { add { } remove { } }
         public event EventHandler<OperatorViewFailureEventArgs>? Failed;
         public Task OpenAsync(OperatorViewDefinition definition, CancellationToken cancellationToken = default)
@@ -72,13 +73,40 @@ public sealed class HtmlOperatorOverlayTests
                 reload.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal(2, hosts.Count);
                 Assert.True(station.IsRunning);
-                var prompt = new OperatorContentViewModel(new OperatorPrompt(OperatorPromptKind.Instruction, "Native"));
-                station.Contents.Add(prompt);
-                Assert.Equal(Visibility.Visible, promptPanel.Visibility);
-                Assert.False(hosts[1].Disposed);
-                Assert.True(station.IsRunning);
-                station.Contents.Remove(prompt);
-                Assert.Equal(Visibility.Collapsed, promptPanel.Visibility);
+                var information = new OperatorContentViewModel(new OperatorPrompt(OperatorPromptKind.Instruction, "Persistent",
+                    WaitForAnswer: false, DisplayMode: OperatorDisplayMode.UntilGroupEnd));
+                station.Contents.Add(information);
+                var informationPanel = Assert.Single(overlay.Children.OfType<HtmlOperatorInformationPanel>());
+                Assert.Equal(Visibility.Visible, informationPanel.Visibility);
+                Assert.True(hosts[1].InputEnabled);
+
+                using var cancelPrompt = new CancellationTokenSource();
+                var answer = ((IOperatorInterface)station).AskAsync("test", new OperatorPrompt(OperatorPromptKind.Instruction,
+                    "Native", DisplayMode: OperatorDisplayMode.UntilGroupEnd) { DisplayId = "test-prompt" }, cancelPrompt.Token);
+                try
+                {
+                    Until(dispatcher, () => station.Contents.Any(content => content.IsAwaiting));
+                    var prompt = Assert.Single(station.Contents.Where(content => content.IsAwaiting));
+                    Assert.Equal(Visibility.Visible, promptPanel.Visibility);
+                    Assert.False(hosts[1].InputEnabled);
+                    Assert.False(hosts[1].Disposed);
+                    Assert.True(station.IsRunning);
+                    Assert.Equal(new[] { prompt }, Assert.IsAssignableFrom<IReadOnlyList<OperatorContentViewModel>>(promptPanel.DataContext));
+
+                    prompt.Confirm();
+                    Until(dispatcher, () => answer.IsCompleted && promptPanel.Visibility == Visibility.Collapsed);
+                    Assert.Equal(true, answer.GetAwaiter().GetResult());
+                    Assert.Contains(prompt, station.Contents);
+                    Assert.True(prompt.IsAnswered);
+                    Assert.True(hosts[1].InputEnabled);
+                    Assert.False(hosts[1].Disposed);
+                    Assert.Equal(Visibility.Visible, informationPanel.Visibility);
+                    Assert.Equal(new[] { information }, Assert.IsAssignableFrom<IReadOnlyList<OperatorContentViewModel>>(informationPanel.DataContext));
+                }
+                finally { cancelPrompt.Cancel(); }
+                station.Contents.Remove(information);
+                Assert.Equal(Visibility.Collapsed, informationPanel.Visibility);
+                Assert.True(hosts[1].InputEnabled);
                 grid.Visibility = Visibility.Collapsed;
                 Sta.Flush(dispatcher);
                 Assert.True(hosts[1].Disposed);
