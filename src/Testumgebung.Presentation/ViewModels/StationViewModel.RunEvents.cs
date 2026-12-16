@@ -78,6 +78,13 @@ public sealed partial class StationViewModel
             return;
         }
         _liveResults.Apply(engineEvent);
+        if (!HandleRunLifecycle(engineEvent) && !HandleGroupEvent(engineEvent))
+            HandleInteractionAndResources(engineEvent);
+        Debug.Handle(engineEvent);
+    }
+
+    private bool HandleRunLifecycle(EngineEvent engineEvent)
+    {
         switch (engineEvent)
         {
             case TraceUpdated trace:
@@ -88,50 +95,48 @@ public sealed partial class StationViewModel
             case StateChanged stateChanged:
                 HandleStateChanged(stateChanged);
                 break;
-
             case DutRunStarted dutRunStarted:
                 LastHtmlTrace = null;
                 HandleDutRunStarted(dutRunStarted);
                 break;
-
             case StepStarted st:
                 HandleStepStarted(st);
                 break;
-
-            case GroupEntered ge:
-                HandleGroupEntered(ge);
-                break;
-
-            case NodeSkipped skipped:
-                HandleDisabledNode(skipped);
-                break;
-
-            case GroupNotEntered gn:
-                HandleGroupNotEntered(gn);
-                break;
-
-            case GroupIterationStarted { ResultReset: true } iteration:
-                HandleGroupResultReset(iteration);
-                break;
-
-            case GroupCompleted gc:
-                HandleGroupCompleted(gc);
-                break;
-
-            case ExitGroupAborted ea:
-                HandleExitGroupAborted(ea);
-                break;
-
             case StepCompleted sc:
                 HandleStepCompleted(sc);
                 break;
-
             default:
-                HandleInteractionAndResources(engineEvent);
-                break;
-
+                return false;
         }
-        Debug.Handle(engineEvent);
+        return true;
+    }
+
+    private bool HandleGroupEvent(EngineEvent engineEvent)
+    {
+        switch (engineEvent)
+        {
+            case GroupEntered ge:
+                HandleGroupEntered(ge);
+                break;
+            case NodeSkipped skipped:
+                HandleDisabledNode(skipped);
+                break;
+            case GroupNotEntered gn:
+                HandleGroupNotEntered(gn);
+                break;
+            case GroupIterationStarted { ResultReset: true } iteration:
+                HandleGroupResultReset(iteration);
+                break;
+            case GroupCompleted gc:
+                HandleGroupCompleted(gc);
+                break;
+            case ExitGroupAborted ea:
+                HandleExitGroupAborted(ea);
+                break;
+            default:
+                return false;
+        }
+        return true;
     }
 
     private void HandleStateChanged(StateChanged stateChanged)
