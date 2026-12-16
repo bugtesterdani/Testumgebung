@@ -19,15 +19,19 @@ public sealed class HtmlOperatorBridgeTests
         public override long GetTimestamp() => Time;
     }
 
-    [Fact]
-    public void Html_prompt_validation_and_live_rate_preserve_engine_operator_answer()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Html_prompt_validation_and_live_rate_preserve_engine_operator_answer(bool withImage)
     {
         Sta.Run(dispatcher =>
         {
+            var image = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".png");
+            if (withImage) File.WriteAllBytes(image, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8PgAAAAASUVORK5CYII="));
             var catalog = BlockCatalog.Default;
             var prompt = catalog.Create(BlockCatalog.Operator, "input", parameters: new Dictionary<string, string>
             {
-                ["Art"] = "Eingabe", ["Text"] = "Zahl eingeben", ["Datentyp"] = "Ganzzahl", ["Pflicht"] = "true", ["Warten"] = "true",
+                ["Bild"] = withImage ? image : "", ["Art"] = "Eingabe", ["Text"] = "Zahl eingeben", ["Datentyp"] = "Ganzzahl", ["Pflicht"] = "true", ["Warten"] = "true",
             });
             var wait = catalog.Create(BlockCatalog.Wait, "wait", parameters: new Dictionary<string, string> { ["Dauer"] = "60000" });
             var definition = new TestDefinition("Bridge", "1", new("init", "Init"),
@@ -54,6 +58,14 @@ public sealed class HtmlOperatorBridgeTests
                 bridge.Receive("{\"v\":1,\"kind\":\"ready\",\"prompts\":true}");
                 Assert.True(bridge.HandlesPrompts);
                 var id = station.ActiveContent!.DisplayId;
+                var publishedPrompt = Assert.Single(messages.Where(message => message.GetProperty("kind").GetString() == "prompt")).GetProperty("data")[0];
+                Assert.Equal(withImage, publishedPrompt.GetProperty("hasImage").GetBoolean());
+                if (withImage)
+                {
+                    Assert.StartsWith("data:image/png;base64,", publishedPrompt.GetProperty("image").GetString());
+                    Assert.DoesNotContain(image, publishedPrompt.GetRawText());
+                }
+                else Assert.Equal(JsonValueKind.Null, publishedPrompt.GetProperty("image").ValueKind);
                 bridge.Receive(JsonSerializer.Serialize(new { v = 1, kind = "answer", id = "bad", promptId = id, value = "invalid" }));
                 Assert.True(station.ActiveContent.IsAwaiting);
                 Assert.False(Reply(messages, "bad").GetProperty("ok").GetBoolean());
@@ -76,6 +88,7 @@ public sealed class HtmlOperatorBridgeTests
             {
                 station.RequestAbort();
                 Until(dispatcher, () => run.IsCompleted);
+                if (withImage) File.Delete(image);
             }
         });
     }
