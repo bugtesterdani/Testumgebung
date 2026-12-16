@@ -129,4 +129,80 @@ public sealed class OperatorViewBridgeTests
             run.Events.OfType<OperatorViewClosed>().Select(item => item.DisplayId));
         Assert.Equal(expectedError, run.Events.OfType<StepCompleted>().Any(item => item.Rating == ResultRating.Error));
     }
+    [Fact]
+    public async Task Program_view_persists_across_two_duts()
+    {
+        var dut = new GroupDefinition("dut", "DUT") { IsDutRun = true };
+        dut.Variables.Add(new("Kennung", VarType.String, "DUT"));
+        dut.Children.Add(BlockCatalog.Default.Create(OperatorViewBlocks.Open, "open", parameters: new Dictionary<string, string>
+        { ["Ansicht"] = "Step" }));
+        var loop = new GroupDefinition("loop", "Loop");
+        loop.Children.Add(dut);
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        definition.OperatorViews.Add(new("Program", [new("index.html", [])]));
+        definition.OperatorViews.Add(new("Step", [new("index.html", [])]));
+        definition.ProgramOperatorView = "Program";
+        var run = new TestRun(definition, new() { ContinuousLoop = true, DutLimit = 2 });
+        await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        var opened = run.Events.OfType<OperatorViewOpened>().ToArray();
+        Assert.Equal(new[] { "Program", "Step", "Step" }, opened.Select(item => item.Name));
+        Assert.Equal(2, run.DutsCompleted);
+        Assert.Equal(new[] { opened[1].DisplayId, opened[2].DisplayId, opened[0].DisplayId },
+            run.Events.OfType<OperatorViewClosed>().Select(item => item.DisplayId));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Waiting_view_rejects_messages_after_abort_or_emergency(bool emergency)
+    {
+        var loop = new GroupDefinition("loop", "Loop");
+        loop.Children.Add(BlockCatalog.Default.Create(OperatorViewBlocks.Wait, "wait", parameters: new Dictionary<string, string>
+        { ["Typen"] = "answer", ["Zeitlimit"] = "30000" }));
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        definition.OperatorViews.Add(new("Program", [new("index.html", [])]));
+        definition.ProgramOperatorView = "Program";
+        var run = new TestRun(definition);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        run.EventRaised += item => { if (item is StepStarted { NodeId: "wait" }) entered.TrySetResult(); };
+        var running = run.RunAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var display = Assert.Single(run.Events.OfType<OperatorViewOpened>());
+        if (emergency)
+            run.EmergencyStop(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, null, "HTML Fence"));
+        else run.RequestAbort();
+        await running.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(OperatorViewPostResult.Closed, run.PostViewMessage(display.DisplayId, "answer", "{}"));
+        Assert.DoesNotContain(run.Events.OfType<Diagnostic>(), item => item.Message.Contains("Werkeransicht Program: answer", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Polling_counts_only_consumed_messages_as_watchdog_progress(bool messages)
+    {
+        var loop = new GroupDefinition("loop", "Loop");
+        var polling = new GroupDefinition("poll", "Poll") { Repetition = Repetition.Endless };
+        polling.Children.Add(BlockCatalog.Default.Create(OperatorViewBlocks.Wait, "wait", parameters: new Dictionary<string, string>
+        { ["Typen"] = "answer", ["Zeitlimit"] = "0" }));
+        loop.Children.Add(polling);
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        definition.OperatorViews.Add(new("Program", [new("index.html", [])]));
+        definition.ProgramOperatorView = "Program";
+        var run = new TestRun(definition, new() { LoopWatchdog = new(Runden: 10) });
+        var id = "";
+        var rounds = 0;
+        run.EventRaised += item =>
+        {
+            if (item is OperatorViewOpened view) id = view.DisplayId;
+            if (item is GroupIterationStarted { NodeId: "poll" })
+            {
+                if (++rounds == 25) run.RequestAbort();
+                else if (messages) Assert.Equal(OperatorViewPostResult.Accepted, run.PostViewMessage(id, "answer", "{}"));
+            }
+        };
+        await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(!messages, run.Events.OfType<Diagnostic>().Any(item => item.Message.StartsWith("Endlosschleife ohne Fortschritt:", StringComparison.Ordinal)));
+        Assert.Equal(messages ? 25 : 10, rounds);
+    }
 }
