@@ -1,0 +1,105 @@
+using Testumgebung.Contracts;
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+
+namespace Testumgebung.Engine.Tests;
+
+public sealed class OperatorViewBridgeTests
+{
+    private sealed class ManualTime : TimeProvider
+    {
+        private long _time;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => _time;
+        public void Advance(long milliseconds) => _time += milliseconds;
+    }
+
+    [Fact]
+    public async Task Inbox_filters_and_preserves_order_and_rejects_invalid_messages()
+    {
+        var box = new OperatorViewInbox();
+        Assert.Equal(OperatorViewPostResult.Invalid, box.Post("not valid", "{}"));
+        Assert.Equal(OperatorViewPostResult.Invalid, box.Post("x", "{"));
+        Assert.Equal(OperatorViewPostResult.Invalid, box.Post("x", new string('a', OperatorViewInbox.MaximumBytes + 1)));
+        Assert.Equal(OperatorViewPostResult.Accepted, box.Post("one", "1"));
+        Assert.Equal(OperatorViewPostResult.Accepted, box.Post("two", "2"));
+        Assert.Equal(OperatorViewPostResult.Accepted, box.Post("one", "3"));
+        Assert.Equal("2", (await box.WaitAsync(new HashSet<string> { "two" }, TimeSpan.Zero))!.Json);
+        var types = new HashSet<string> { "one" };
+        Assert.Equal("1", (await box.WaitAsync(types, TimeSpan.Zero))!.Json);
+        Assert.Equal("3", (await box.WaitAsync(types, TimeSpan.Zero))!.Json);
+        Assert.Null(await box.WaitAsync(types, TimeSpan.Zero));
+        box.Close();
+        Assert.Equal(OperatorViewPostResult.Closed, box.Post("one", "4"));
+        Assert.Null(await box.WaitAsync(types, TimeSpan.Zero));
+    }
+
+    [Fact]
+    public async Task Inbox_limits_rate_and_discards_oldest_at_capacity()
+    {
+        var clock = new ManualTime();
+        var box = new OperatorViewInbox(clock);
+        for (var i = 0; i < OperatorViewInbox.Capacity; i++)
+        {
+            if (i % OperatorViewInbox.MaximumPerSecond == 0) clock.Advance(1000);
+            Assert.Equal(OperatorViewPostResult.Accepted, box.Post("x", i.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        Assert.Equal(OperatorViewPostResult.RateLimited, box.Post("x", "1000"));
+        clock.Advance(1000);
+        Assert.Equal(OperatorViewPostResult.DroppedOldest, box.Post("x", "1000"));
+        Assert.Equal("1", (await box.WaitAsync(new HashSet<string> { "x" }, TimeSpan.Zero))!.Json);
+    }
+
+    [Fact]
+    public async Task Waiting_is_cancellable_and_close_wakes_waiter()
+    {
+        var box = new OperatorViewInbox();
+        var types = new HashSet<string> { "x" };
+        using var cancel = new CancellationTokenSource();
+        var waiting = box.WaitAsync(types, TimeSpan.FromSeconds(30), cancel.Token);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+        waiting = box.WaitAsync(types, TimeSpan.FromSeconds(30));
+        box.Close();
+        Assert.Null(await waiting.WaitAsync(TimeSpan.FromSeconds(2)));
+        var another = new OperatorViewInbox();
+        Assert.Null(await another.WaitAsync(types, TimeSpan.FromMilliseconds(20)));
+    }
+
+    [Fact]
+    public async Task Program_and_step_views_update_wait_and_close_in_order()
+    {
+        var catalog = BlockCatalog.Default;
+        var loop = new GroupDefinition("loop", "Loop");
+        loop.Variables.Add(new("result", VarType.Int, 0L));
+        loop.Variables.Add(new("received", VarType.Bool, false));
+        loop.Children.Add(catalog.Create(OperatorViewBlocks.Open, "open", parameters: new Dictionary<string, string>
+        { ["Ansicht"] = "Step", ["Daten"] = "a = 1" }));
+        loop.Children.Add(catalog.Create(OperatorViewBlocks.Update, "update", parameters: new Dictionary<string, string>
+        { ["Daten"] = "b = 2", ["Modus"] = "zusammenführen" }));
+        loop.Children.Add(catalog.Create(OperatorViewBlocks.Wait, "wait", parameters: new Dictionary<string, string>
+        { ["Typen"] = "answer", ["Zuordnung"] = "result = number", ["Erhalten"] = "received" }));
+        loop.Children.Add(catalog.Create(OperatorViewBlocks.Close, "close"));
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        definition.OperatorViews.Add(new("Program", [new("index.html", [])]));
+        definition.OperatorViews.Add(new("Step", [new("index.html", [])]));
+        definition.ProgramOperatorView = "Program";
+        var run = new TestRun(definition);
+        run.EventRaised += item =>
+        {
+            if (item is OperatorViewOpened { IsProgramView: false } opened)
+                Assert.Equal(OperatorViewPostResult.Accepted, run.PostViewMessage(opened.DisplayId, "answer", "{\"number\":42}"));
+        };
+        await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        var opened = run.Events.OfType<OperatorViewOpened>().ToArray();
+        Assert.Equal(new[] { "Program", "Step" }, opened.Select(item => item.Name));
+        Assert.True(opened[0].IsProgramView);
+        var updated = Assert.Single(run.Events.OfType<OperatorViewUpdated>());
+        Assert.True(updated.Merge);
+        Assert.Equal(opened[1].DisplayId, updated.DisplayId);
+        Assert.Equal(new[] { opened[1].DisplayId, opened[0].DisplayId }, run.Events.OfType<OperatorViewClosed>().Select(item => item.DisplayId));
+        Assert.Contains(run.Events.OfType<Diagnostic>(), item => item.Message.Contains("Werkeransicht Step: answer", StringComparison.Ordinal));
+        Assert.DoesNotContain(run.Events.OfType<StepCompleted>(), item => item.Rating == ResultRating.Error);
+        Assert.Equal(OperatorViewPostResult.Closed, run.PostViewMessage(opened[0].DisplayId, "answer", "{}"));
+    }
+}
