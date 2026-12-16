@@ -17,6 +17,9 @@ public sealed partial class StationViewModel
         => !StartupBlocked && !EmergencyBlocked && IsRunning && CurrentHtmlOperatorDisplay?.DisplayId == displayId && _run is { } run
             ? run.PostViewMessage(displayId, type, json) : OperatorViewPostResult.Closed;
 
+    public void LogHtmlBridgeWarning(string reason)
+        => AddProtocol(new ProtocolEntry(_clock.Now, ProtocolKind.Info, "HTML-Werkeransicht", "—", "", "", null, reason));
+
     private void HandleHtmlViewEvent(EngineEvent item)
     {
         switch (item)
@@ -42,7 +45,7 @@ public sealed partial class StationViewModel
     }
 
     private static HtmlOperatorDisplay? ApplyViewUpdate(HtmlOperatorDisplay? display, OperatorViewUpdated update)
-        => display?.DisplayId != update.DisplayId ? display : display with
+        => display is null || display.DisplayId != update.DisplayId ? display : display with
         { Json = update.Merge ? TestRun.MergeViewObjects(display.Json, update.Json) : update.Json };
 
     private void ResetHtmlViews()
