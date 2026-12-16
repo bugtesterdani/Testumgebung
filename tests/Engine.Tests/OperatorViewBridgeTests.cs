@@ -205,4 +205,54 @@ public sealed class OperatorViewBridgeTests
         Assert.Equal(!messages, run.Events.OfType<Diagnostic>().Any(item => item.Message.StartsWith("Endlosschleife ohne Fortschritt:", StringComparison.Ordinal)));
         Assert.Equal(messages ? 25 : 10, rounds);
     }
+    [Fact]
+    public async Task Wait_mapping_resolves_shadowed_parent_variable_and_bool_by_scope_path()
+    {
+        var loop = new GroupDefinition("loop", "Loop");
+        loop.Variables.Add(new("result", VarType.Int, 0L));
+        loop.Variables.Add(new("received", VarType.Bool, false));
+        var inner = new GroupDefinition("inner", "Inner");
+        inner.Variables.Add(new("result", VarType.String, "local"));
+        inner.Variables.Add(new("received", VarType.String, "local"));
+        inner.Children.Add(BlockCatalog.Default.Create(OperatorViewBlocks.Wait, "wait", parameters: new Dictionary<string, string>
+        { ["Typen"] = "answer", ["Zuordnung"] = "../result = number", ["Erhalten"] = "../received" }));
+        object?[] observed = [];
+        inner.Children.Add(new StepDefinition("capture", "Capture", new DelegateAction(ctx =>
+        {
+            observed = [ctx.Get("result"), ctx.Get("received"), ctx.Get("../result"), ctx.Get("../received")];
+            return Task.FromResult(StepOutcome.Pass());
+        })));
+        loop.Children.Add(inner);
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        definition.OperatorViews.Add(new("Program", [new("index.html", [])]));
+        definition.ProgramOperatorView = "Program";
+        Assert.Empty(OperatorViewValidation.Errors(definition));
+        var run = new TestRun(definition);
+        run.EventRaised += item =>
+        {
+            if (item is OperatorViewOpened view)
+                Assert.Equal(OperatorViewPostResult.Accepted, run.PostViewMessage(view.DisplayId, "answer", "{\"number\":42}"));
+        };
+        await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(new object?[] { "local", "local", 42L, true }, observed);
+        Assert.DoesNotContain(run.Events.OfType<StepCompleted>(), item => item.Rating == ResultRating.Error);
+    }
+
+    [Theory]
+    [InlineData("../value", false, true)]
+    [InlineData("../value", true, false)]
+    [InlineData("../../../../value", false, false)]
+    [InlineData("value", false, false)]
+    public void Wait_mapping_validation_respects_scope_boundaries_and_boolean_type(string target, bool boundary, bool valid)
+    {
+        var loop = new GroupDefinition("loop", "Loop");
+        loop.Variables.Add(new("value", VarType.Bool, false));
+        var inner = new GroupDefinition("inner", "Inner") { IsInterfaceBoundary = boundary };
+        inner.Variables.Add(new("value", VarType.String, "local"));
+        inner.Children.Add(BlockCatalog.Default.Create(OperatorViewBlocks.Wait, "wait", parameters: new Dictionary<string, string>
+        { ["Erhalten"] = target }));
+        loop.Children.Add(inner);
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        Assert.Equal(valid, !OperatorViewValidation.Errors(definition).Any());
+    }
 }
