@@ -147,10 +147,7 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     private readonly Func<bool> _operatorViewRuntimeAvailable;
     
     /// <summary>Selected program view from the running project snapshot, never from an editor draft.</summary>
-    public OperatorViewDefinition? CurrentHtmlOperatorView => IsRunning && _runTask is { IsCompleted: false }
-        && _runningProject?.Definition is { } definition && !string.IsNullOrEmpty(definition.ProgramOperatorView)
-        ? definition.OperatorViews.FirstOrDefault(view => OperatorViewValidation.SameName(view.Name, definition.ProgramOperatorView))
-        : null;
+    public OperatorViewDefinition? CurrentHtmlOperatorView => CurrentHtmlOperatorDisplay?.Definition;
 
     /// <summary>Renderer errors are diagnostic only and must not alter the test run.</summary>
     public void LogHtmlOperatorViewFailure(string reason)
