@@ -81,6 +81,7 @@ public sealed partial class StationViewModel
         switch (engineEvent)
         {
             case TraceUpdated trace:
+                LastHtmlTrace = trace.Data;
                 LiveWaveform.SetData(trace.Data);
                 LiveWaveformTitle = LiveWaveform.HasEnvelopeViolation ? "Messwertverlauf · FAIL festgestellt · Aufnahme läuft" : "Messwertverlauf · Aufnahme läuft";
                 break;
@@ -89,6 +90,7 @@ public sealed partial class StationViewModel
                 break;
 
             case DutRunStarted dutRunStarted:
+                LastHtmlTrace = null;
                 HandleDutRunStarted(dutRunStarted);
                 break;
 
