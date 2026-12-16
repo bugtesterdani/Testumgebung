@@ -59,7 +59,7 @@ public sealed class HtmlOperatorBridgeTests
                 bridge.Receive("{\"v\":1,\"kind\":\"ready\",\"prompts\":true}");
                 Assert.True(bridge.HandlesPrompts);
                 var id = station.ActiveContent!.DisplayId;
-                var publishedPrompt = Assert.Single(messages.Where(message => message.GetProperty("kind").GetString() == "prompt")).GetProperty("data")[0];
+                var publishedPrompt = Assert.Single(messages, message => message.GetProperty("kind").GetString() == "prompt").GetProperty("data")[0];
                 Assert.Equal(withImage, publishedPrompt.GetProperty("hasImage").GetBoolean());
                 if (withImage)
                 {
