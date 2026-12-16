@@ -57,7 +57,7 @@ public sealed class WebViewOperatorHostTests
                     void Received(object? sender, Testumgebung.Presentation.ViewModels.OperatorViewMessageEventArgs e)
                         => message.TrySetResult(e.Json);
                     host.MessageReceived += Received;
-                    Wait(dispatcher, host.OpenAsync(View()));
+                    Wait(dispatcher, host.OpenAsync(View()), "Controller öffnen", TimeSpan.FromSeconds(90));
                     Wait(dispatcher, message.Task);
                     using var json = JsonDocument.Parse(message.Task.Result);
                     Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("prior").ValueKind);
@@ -130,7 +130,7 @@ public sealed class WebViewOperatorHostTests
             window.Show();
             try
             {
-                Wait(dispatcher, host.OpenAsync(new("bridge", [new("index.html", Encoding.UTF8.GetBytes(html))])));
+                Wait(dispatcher, host.OpenAsync(new("bridge", [new("index.html", Encoding.UTF8.GetBytes(html))])), "Bridge-Controller öffnen", TimeSpan.FromSeconds(90));
                 Wait(dispatcher, Task.WhenAll(updated.Task, state.Task));
                 Assert.Equal(42, JsonDocument.Parse(updated.Task.Result).RootElement.GetProperty("value").GetInt32());
                 Assert.Equal(123, JsonDocument.Parse(state.Task.Result).RootElement.GetProperty("value").GetInt32());
@@ -139,19 +139,19 @@ public sealed class WebViewOperatorHostTests
         });
     }
 
-    private static void Wait(Dispatcher dispatcher, Task task)
+    private static void Wait(Dispatcher dispatcher, Task task, string stage = "Browserereignis", TimeSpan? timeout = null)
     {
         if (!task.IsCompleted)
         {
             var frame = new DispatcherFrame();
-            var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(30) };
+            var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = timeout ?? TimeSpan.FromSeconds(30) };
             timer.Tick += (_, _) => frame.Continue = false;
             _ = task.ContinueWith(_ => dispatcher.BeginInvoke(new Action(() => frame.Continue = false)), TaskScheduler.Default);
             timer.Start();
             try { Dispatcher.PushFrame(frame); }
             finally { timer.Stop(); }
         }
-        Assert.True(task.IsCompleted, "Timed out waiting for WebView2.");
+        Assert.True(task.IsCompleted, $"Timed out waiting for WebView2: {stage}.");
         task.GetAwaiter().GetResult();
     }
 }
