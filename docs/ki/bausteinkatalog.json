@@ -8516,6 +8516,267 @@
       ]
     },
     {
+      "type": "werker.html.aktualisieren",
+      "displayName": "Werkeransicht aktualisieren",
+      "category": "Werkerinteraktion",
+      "description": "Ersetzt oder erg\u00E4nzt die Anzeigedaten.",
+      "parameters": [
+        {
+          "name": "Ziel",
+          "label": "Ziel",
+          "kind": "Choice",
+          "default": "Schrittansicht",
+          "required": false,
+          "choices": [
+            "Schrittansicht",
+            "Programmansicht"
+          ],
+          "hint": null
+        },
+        {
+          "name": "Daten",
+          "label": "Daten: name = Ausdruck",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "Modus",
+          "label": "Modus",
+          "kind": "Choice",
+          "default": "ersetzen",
+          "required": false,
+          "choices": [
+            "ersetzen",
+            "zusammenf\u00FChren"
+          ],
+          "hint": null
+        },
+        {
+          "name": "BeiFehlerZurExitGruppe",
+          "label": "Bei ERROR zur Pr\u00FCflings-Exit-Gruppe",
+          "kind": "Bool",
+          "default": "false",
+          "required": false,
+          "choices": null,
+          "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        }
+      ]
+    },
+    {
+      "type": "werker.html.anzeigen",
+      "displayName": "Werkeransicht anzeigen (HTML)",
+      "category": "Werkerinteraktion",
+      "description": "\u00D6ffnet eine eingebettete HTML-Schrittansicht.",
+      "parameters": [
+        {
+          "name": "Ansicht",
+          "label": "Ansicht",
+          "kind": "Text",
+          "default": "",
+          "required": true,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "Daten",
+          "label": "Daten: name = Ausdruck",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "Anzeigedauer",
+          "label": "Anzeigedauer",
+          "kind": "Choice",
+          "default": "bis Gruppenende",
+          "required": false,
+          "choices": [
+            "bis Gruppenende",
+            "bis Laufende",
+            "bis schlie\u00DFen"
+          ],
+          "hint": null
+        },
+        {
+          "name": "LiveDaten",
+          "label": "Live-Daten",
+          "kind": "Bool",
+          "default": "true",
+          "required": false,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "BeiFehlerZurExitGruppe",
+          "label": "Bei ERROR zur Pr\u00FCflings-Exit-Gruppe",
+          "kind": "Bool",
+          "default": "false",
+          "required": false,
+          "choices": null,
+          "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        }
+      ]
+    },
+    {
+      "type": "werker.html.schliessen",
+      "displayName": "Werkeransicht schlie\u00DFen",
+      "category": "Werkerinteraktion",
+      "description": "Schlie\u00DFt die Schrittansicht oder beide Ansichten.",
+      "parameters": [
+        {
+          "name": "Ziel",
+          "label": "Ziel",
+          "kind": "Choice",
+          "default": "Schrittansicht",
+          "required": false,
+          "choices": [
+            "Schrittansicht",
+            "alle"
+          ],
+          "hint": null
+        },
+        {
+          "name": "BeiFehlerZurExitGruppe",
+          "label": "Bei ERROR zur Pr\u00FCflings-Exit-Gruppe",
+          "kind": "Bool",
+          "default": "false",
+          "required": false,
+          "choices": null,
+          "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        }
+      ]
+    },
+    {
+      "type": "werker.html.warten",
+      "displayName": "Auf Werkeransicht warten",
+      "category": "Werkerinteraktion",
+      "description": "\u00DCbernimmt eine Nachricht aus der sichtbaren Ansicht. Null Millisekunden: nur abholen.",
+      "parameters": [
+        {
+          "name": "Typen",
+          "label": "Nachrichtentypen (durch ; getrennt)",
+          "kind": "Text",
+          "default": "antwort",
+          "required": true,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "Zuordnung",
+          "label": "Zuordnung: Variable = Feld",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "Zeitlimit",
+          "label": "Zeitlimit [ms]",
+          "kind": "Number",
+          "default": "0",
+          "required": false,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "Erhalten",
+          "label": "Nachricht erhalten (Boolvariable)",
+          "kind": "Variable",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": null
+        },
+        {
+          "name": "BeiZeitlimit",
+          "label": "Bei Zeitlimit",
+          "kind": "Choice",
+          "default": "weiter",
+          "required": false,
+          "choices": [
+            "weiter",
+            "ERROR"
+          ],
+          "hint": null
+        },
+        {
+          "name": "BeiFehlerZurExitGruppe",
+          "label": "Bei ERROR zur Pr\u00FCflings-Exit-Gruppe",
+          "kind": "Bool",
+          "default": "false",
+          "required": false,
+          "choices": null,
+          "hint": "\u00DCberspringt bei einem Fehler die restlichen regul\u00E4ren Schritte dieses Pr\u00FCflings.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        },
+        {
+          "name": "MaximaleDauer",
+          "label": "Maximale Dauer [s]",
+          "kind": "Number",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "Leer: Platzstandard; 0: aus. Nur aktive Schrittzeit.",
+          "visibleWhen": null,
+          "advanced": true,
+          "section": "Ende und Exit"
+        }
+      ]
+    },
+    {
       "type": "wert.setzen",
       "displayName": "Wert setzen",
       "category": "Variablen",
