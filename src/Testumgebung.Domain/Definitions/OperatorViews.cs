@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Testumgebung.Contracts;
+using Testumgebung.Domain.Scopes;
 
 namespace Testumgebung.Domain.Definitions;
 
@@ -127,13 +129,42 @@ public static partial class OperatorViewValidation
 
     private static IEnumerable<string> WaitMappingErrors(TestDefinition definition, StepDefinition step)
     {
-        var visible = definition.AncestorsOf(step.Id).SelectMany(group => group.Variables.Select(variable => variable.Name))
-            .Concat(definition.OwningGroupBlock(step.Id)?.Ports.Select(port => port.Name) ?? []).ToHashSet(StringComparer.Ordinal);
+        var scope = MappingScope(definition, step.Id);
         var targets = (step.Parameters.GetValueOrDefault("Zuordnung") ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(line => line.Split('=', 2)[0].Trim()).ToList();
-        if (step.Parameters.GetValueOrDefault("Erhalten") is { Length: > 0 } received) targets.Add(received.Trim());
-        foreach (var target in targets.Distinct(StringComparer.Ordinal))
-            if (!visible.Contains(target)) yield return $"Schritt '{step.Name}' ({step.Id}): Zielvariable '{target}' ist nicht erreichbar.";
+            .Select(line => line.Split('=', 2)[0].Trim()).Distinct(StringComparer.Ordinal);
+        foreach (var target in targets)
+            if (!scope.TryLookup(target, out _, out _))
+                yield return $"Schritt '{step.Name}' ({step.Id}): Zielvariable '{target}' ist nicht erreichbar.";
+        var received = step.Parameters.GetValueOrDefault("Erhalten")?.Trim();
+        if (!string.IsNullOrEmpty(received) && (!scope.TryLookup(received, out var variable, out _) || variable.Type != VarType.Bool))
+            yield return $"Schritt '{step.Name}' ({step.Id}): Zielvariable '{received}' muss eine erreichbare Boolvariable sein.";
+    }
+
+    // Model the same lexical scopes as execution, including the isolated
+    // port scope of a reusable block. Use defaults: project validation must
+    // not evaluate or reject unrelated variable initializers here.
+    private static Scope MappingScope(TestDefinition definition, string nodeId)
+    {
+        Scope? scope = null;
+        if (definition.OwningGroupBlock(nodeId) is { } block)
+        {
+            scope = new Scope(block.Name, null, isInterfaceBoundary: true);
+            foreach (var port in block.Ports)
+                DefineMappingVariable(scope, port.Name, port.Type);
+        }
+        foreach (var group in definition.AncestorsOf(nodeId))
+        {
+            scope = new Scope(group.Name, scope, group.IsInterfaceBoundary);
+            foreach (var variable in group.Variables)
+                DefineMappingVariable(scope, variable.Name, variable.Type);
+        }
+        return scope ?? new Scope("Werkeransicht", null);
+    }
+
+    private static void DefineMappingVariable(Scope scope, string name, VarType type)
+    {
+        if (!Scope.IsSystemVariable(name) && !name.Contains('/') && !scope.TryGetLocal(name, out _))
+            scope.Define(name, type);
     }
 
     private static bool Missing(TestDefinition definition, string? name)
