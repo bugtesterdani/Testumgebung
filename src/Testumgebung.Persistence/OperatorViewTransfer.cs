@@ -16,7 +16,7 @@ public static class OperatorViewTransfer
     public static IReadOnlyList<OperatorViewDefinition> Referenced(TestDefinition source, NodeDefinition node)
     {
         var nodes = node is GroupDefinition group ? group.Descendants().Prepend(node) : [node];
-        return nodes.OfType<StepDefinition>().Select(step => step.OperatorView).Where(name => !string.IsNullOrEmpty(name))
+        return nodes.OfType<StepDefinition>().SelectMany(OperatorViewValidation.ReferencedNames)
             .Distinct(StringComparer.OrdinalIgnoreCase).Select(name => source.OperatorViews.SingleOrDefault(view => OperatorViewValidation.SameName(view.Name, name))
                 ?? throw new ProjectFormatException($"Werkeransicht '{name}' fehlt.")).ToArray();
     }
