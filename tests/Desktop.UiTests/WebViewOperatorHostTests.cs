@@ -1,0 +1,107 @@
+using System.Text;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Microsoft.Web.WebView2.Wpf;
+using Testumgebung.Desktop.Views;
+using Testumgebung.Domain.Definitions;
+
+namespace Testumgebung.Desktop.UiTests;
+
+public sealed class WebViewRuntimeFactAttribute : FactAttribute
+{
+    public WebViewRuntimeFactAttribute()
+    {
+        if (!WebViewOperatorHost.RuntimeAvailable())
+            Skip = "Microsoft Edge WebView2 Runtime fehlt; Browserintegration nicht ausführbar.";
+    }
+}
+
+public sealed class WebViewOperatorHostTests
+{
+    private const string Page = """
+        <!DOCTYPE html><html><body>
+        <script>
+        (async () => {
+          const prior = localStorage.getItem('test');
+          localStorage.setItem('test','stored');
+          let externalBlocked = false;
+          try { await fetch('https://example.com/'); } catch { externalBlocked = true; }
+          const data = await (await fetch('asset.json')).json();
+          chrome.webview.postMessage({ prior, externalBlocked, data });
+        })();
+        </script></body></html>
+        """;
+    private static OperatorViewDefinition View() => new("test",
+        [new("index.html", Encoding.UTF8.GetBytes(Page)), new("asset.json", Encoding.UTF8.GetBytes("123"))]);
+
+    [WebViewRuntimeFact]
+    public void Embedded_resources_and_storage_are_isolated_in_real_composition_control()
+    {
+        Sta.Run(dispatcher =>
+        {
+            var surface = new ContentControl();
+            var native = new Button { Content = "Native overlay", VerticalAlignment = VerticalAlignment.Top };
+            var grid = new Grid();
+            grid.Children.Add(surface);
+            grid.Children.Add(native);
+            var window = new Window { Content = grid, Width = 480, Height = 320, ShowInTaskbar = false };
+            using var host = new WebViewOperatorHost(surface);
+            window.Show();
+            try
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    var message = new TaskCompletionSource<string>();
+                    void Received(object? sender, Testumgebung.Presentation.ViewModels.OperatorViewMessageEventArgs e)
+                        => message.TrySetResult(e.Json);
+                    host.MessageReceived += Received;
+                    Wait(dispatcher, host.OpenAsync(View()));
+                    Wait(dispatcher, message.Task);
+                    using var json = JsonDocument.Parse(message.Task.Result);
+                    Assert.Equal(JsonValueKind.Null, json.RootElement.GetProperty("prior").ValueKind);
+                    Assert.True(json.RootElement.GetProperty("externalBlocked").GetBoolean());
+                    Assert.Equal(123, json.RootElement.GetProperty("data").GetInt32());
+                    var control = Assert.IsType<WebView2CompositionControl>(surface.Content);
+                    Assert.True(native.IsVisible);
+                    var popup = new TaskCompletionSource<bool>();
+                    control.CoreWebView2.NewWindowRequested += (_, e) => popup.TrySetResult(e.Handled);
+                    var open = control.CoreWebView2.ExecuteScriptAsync("window.open('https://example.com/');");
+                    Wait(dispatcher, open);
+                    Wait(dispatcher, popup.Task);
+                    Assert.True(popup.Task.Result);
+                    var canceled = new TaskCompletionSource<bool>();
+                    control.CoreWebView2.NavigationStarting += (_, e) =>
+                    {
+                        if (e.Uri.StartsWith("https://example.com", StringComparison.Ordinal))
+                            canceled.TrySetResult(e.Cancel);
+                    };
+                    control.CoreWebView2.Navigate("https://example.com/");
+                    Wait(dispatcher, canceled.Task);
+                    Assert.True(canceled.Task.Result);
+                    host.MessageReceived -= Received;
+                    host.Close();
+                    Assert.Null(surface.Content);
+                }
+            }
+            finally { host.Close(); window.Close(); }
+        });
+    }
+
+    private static void Wait(Dispatcher dispatcher, Task task)
+    {
+        if (!task.IsCompleted)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(30) };
+            timer.Tick += (_, _) => frame.Continue = false;
+            _ = task.ContinueWith(_ => dispatcher.BeginInvoke(new Action(() => frame.Continue = false)), TaskScheduler.Default);
+            timer.Start();
+            try { Dispatcher.PushFrame(frame); }
+            finally { timer.Stop(); }
+        }
+        Assert.True(task.IsCompleted, "Timed out waiting for WebView2.");
+        task.GetAwaiter().GetResult();
+    }
+}

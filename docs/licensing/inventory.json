@@ -5675,6 +5675,87 @@
       ],
       "bundled_manifests": [],
       "review_context": "AP 6 source dependency; historical audited bundle unchanged"
+    },
+    "Microsoft.Web.WebView2/1.0.4402.50": {
+      "name": "Microsoft.Web.WebView2",
+      "version": "1.0.4402.50",
+      "projects": [
+        "src/Testumgebung.Desktop/Testumgebung.Desktop.csproj",
+        "tests/Desktop.UiTests/Desktop.UiTests.csproj"
+      ],
+      "direct_in": [
+        "src/Testumgebung.Desktop/Testumgebung.Desktop.csproj"
+      ],
+      "targets": [
+        "net10.0-windows7.0"
+      ],
+      "package_sha512": "iSd5GL/Ifyy2zhbv8u8SYpMnqeIADW4nO6b3n5kaK0OOSz15GaQS8K9YmbVyYwYR4i53d7A1IJstMlamos9Uzg==",
+      "assets_files": [],
+      "metadata": {
+        "id": "Microsoft.Web.WebView2",
+        "version": "1.0.4402.50",
+        "authors": "Microsoft",
+        "license": "BSD-3-Clause",
+        "license_type": "file",
+        "licenseUrl": "https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4402.50/License",
+        "projectUrl": "https://aka.ms/webview",
+        "copyright": "Microsoft Corporation",
+        "evidence": "Original NuGet package 1.0.4402.50",
+        "license_files": [
+          {
+            "path": "licenses/third-party/nuget/Microsoft.Web.WebView2/1.0.4402.50/LICENSE.txt",
+            "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"
+          },
+          {
+            "path": "licenses/third-party/nuget/Microsoft.Web.WebView2/1.0.4402.50/NOTICE.txt",
+            "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
+          }
+        ]
+      },
+      "bundled_manifests": [],
+      "license_effective": "BSD-3-Clause",
+      "code_references": []
+    },
+    "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57": {
+      "name": "runtimepack.Microsoft.Windows.SDK.NET.Ref",
+      "version": "10.0.19041.57",
+      "projects": [
+        "src/Testumgebung.Desktop/Testumgebung.Desktop.csproj",
+        "tests/Desktop.UiTests/Desktop.UiTests.csproj"
+      ],
+      "direct_in": [],
+      "targets": [
+        "net10.0-windows10.0.19041.0"
+      ],
+      "package_sha512": "TI9FqukRZSFfSZ6fLh0cjO0X0OIAn5vZKGU/iNzINt3IZeK7o9Y1Dmtp+xwEv696XO1cHMB7aUqTjql3/KY9xg==",
+      "assets_files": [],
+      "metadata": {
+        "id": "Microsoft.Windows.SDK.NET.Ref",
+        "version": "10.0.19041.57",
+        "authors": "Microsoft",
+        "license": "Microsoft Windows SDK License; C#/WinRT MIT source attribution",
+        "licenseUrl": "https://aka.ms/WinSDKLicenseURL",
+        "projectUrl": "https://aka.ms/WinSDKProjectURL",
+        "license_type": "url",
+        "evidence": "Original targeting pack nuspec and upstream C#/WinRT license",
+        "license_files": [
+          {
+            "path": "licenses/third-party/microsoft/windows-sdk.html",
+            "sha256": "2dc27de28f4d0d2f471899c818a5e9787de21061774390204170d4207d77d"
+          },
+          {
+            "path": "licenses/third-party/microsoft/windows-sdk.txt",
+            "sha256": "574a1547d1a3954a24a25abbc5a585fc8fc214b905a67bd4dd214c2e328c5152"
+          },
+          {
+            "path": "licenses/third-party/microsoft/cswinrt-LICENSE.txt",
+            "sha256": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b"
+          }
+        ]
+      },
+      "bundled_manifests": [],
+      "license_effective": "Microsoft Windows SDK License plus MIT for C#/WinRT; see per-file attribution",
+      "code_references": []
     }
   },
   "dependency_edges": [
@@ -54940,6 +55021,32 @@
       "license": "Apache-2.0",
       "upstream_license": "https://raw.githubusercontent.com/micjahn/ZXing.Net/v0.16.11.0/COPYING",
       "scope": "Current source and resolved NuGet dependency; not a re-audit of historical bundled binaries"
+    },
+    {
+      "component": "Microsoft.Web.WebView2/1.0.4402.50",
+      "date": "2026-12-15",
+      "license": "BSD-3-Clause",
+      "scope": "Original SDK package and resolved NuGet dependency; no re-audit of historical MSIX payload",
+      "package_file_sha512": "424rmGU0W+m74G3HM6s+MvPDZa8hGdIsU87vRgVDkzKg67q5Hp2t7quzdEXWqh1KkofUHkcgwHj2dZts1fDR0Q=="
+    },
+    {
+      "component": "runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57",
+      "date": "2026-12-15",
+      "license": "Microsoft Windows SDK License plus MIT for C#/WinRT; see per-file attribution",
+      "scope": "Exact targeting-pack runtime assemblies; historical bundle not re-audited; SDK license applies to package, upstream projection source MIT",
+      "upstream_license": "https://github.com/microsoft/CsWinRT/blob/master/LICENSE",
+      "files": [
+        {
+          "path": "Microsoft.Windows.SDK.NET.dll",
+          "sha256": "0ec371d93798852e36461c8adddbeadce0f963a04752f0b64e54fe19c1c834a7",
+          "license": "Windows SDK terms; C#/WinRT MIT source attribution"
+        },
+        {
+          "path": "WinRT.Runtime.dll",
+          "sha256": "bcf3a14e8712a90837fc5c0d8c8a24696af2bd7f74e9767597ec81ededfb23db",
+          "license": "C#/WinRT MIT; included in Windows SDK package"
+        }
+      ]
     }
   ]
 }

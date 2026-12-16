@@ -56,5 +56,34 @@ class OpcLicenseReviewTests(unittest.TestCase):
                     enrich.normalize_license(row)
 
 
+class WebView2LoaderReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.key = "Microsoft.Web.WebView2/1.0.4402.50"
+        self.row = {"path": "WebView2Loader.dll", "sha256": "aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3",
+                    "component": "", "license": ""}
+        self.data = {"binaries": [self.row], "release_manifests": {},
+                     "packages": {self.key: {"license_effective": "BSD-3-Clause"}},
+                     "release_version": "1.0"}
+
+    def test_msbuild_copied_loader_is_attributed_without_deps_asset(self):
+        enrich.map_manifests(self.data)
+        self.assertEqual(self.key, self.row["component"])
+        self.assertEqual("BSD-3-Clause", self.row["license"])
+        self.assertEqual("1.0.4402.50", self.row["component_version"])
+        self.assertIn("build/native/x64", self.row["attribution_evidence"])
+
+    def test_other_architecture_or_changed_loader_is_rejected(self):
+        for digest in ["7782c66ae298078f23ac495e3a764b893c2188ee2d228504d1162c46349a2516", "wrong"]:
+            with self.subTest(digest=digest):
+                self.row["sha256"] = digest
+                with self.assertRaises(ValueError):
+                    enrich.map_manifests(self.data)
+
+    def test_unreviewed_package_is_rejected(self):
+        self.data["packages"].clear()
+        with self.assertRaises(ValueError):
+            enrich.map_manifests(self.data)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -144,6 +144,17 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     private const int MaxProtocol = 2000;
 
     private readonly IUiDispatcher _ui;
+    private readonly Func<bool> _operatorViewRuntimeAvailable;
+    
+    /// <summary>Selected program view from the running project snapshot, never from an editor draft.</summary>
+    public OperatorViewDefinition? CurrentHtmlOperatorView => IsRunning && _runTask is { IsCompleted: false }
+        && _runningProject?.Definition is { } definition && !string.IsNullOrEmpty(definition.ProgramOperatorView)
+        ? definition.OperatorViews.FirstOrDefault(view => OperatorViewValidation.SameName(view.Name, definition.ProgramOperatorView))
+        : null;
+
+    /// <summary>Renderer errors are diagnostic only and must not alter the test run.</summary>
+    public void LogHtmlOperatorViewFailure(string reason)
+        => AddProtocol(new ProtocolEntry(_clock.Now, ProtocolKind.Info, "HTML-Ansicht nicht verfügbar", "—", "", "", null, reason));
     private EngineEventPump? _eventPump;
     private bool _abortRequestedLocally;
     private readonly Func<TestProject> _projectSource;
@@ -205,8 +216,10 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         ResultPipeline? results = null,
         ReleaseHub? releases = null,
         StationCoordinator? coordinator = null,
-        IOperatorAudioPlayer? operatorAudio = null)
+        IOperatorAudioPlayer? operatorAudio = null,
+        Func<bool>? operatorViewRuntimeAvailable = null)
     {
+        _operatorViewRuntimeAvailable = operatorViewRuntimeAvailable ?? OperatorViewRuntime.IsAvailable;
         _coordinator = coordinator;
         _operatorAudio = operatorAudio;
         _codeRuntime = codeRuntime;
@@ -349,26 +362,31 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         var info = _releases.CurrentInfo(current.Name);
         if (info is null || info.ReleaseId == _runningReleaseId || info.ReleaseId == _rejectedReleaseId) return null;
         if (_releases.GetReleased(current.Name) is not { } next) return null;
-        if (!DefinitionCompatibility.CanSwapAtDut(_runningProject, next.Project, out var reason))
-        {
-            _rejectedReleaseId = info.ReleaseId;
-            _ui.Post(() => PendingVersionText = $"Version {info.Version} ist freigegeben und wird beim nächsten Start aktiv ({reason}).");
-            return null;
-        }
-        if (_coordinator is not null)
-        {
-            if (_coordinator.CycleRiskWithRunning(Name, next.Project.Definition) is { } cycle)
-            {
-                _rejectedReleaseId = info.ReleaseId;
-                _ui.Post(() => PendingVersionText = $"Version {info.Version} wird nicht übernommen: {cycle.Text}.");
-                return null;
-            }
-            _coordinator.UpdateRun(Name, next.Project.Definition);
-        }
+        if (!CanAdoptRelease(_runningProject, next.Project, info)) return null;
         _runningReleaseId = info.ReleaseId;
         _runningProject = next.Project;
-        _ui.Post(() => ActiveRelease = info);
+        _ui.Post(() => { ActiveRelease = info; OnPropertyChanged(nameof(CurrentHtmlOperatorView)); });
         return next.Project.Definition;
+    }
+
+    private bool CanAdoptRelease(TestProject running, TestProject next, ReleaseInfo info)
+    {
+        if (OperatorViewRuntime.Refusal(next.Definition, _operatorViewRuntimeAvailable) is { } htmlRefusal)
+            return RejectRelease(info, htmlRefusal);
+        if (!DefinitionCompatibility.CanSwapAtDut(running, next, out var reason))
+            return RejectRelease(info, $"Version {info.Version} ist freigegeben und wird beim nächsten Start aktiv ({reason}).");
+        if (_coordinator is null) return true;
+        if (_coordinator.CycleRiskWithRunning(Name, next.Definition) is { } cycle)
+            return RejectRelease(info, $"Version {info.Version} wird nicht übernommen: {cycle.Text}.");
+        _coordinator.UpdateRun(Name, next.Definition);
+        return true;
+    }
+
+    private bool RejectRelease(ReleaseInfo info, string message)
+    {
+        _rejectedReleaseId = info.ReleaseId;
+        _ui.Post(() => PendingVersionText = message);
+        return false;
     }
 
     /// <summary>Der aktuelle Lauf (für Tests und Debugger).</summary>

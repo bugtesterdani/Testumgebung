@@ -1,0 +1,15 @@
+<Project>
+  <!-- RuntimeFrameworkVersion is global to all framework references, including the
+       Windows SDK projection whose version is unrelated to the .NET patch number.
+       Preserve the exact existing .NET pin on its own known framework packs. -->
+  <PropertyGroup>
+    <PinnedNetRuntimeFrameworkVersion>$(RuntimeFrameworkVersion)</PinnedNetRuntimeFrameworkVersion>
+    <RuntimeFrameworkVersion></RuntimeFrameworkVersion>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PinnedNetRuntimeFrameworkVersion)' != ''">
+    <KnownFrameworkReference Update="Microsoft.NETCore.App;Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms;Microsoft.AspNetCore.App"
+      DefaultRuntimeFrameworkVersion="$(PinnedNetRuntimeFrameworkVersion)"
+      LatestRuntimeFrameworkVersion="$(PinnedNetRuntimeFrameworkVersion)" />
+    <KnownAppHostPack Update="Microsoft.NETCore.App" AppHostPackVersion="$(PinnedNetRuntimeFrameworkVersion)" />
+  </ItemGroup>
+</Project>

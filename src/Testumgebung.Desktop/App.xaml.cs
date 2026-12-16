@@ -27,6 +27,8 @@ public partial class App : Application
         Testumgebung.Presentation.Settings.ResultServices.OpcUaFactory = options => new OpcUaNotifier(options);
         // Realer OPC-UA-Client für Geräte vom Typ „OPC UA“ (Lesen/Schreiben/Methoden/Abonnements)
         Testumgebung.Instruments.Communication.OpcUaDevice.ClientFactory = (resource, options) => new OpcUaClient(resource, options);
+        var htmlRuntimeAvailable = Views.WebViewOperatorHost.RuntimeAvailable();
+        Testumgebung.Presentation.ViewModels.OperatorViewRuntime.IsAvailable = () => htmlRuntimeAvailable;
         var window = new MainWindow();
         MainWindow = window;
         window.Show();

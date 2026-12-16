@@ -1,7 +1,7 @@
 {
   "version": 1,
   "dependencies": {
-    "net10.0-windows7.0": {
+    "net10.0-windows10.0.19041.0": {
       "BitFaster.Caching": {
         "type": "Transitive",
         "resolved": "2.6.1",
@@ -713,7 +713,8 @@
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[2.0.3, )",
           "System.Text.Json": "[11.0.1, )",
           "Testumgebung.Presentation": "[1.0.0, )",
-          "Testumgebung.Workers": "[1.0.0, )"
+          "Testumgebung.Workers": "[1.0.0, )",
+          "Microsoft.Web.WebView2": "[1.0.4402.50, 1.0.4402.50]"
         }
       },
       "testumgebung.domain": {
@@ -779,9 +780,14 @@
         "dependencies": {
           "Testumgebung.Domain": "[1.0.0, )"
         }
+      },
+      "Microsoft.Web.WebView2": {
+        "type": "Transitive",
+        "resolved": "1.0.4402.50",
+        "contentHash": "iSd5GL/Ifyy2zhbv8u8SYpMnqeIADW4nO6b3n5kaK0OOSz15GaQS8K9YmbVyYwYR4i53d7A1IJstMlamos9Uzg=="
       }
     },
-    "net10.0-windows7.0/win-x64": {
+    "net10.0-windows10.0.19041.0/win-x64": {
       "Microsoft.Data.SqlClient": {
         "type": "Transitive",
         "resolved": "7.1.2",
@@ -807,6 +813,11 @@
         "type": "Transitive",
         "resolved": "11.0.1",
         "contentHash": "v392Ljqdp5GlxJocaEJ+h0md6vf/7aBhSAYki0rMXw4KzZDkhFT6QdVy8njfdrl8T5Xy48GDa0QB0UTgYYzG8g=="
+      },
+      "Microsoft.Web.WebView2": {
+        "type": "Transitive",
+        "resolved": "1.0.4402.50",
+        "contentHash": "iSd5GL/Ifyy2zhbv8u8SYpMnqeIADW4nO6b3n5kaK0OOSz15GaQS8K9YmbVyYwYR4i53d7A1IJstMlamos9Uzg=="
       }
     }
   }

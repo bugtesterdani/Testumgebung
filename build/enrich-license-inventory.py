@@ -103,9 +103,32 @@ EXTERNAL=[
 ('User .NET DLLs','User-imported .dll','src/Testumgebung.Workers.CSharp/Program.cs','License checked by project owner for each imported DLL'),
 ('System Win32','kernel32.dll and OS libraries','src/Testumgebung.Instruments/Communication/Transports.cs','Windows OS component; not separately redistributed')]
 
+def verify_reviewed_files(row, reviewed):
+    records=row['metadata'].get('license_files',[])
+    for path, expected in reviewed.items():
+        if hashlib.sha256((ROOT/path).read_bytes()).hexdigest()!=expected:
+            raise ValueError('Reviewed license text changed: '+path)
+        records=[record for record in records if record['path']!=path]+[{'path':path,'sha256':expected}]
+    row['metadata']['license_files']=records
+
 def normalize_license(row):
     name=row['name'];value=row['metadata'].get('license','UNRESOLVED')
     expected=None
+    if name=='Microsoft.Web.WebView2':
+        if row['version']!='1.0.4402.50':raise ValueError('WebView2 SDK requires a new license review: '+row['version'])
+        reviewed={
+            'licenses/third-party/nuget/Microsoft.Web.WebView2/1.0.4402.50/LICENSE.txt':'0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55',
+            'licenses/third-party/nuget/Microsoft.Web.WebView2/1.0.4402.50/NOTICE.txt':'106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90'}
+        verify_reviewed_files(row, reviewed)
+        return 'BSD-3-Clause'
+    if name=='runtimepack.Microsoft.Windows.SDK.NET.Ref':
+        if row['version']!='10.0.19041.57':raise ValueError('Windows SDK projection requires a new license review: '+row['version'])
+        reviewed={
+            'licenses/third-party/microsoft/windows-sdk.html':'2dc27de28d82f4d0d2f471899c818a5e9787de21061774390204170d4207d77d',
+            'licenses/third-party/microsoft/windows-sdk.txt':'574a1547d1a3954a24a25abbc5a585fc8fc214b905a67bd4dd214c2e328c5152',
+            'licenses/third-party/microsoft/cswinrt-LICENSE.txt':'9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b'}
+        verify_reviewed_files(row, reviewed)
+        return 'Microsoft Windows SDK License plus MIT for C#/WinRT; see per-file attribution'
     if name in ('runtimepack.Microsoft.NETCore.App.Runtime.win-x64','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64'):
         if row['version']!='10.0.16':raise ValueError('Windows runtime version needs a new license review: '+row['version'])
         return 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
@@ -171,7 +194,16 @@ def map_manifests(data):
                                 break
     for row in data['binaries']:
         path=row['path'];name=Path(path).name
-        if path.startswith('toolchains/w64devkit/'):
+        if path=='WebView2Loader.dll':
+            # WebView2's MSBuild targets copy the x64 loader outside the deps.json
+            # asset list. Attribute only the exact reviewed SDK binary.
+            key='Microsoft.Web.WebView2/1.0.4402.50'
+            package=data['packages'].get(key,{})
+            if package.get('license_effective')!='BSD-3-Clause' or row['sha256']!='aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3':
+                raise ValueError('WebView2Loader.dll does not match the reviewed x64 SDK package')
+            row['component']=key;row['license']=package['license_effective']
+            row['attribution_evidence']='SHA256 matches Microsoft.Web.WebView2/1.0.4402.50 build/native/x64/WebView2Loader.dll'
+        elif path.startswith('toolchains/w64devkit/'):
             component,license=kit_component(path)
             row['component']=component;row['license']=license;row['attribution_evidence']='w64devkit Dockerfile/source archives; file role inferred from path'
         elif path.startswith('workers/python/runtime/'):

@@ -438,5 +438,6 @@
                 <views:ProtocolGrid />
             </DockPanel>
         </Border>
+        <views:HtmlOperatorOverlay Grid.RowSpan="3" Grid.ColumnSpan="5" Panel.ZIndex="100" />
     </Grid>
 </UserControl>
