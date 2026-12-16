@@ -311,7 +311,11 @@ public sealed class HtmlOperatorOverlay : DockPanel
 
     private async Task OpenAsync(HtmlOperatorDisplay display, Renderer renderer)
     {
-        try { await renderer.Host.OpenAsync(display.Definition); }
+        try
+        {
+            await renderer.Host.OpenAsync(display.Definition);
+            renderer.Bridge.BeginReadyWindow();
+        }
         catch (Exception e) { HandleFailure(display.DisplayId, renderer, e.Message); }
     }
 
