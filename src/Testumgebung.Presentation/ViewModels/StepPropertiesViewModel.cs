@@ -27,8 +27,9 @@ public sealed class ParameterRowViewModel : ObservableObject
     public string Section => Descriptor.Section.Length == 0 ? "Parameter" : Descriptor.Section;
     public string? Hint => Descriptor.Hint;
     public ParameterKind Kind => Descriptor.Kind;
-    public IReadOnlyList<string> Choices => Descriptor.Choices ?? [];
-    public bool IsChoice => Kind == ParameterKind.Choice;
+    private bool IsHtmlViewPicker => _owner.Step.BlockType == OperatorViewBlocks.Open && Descriptor.Name == "Ansicht";
+    public IReadOnlyList<string> Choices => IsHtmlViewPicker ? _owner.OperatorViewNames : Descriptor.Choices ?? [];
+    public bool IsChoice => Kind == ParameterKind.Choice || IsHtmlViewPicker;
     public bool IsBool => Kind == ParameterKind.Bool;
     public bool IsCode => Kind == ParameterKind.Code;
     public bool IsTable => Kind == ParameterKind.Table;
@@ -36,7 +37,8 @@ public sealed class ParameterRowViewModel : ObservableObject
     public bool IsLabelTemplate => _owner.Step.BlockType == LabelPrintingBlocks.Print && Descriptor.Name == "ZplVorlage";
     public bool IsCabLabel => _owner.Step.BlockType == LabelPrintingBlocks.Print && Descriptor.Name == LabelPrintingBlocks.CabDataParameter;
     public string CabFileStatus => string.IsNullOrWhiteSpace(Value) ? "Keine Datei eingebettet" : "Druckdatei eingebettet";
-    public bool IsMultiline => Descriptor.Name is "Verbindungsoptionen" or "Header" or "Body" or "ZplVorlage";
+    public bool IsMultiline => Descriptor.Name is "Verbindungsoptionen" or "Header" or "Body" or "ZplVorlage" ||
+        (_owner.Step.BlockType is OperatorViewBlocks.Open or OperatorViewBlocks.Update or OperatorViewBlocks.Wait && Descriptor.Name is "Daten" or "Zuordnung");
 
     /// <summary>Wird durch eine eigene Oberfläche ersetzt (z. B. Bausteinauswahl).</summary>
     private readonly bool _hidden;
