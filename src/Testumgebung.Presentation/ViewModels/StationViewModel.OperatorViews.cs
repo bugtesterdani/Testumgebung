@@ -1,3 +1,4 @@
+using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine;
 
@@ -9,6 +10,7 @@ public sealed partial class StationViewModel
 {
     private HtmlOperatorDisplay? _programHtml;
     private HtmlOperatorDisplay? _stepHtml;
+    public WaveformSet? LastHtmlTrace { get; private set; }
 
     public HtmlOperatorDisplay? CurrentHtmlOperatorDisplay => IsRunning && _runTask is { IsCompleted: false }
         ? _stepHtml ?? _programHtml : null;
@@ -57,6 +59,7 @@ public sealed partial class StationViewModel
     private void ResetHtmlViews()
     {
         _programHtml = _stepHtml = null;
+        LastHtmlTrace = null;
         OnPropertiesChanged(nameof(CurrentHtmlOperatorDisplay), nameof(CurrentHtmlOperatorView));
     }
 }
