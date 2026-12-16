@@ -93,6 +93,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         var id = ReadString(root, "promptId");
         var prompt = station.Contents.FirstOrDefault(content => content.IsAwaiting && content.DisplayId == id);
         if (prompt is null) return new { ok = false, fehler = "Dialog ist nicht mehr offen." };
+        if (prompt.HasImage) return new { ok = false, fehler = "Bilddialoge werden nativ bestätigt." };
         if (!root.TryGetProperty("value", out var value)) return new { ok = false, fehler = "Antwort fehlt." };
         try
         {
@@ -143,7 +144,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         traces = WantsTraces ? _traceSnapshot : null,
     };
 
-    private object[] Prompts() => !IsActive ? [] : station.Contents.Where(content => content.IsAwaiting).Select(content => (object)new
+    private object[] Prompts() => !IsActive ? [] : station.Contents.Where(content => content.IsAwaiting && !content.HasImage).Select(content => (object)new
     {
         id = content.DisplayId, title = content.Title, text = content.Text,
         kind = content.Prompt.Kind.ToString(), content.Required, content.Unit, content.Choices,
