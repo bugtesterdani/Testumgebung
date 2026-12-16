@@ -82,8 +82,11 @@ api.send("bestaetigt", { seriennummer: "12345" });
 Die Seite hat keinen direkten Gerätezugriff. Der Ablauf entscheidet, welche
 Nachrichten übernommen werden. Dialogantworten werden wie native Antworten
 validiert. Ohne rechtzeitiges `ready({prompts:true})` (2 Sekunden) bleibt die
-native Dialoganzeige aktiv. Bilddialoge bleiben zusätzlich nativ, damit keine
-lokalen Dateipfade über die Brücke offengelegt werden.
+native Dialoganzeige aktiv. Bilddialoge mit einem unterstützten lokalen Rasterbild
+(PNG, JPEG, GIF, WebP, maximal 5 MiB) erhalten im Dialogobjekt `hasImage: true`
+und `image` als Data-URL, die als Bildquelle verwendet werden kann. Lokale Dateipfade
+werden nicht übermittelt. Nicht lesbare, nicht unterstützte oder zu große Bilder
+bleiben in der nativen Dialoganzeige bedienbar.
 
 Nachrichtentypen bestehen aus ASCII-Buchstaben, Ziffern, Bindestrich oder
 Unterstrich (maximal 64 Zeichen). Eingehende Nachrichten sind auf 256 KiB
