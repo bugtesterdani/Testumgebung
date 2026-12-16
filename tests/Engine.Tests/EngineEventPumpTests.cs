@@ -416,15 +416,15 @@ public sealed class EngineEventPumpTests
         var ui = new Dispatcher();
         var output = new List<EngineEvent>();
         using var pump = new EngineEventPump(ui, output.Add, new Clock());
-        pump.Enqueue(new OperatorViewOpened("Program", "p", OperatorViewLifetime.Run, true, "{}"));
-        pump.Enqueue(new OperatorViewUpdated("p", "{\"a\":1}", true));
-        pump.Enqueue(new OperatorViewUpdated("p", "{\"b\":2}", true));
-        pump.Enqueue(new OperatorViewOpened("Step", "s", OperatorViewLifetime.Group, true, "{}"));
-        pump.Enqueue(new OperatorViewUpdated("s", "{\"old\":1}", true));
-        pump.Enqueue(new OperatorViewUpdated("s", "{\"new\":2}", false));
-        pump.Enqueue(new OperatorViewUpdated("s", "{\"extra\":3}", true));
-        pump.Enqueue(new OperatorViewClosed("s"));
-        pump.Enqueue(new OperatorViewClosed("p"));
+        pump.Enqueue(new OperatorViewOpened("Program", "p", OperatorViewLifetime.Run, true, "{}") { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewUpdated("p", "{\"a\":1}", true) { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewUpdated("p", "{\"b\":2}", true) { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewOpened("Step", "s", OperatorViewLifetime.Group, true, "{}") { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewUpdated("s", "{\"old\":1}", true) { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewUpdated("s", "{\"new\":2}", false) { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewUpdated("s", "{\"extra\":3}", true) { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewClosed("s") { Time = Now, RunId = "run" });
+        pump.Enqueue(new OperatorViewClosed("p") { Time = Now, RunId = "run" });
         ui.All();
         Assert.Collection(output,
             item => Assert.IsType<OperatorViewOpened>(item),
