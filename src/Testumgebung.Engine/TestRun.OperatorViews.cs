@@ -6,7 +6,7 @@ using Testumgebung.Domain.Definitions;
 namespace Testumgebung.Engine;
 
 public enum OperatorViewLifetime { Group, Run, Manual }
-public enum OperatorViewTarget { Step, Program }
+public enum OperatorViewTarget { Step, Program, Current }
 
 public sealed record OperatorViewOpened(string Name, string DisplayId, OperatorViewLifetime Lifetime,
     bool LiveData, string Json) : EngineEvent
@@ -92,7 +92,12 @@ public sealed partial class TestRun
 
     private ViewSession? ViewFor(OperatorViewTarget target)
     {
-        lock (_viewGate) return target == OperatorViewTarget.Program ? _programView : _stepView;
+        lock (_viewGate) return target switch
+        {
+            OperatorViewTarget.Program => _programView,
+            OperatorViewTarget.Current => _stepView ?? _programView,
+            _ => _stepView,
+        };
     }
 
     internal void CloseView(OperatorViewTarget target)
@@ -167,6 +172,6 @@ public sealed partial class TestRun
     private static string TruncateMessage(string json)
     {
         var bytes = System.Text.Encoding.UTF8.GetBytes(json);
-        return bytes.Length <= 4096 ? json : System.Text.Encoding.UTF8.GetString(bytes, 0, 4093) + "…";
+        return bytes.Length <= 4096 ? json : System.Text.Encoding.UTF8.GetString(bytes, 0, 4090) + "…";
     }
 }
