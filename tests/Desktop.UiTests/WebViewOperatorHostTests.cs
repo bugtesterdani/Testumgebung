@@ -89,6 +89,56 @@ public sealed class WebViewOperatorHostTests
         });
     }
 
+    [WebViewRuntimeFact]
+    public void Bridge_is_present_before_page_scripts_and_round_trips_json()
+    {
+        Sta.Run(dispatcher =>
+        {
+            const string html = """
+                <!doctype html><script>
+                testumgebung.onUpdate(data => testumgebung.send("updated", data));
+                testumgebung.ready({prompts: true});
+                testumgebung.getState().then(data => testumgebung.send("state", data));
+                </script>
+                """;
+            var surface = new ContentControl();
+            var window = new Window { Content = surface, Width = 480, Height = 320, ShowInTaskbar = false };
+            using var host = new WebViewOperatorHost(surface);
+            var updated = new TaskCompletionSource<string>();
+            var state = new TaskCompletionSource<string>();
+            host.MessageReceived += (_, e) =>
+            {
+                using var json = JsonDocument.Parse(e.Json);
+                var root = json.RootElement;
+                Assert.Equal(1, root.GetProperty("v").GetInt32());
+                switch (root.GetProperty("kind").GetString())
+                {
+                    case "ready":
+                        Assert.True(root.GetProperty("prompts").GetBoolean());
+                        host.SendJson("{\"v\":1,\"kind\":\"update\",\"data\":{\"value\":42}}");
+                        break;
+                    case "getState":
+                        host.SendJson(JsonSerializer.Serialize(new { v = 1, kind = "reply", id = root.GetProperty("id").GetString(), data = new { value = 123 } }));
+                        break;
+                    case "send":
+                        var payload = root.GetProperty("payload").GetRawText();
+                        if (root.GetProperty("type").GetString() == "updated") updated.TrySetResult(payload);
+                        else state.TrySetResult(payload);
+                        break;
+                }
+            };
+            window.Show();
+            try
+            {
+                Wait(dispatcher, host.OpenAsync(new("bridge", [new("index.html", Encoding.UTF8.GetBytes(html))])));
+                Wait(dispatcher, Task.WhenAll(updated.Task, state.Task));
+                Assert.Equal(42, JsonDocument.Parse(updated.Task.Result).RootElement.GetProperty("value").GetInt32());
+                Assert.Equal(123, JsonDocument.Parse(state.Task.Result).RootElement.GetProperty("value").GetInt32());
+            }
+            finally { host.Close(); window.Close(); }
+        });
+    }
+
     private static void Wait(Dispatcher dispatcher, Task task)
     {
         if (!task.IsCompleted)
