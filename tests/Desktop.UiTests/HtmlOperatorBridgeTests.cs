@@ -34,9 +34,15 @@ public sealed class HtmlOperatorBridgeTests
             {
                 ["Bild"] = withImage ? image : "", ["Art"] = "Eingabe", ["Text"] = "Zahl eingeben", ["Datentyp"] = "Ganzzahl", ["Pflicht"] = "true", ["Warten"] = "true",
             });
+            var replace = catalog.Create(OperatorViewBlocks.Update, "replace", parameters: new Dictionary<string, string>
+            { ["Ziel"] = "Programmansicht", ["Daten"] = "first = 1", ["Modus"] = "ersetzen" });
+            var merge = catalog.Create(OperatorViewBlocks.Update, "merge", parameters: new Dictionary<string, string>
+            { ["Ziel"] = "Programmansicht", ["Daten"] = "second = 2", ["Modus"] = "zusammenführen" });
+            var receive = catalog.Create(OperatorViewBlocks.Wait, "receive", parameters: new Dictionary<string, string>
+            { ["Typen"] = "test", ["Zeitlimit"] = "0" });
             var wait = catalog.Create(BlockCatalog.Wait, "wait", parameters: new Dictionary<string, string> { ["Dauer"] = "60000" });
             var definition = new TestDefinition("Bridge", "1", new("init", "Init"),
-                new GroupDefinition("loop", "Loop").Add(prompt).Add(wait), new("fin", "End"));
+                new GroupDefinition("loop", "Loop").Add(replace).Add(merge).Add(prompt).Add(receive).Add(wait), new("fin", "End"));
             definition.OperatorViews.Add(new("page", [new("index.html", [])]));
             definition.ProgramOperatorView = "page";
             var project = new TestProject(definition);
@@ -55,6 +61,7 @@ public sealed class HtmlOperatorBridgeTests
                     messages.Add(doc.RootElement.Clone());
                 }, clock);
                 Assert.False(bridge.HandlesPrompts);
+                Assert.Equal(OperatorViewPostResult.Closed, station.PostHtmlViewMessage("unknown", "test", "{}"));
                 bridge.Receive("[]");
                 bridge.Receive("{\"v\":2}");
                 bridge.Receive("{\"v\":\"1\"}");
@@ -67,7 +74,9 @@ public sealed class HtmlOperatorBridgeTests
                 typeof(StationViewModel).GetProperty(nameof(StationViewModel.LastHtmlTrace))!.SetValue(station, new WaveformSet([]));
                 bridge.Receive("{\"v\":1,\"kind\":\"ready\",\"prompts\":true,\"traces\":true}");
                 Assert.True(bridge.HandlesPrompts);
+                AssertSupportedImageSignatures(bridge);
                 var id = station.ActiveContent!.DisplayId;
+                bridge.Receive("{\"v\":1,\"kind\":\"send\",\"type\":\"test\",\"payload\":{}}");
                 bridge.Receive("{\"v\":1,\"kind\":\"answer\",\"id\":\"missingDialog\",\"promptId\":\"missing\"}");
                 Assert.False(Reply(messages, "missingDialog").GetProperty("ok").GetBoolean());
                 bridge.Receive(JsonSerializer.Serialize(new { v = 1, kind = "answer", id = "missingValue", promptId = id }));
@@ -99,16 +108,45 @@ public sealed class HtmlOperatorBridgeTests
                 Assert.InRange(messages.Count(message => message.GetProperty("kind").GetString() == "live"
                     && message.GetProperty("data").GetProperty("traces").ValueKind == JsonValueKind.Array), 1, 4);
                 bridge.Receive("{\"v\":1,\"kind\":\"getState\",\"id\":\"state\"}");
-                Assert.Equal(JsonValueKind.Object, Reply(messages, "state").GetProperty("data").ValueKind);
+                var data = Reply(messages, "state").GetProperty("data");
+                Assert.Equal(1, data.GetProperty("first").GetInt32());
+                Assert.Equal(2, data.GetProperty("second").GetInt32());
+                Until(dispatcher, () => station.Run!.Events.OfType<Diagnostic>().Any(item => item.Message.Contains("Werkeransicht page: test", StringComparison.Ordinal)));
                 Assert.Empty(Reply(messages, "state").GetProperty("prompts").EnumerateArray());
+                bridge.Receive("{\"v\":1,\"kind\":\"abort\"}");
             }
             finally
             {
-                station.RequestAbort();
+                if (!station.IsAborting) station.RequestAbort();
                 Until(dispatcher, () => run.IsCompleted);
                 if (withImage) File.Delete(image);
             }
         });
+    }
+
+    private static void AssertSupportedImageSignatures(HtmlOperatorBridge bridge)
+    {
+        var cases = new (string Extension, byte[] Bytes, bool Supported)[]
+        {
+            (".jpg", [255, 216, 255], true),
+            (".gif", "GIF89a"u8.ToArray(), true),
+            (".gif", "GIF87a"u8.ToArray(), true),
+            (".webp", "RIFF0000WEBP"u8.ToArray(), true),
+            (".webp", "RIFF"u8.ToArray(), false),
+            (".png", [0, 1, 2], false),
+            (".txt", [0, 1, 2], false),
+        };
+        foreach (var item in cases)
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + item.Extension);
+            File.WriteAllBytes(path, item.Bytes);
+            try
+            {
+                var prompt = new OperatorContentViewModel(new OperatorPrompt(OperatorPromptKind.Instruction, "Bild", ImagePath: path));
+                Assert.Equal(item.Supported, bridge.CanHandlePrompt(prompt));
+            }
+            finally { File.Delete(path); }
+        }
     }
 
     private static JsonElement Reply(IEnumerable<JsonElement> messages, string id)
