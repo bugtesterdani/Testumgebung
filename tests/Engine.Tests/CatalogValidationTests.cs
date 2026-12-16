@@ -69,4 +69,22 @@ public sealed class CatalogValidationTests
         var expected = replacement is null && !fixedRating ? project : serializer.Clone(copy);
         Assert.Equal(serializer.Serialize(expected), serializer.Serialize(copy));
     }
+    [Theory]
+    [InlineData("werker.html.anzeigen", "Ansicht", "")]
+    [InlineData("werker.html.anzeigen", "Ansicht", "missing")]
+    [InlineData("werker.html.warten", "Zuordnung", "missing = value")]
+    [InlineData("werker.html.warten", "Erhalten", "missing")]
+    public void Invalid_html_block_settings_remain_editable_but_fail_validation(string type, string parameter, string value)
+    {
+        var step = BlockCatalog.Default.Create(type, "step");
+        step.Parameters[parameter] = value;
+        var loop = new GroupDefinition("loop", "Loop");
+        loop.Children.Add(step);
+        var project = new TestProject(Kit.Test(loop));
+        var copy = new ProjectSerializer().Clone(project);
+        var copiedStep = Assert.IsType<StepDefinition>(copy.Definition.Find("step"));
+        Assert.Equal(value, copiedStep.Parameters[parameter]);
+        Assert.Empty(OperatorViewValidation.StructuralErrors(copy.Definition));
+        Assert.NotEmpty(OperatorViewValidation.Errors(copy.Definition));
+    }
 }
