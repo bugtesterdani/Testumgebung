@@ -476,6 +476,39 @@ public sealed class IdentityAndReleaseTests : IDisposable
     }
 
     [Fact]
+    public async Task Released_html_version_is_not_activated_mid_run_when_runtime_is_missing()
+    {
+        var (shell, ui, hub) = CreateWithReleases();
+        shell.Login();
+        ui.Pump();
+        await Release(shell, ui, "1.6");
+        var station = new StationViewModel("P1", () => shell.Editor.Project,
+            new Testumgebung.Hardware.ResourceManager(), ui, clock: new VirtualClock(), releases: hub,
+            operatorViewRuntimeAvailable: () => false);
+        _ = station.StartAsync();
+        try
+        {
+            await Answer(ui, station, "Kennung erfassen", content => { content.Input = "SN-1"; content.Confirm(); });
+            shell.Editor.Project.Definition.OperatorViews.Add(new("display", [new("index.html", [])]));
+            shell.Editor.Project.Definition.ProgramOperatorView = "display";
+            await Release(shell, ui, "1.7");
+
+            await Rest(ui, station);
+            await ui.Until(() => station.DutCount == 2 && station.ActiveContent is { IsAwaiting: true },
+                "zweiter Prüfling trotz fehlender HTML-Runtime");
+            Assert.Contains("WebView2", station.PendingVersionText);
+            Assert.Equal("1.6", station.RunningVersion);
+            Assert.Empty(station.Run!.Events.OfType<VersionActivated>());
+            Assert.Null(station.CurrentHtmlOperatorView);
+        }
+        finally
+        {
+            station.RequestAbort();
+            await ui.Until(() => !station.IsRunning, "Ende");
+        }
+    }
+
+    [Fact]
     public void Vertraeglichkeit_einer_neuen_Version_am_Pruefling()
     {
         var a = SampleProjects.AcPruefung();
