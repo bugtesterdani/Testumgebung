@@ -85,9 +85,10 @@ public static class OperatorViewBlocks
         var fail = p.Choice("BeiZeitlimit") == "ERROR";
         return new DelegateAction(async ctx =>
         {
-            ValidateMapping(ctx, mapping, received);
-            var message = await ViewContext(ctx).WaitOperatorViewAsync(types, TimeSpan.FromMilliseconds(ms)).ConfigureAwait(false);
-            if (message is not null) ApplyMapping(ctx, mapping, message.Json);
+            var view = ViewContext(ctx);
+            ValidateMapping(view, mapping, received);
+            var message = await view.WaitOperatorViewAsync(types, TimeSpan.FromMilliseconds(ms)).ConfigureAwait(false);
+            if (message is not null) ApplyMapping(view, mapping, message.Json);
             if (received is not null) ctx.Set(received, message is not null);
             return message is null && fail ? StepOutcome.Error("Zeitlimit der Werkeransicht erreicht.") : StepOutcome.Unrated();
         });
@@ -118,25 +119,23 @@ public static class OperatorViewBlocks
         => JsonSerializer.Serialize(expressions.ToDictionary(pair => pair.Key,
             pair => pair.Value.Evaluate(new ContextResolver(ctx)), StringComparer.Ordinal));
 
-    private static void ValidateMapping(IStepContext ctx, Dictionary<string, string> mapping, string? received)
+    private static void ValidateMapping(StepContext ctx, Dictionary<string, string> mapping, string? received)
     {
-        var variables = ctx.VisibleVariables().ToDictionary(v => v.Name, v => v.Type, StringComparer.Ordinal);
         foreach (var variable in mapping.Keys)
-            if (!variables.ContainsKey(variable)) throw new InvalidOperationException($"Zielvariable '{variable}' fehlt.");
-        if (received is not null && (!variables.TryGetValue(received, out var type) || type != VarType.Bool))
+            ctx.OperatorViewTargetType(variable);
+        if (received is not null && ctx.OperatorViewTargetType(received) != VarType.Bool)
             throw new InvalidOperationException("Nachricht erhalten benötigt eine Boolvariable.");
     }
 
-    private static void ApplyMapping(IStepContext ctx, Dictionary<string, string> mapping, string json)
+    private static void ApplyMapping(StepContext ctx, Dictionary<string, string> mapping, string json)
     {
         using var document = JsonDocument.Parse(json);
-        var variables = ctx.VisibleVariables().ToDictionary(v => v.Name, v => v.Type, StringComparer.Ordinal);
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var (name, field) in mapping)
         {
             if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty(field, out var value))
                 throw new InvalidOperationException($"Nachrichtenfeld '{field}' fehlt.");
-            values[name] = TypedValue.Coerce(JsonValue(value), variables[name]);
+            values[name] = TypedValue.Coerce(JsonValue(value), ctx.OperatorViewTargetType(name));
         }
         foreach (var (name, value) in values) ctx.Set(name, value);
     }
