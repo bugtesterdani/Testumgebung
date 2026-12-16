@@ -194,7 +194,16 @@ def map_manifests(data):
                                 break
     for row in data['binaries']:
         path=row['path'];name=Path(path).name
-        if path.startswith('toolchains/w64devkit/'):
+        if path=='WebView2Loader.dll':
+            # WebView2's MSBuild targets copy the x64 loader outside the deps.json
+            # asset list. Attribute only the exact reviewed SDK binary.
+            key='Microsoft.Web.WebView2/1.0.4402.50'
+            package=data['packages'].get(key,{})
+            if package.get('license_effective')!='BSD-3-Clause' or row['sha256']!='aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3':
+                raise ValueError('WebView2Loader.dll does not match the reviewed x64 SDK package')
+            row['component']=key;row['license']=package['license_effective']
+            row['attribution_evidence']='SHA256 matches Microsoft.Web.WebView2/1.0.4402.50 build/native/x64/WebView2Loader.dll'
+        elif path.startswith('toolchains/w64devkit/'):
             component,license=kit_component(path)
             row['component']=component;row['license']=license;row['attribution_evidence']='w64devkit Dockerfile/source archives; file role inferred from path'
         elif path.startswith('workers/python/runtime/'):
