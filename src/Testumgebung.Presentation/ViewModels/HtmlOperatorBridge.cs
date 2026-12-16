@@ -14,6 +14,11 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
     private string? _lastData;
     private string? _lastPrompts;
     private long? _lastLive;
+    private long? _lastTrace;
+    private long? _readySince;
+    private object? _traceSnapshot;
+
+    public void BeginReadyWindow() => _readySince ??= _clock.GetTimestamp();
 
     public bool Ready { get; private set; }
     public bool HandlesPrompts { get; private set; }
@@ -51,7 +56,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         {
             case "ready":
                 Ready = true;
-                HandlesPrompts = ReadFlag(root, "prompts");
+                HandlesPrompts = ReadFlag(root, "prompts") && (_readySince is null || _clock.GetElapsedTime(_readySince.Value) <= TimeSpan.FromSeconds(2));
                 WantsTraces = ReadFlag(root, "traces");
                 _lastData = _lastPrompts = null;
                 Publish();
@@ -112,6 +117,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
     {
         data = ParseData(Display?.Json ?? "{}"),
         live = Display?.LiveData == true ? Live() : null,
+        traces = WantsTraces ? _traceSnapshot : null,
         prompts = Prompts(),
     };
 
@@ -134,6 +140,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         { row.Name, row.Value, row.Unit, row.Limits, rating = row.Rating.ToString() }).ToArray(),
         abortRequested = station.IsAborting,
         paused = station.State == Testumgebung.Contracts.EngineState.PausedBeforeResultReturn,
+        traces = WantsTraces ? _traceSnapshot : null,
     };
 
     private object[] Prompts() => !IsActive ? [] : station.Contents.Where(content => content.IsAwaiting).Select(content => (object)new
@@ -165,8 +172,30 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         if (display.LiveData && (_lastLive is null || _clock.GetElapsedTime(_lastLive.Value, now) >= TimeSpan.FromMilliseconds(100)))
         {
             _lastLive = now;
+            RefreshTrace(now);
             Send("live", Live());
         }
+    }
+
+    private void RefreshTrace(long now)
+    {
+        if (!WantsTraces || (_lastTrace is { } last && _clock.GetElapsedTime(last, now) < TimeSpan.FromMilliseconds(250))) return;
+        _lastTrace = now;
+        _traceSnapshot = station.LastHtmlTrace?.Channels.Take(8).Select(channel =>
+        {
+            // Bound the display payload independently of the full result recording.
+            var count = Math.Min(512, channel.Count);
+            var points = Enumerable.Range(0, count).Select(index => TracePoint(channel,
+                count < 2 ? 0 : (int)((long)index * (channel.Count - 1) / (count - 1)))).ToArray();
+            return new { channel.Channel, channel.Unit, totalSamples = channel.Count, points };
+        }).ToArray();
+    }
+
+    private static object TracePoint(Testumgebung.Contracts.Waveform channel, int index)
+    {
+        var time = channel.TimeOf(index);
+        var value = channel.Values[index];
+        return new { time = double.IsFinite(time) ? (double?)time : null, value = double.IsFinite(value) ? (double?)value : null };
     }
 
     private void Reply(JsonElement root, object data)
