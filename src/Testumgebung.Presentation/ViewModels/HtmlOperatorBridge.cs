@@ -119,7 +119,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
     private object State() => new
     {
         data = ParseData(Display?.Json ?? "{}"),
-        live = Display?.LiveData == true ? Live() : null,
+        live = Display?.LiveData == true ? Live(includeTrace: true) : null,
         traces = WantsTraces ? _traceSnapshot : null,
         prompts = Prompts(),
     };
@@ -130,7 +130,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         return doc.RootElement.Clone();
     }
 
-    private object Live() => new
+    private object Live(bool includeTrace) => new
     {
         state = station.State.ToString(),
         status = station.StatusText,
@@ -145,7 +145,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         { row.Name, row.Value, row.Unit, row.Limits, rating = row.Rating.ToString() }).ToArray(),
         abortRequested = station.IsAborting,
         paused = station.State == Testumgebung.Contracts.EngineState.PausedBeforeResultReturn,
-        traces = WantsTraces ? _traceSnapshot : null,
+        traces = WantsTraces && includeTrace ? _traceSnapshot : null,
     };
 
     private object[] Prompts(bool includeImage = true) => !IsActive ? [] : station.Contents.Where(content => content.IsAwaiting && (!content.HasImage || ImageFor(content) is not null)).Select(content => (object)new
@@ -221,14 +221,14 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         if (display.LiveData && (_lastLive is null || _clock.GetElapsedTime(_lastLive.Value, now) >= TimeSpan.FromMilliseconds(100)))
         {
             _lastLive = now;
-            RefreshTrace(now);
-            Send("live", Live());
+            var traceUpdated = RefreshTrace(now);
+            Send("live", Live(traceUpdated));
         }
     }
 
-    private void RefreshTrace(long now)
+    private bool RefreshTrace(long now)
     {
-        if (!WantsTraces || (_lastTrace is { } last && _clock.GetElapsedTime(last, now) < TimeSpan.FromMilliseconds(250))) return;
+        if (!WantsTraces || (_lastTrace is { } last && _clock.GetElapsedTime(last, now) < TimeSpan.FromMilliseconds(250))) return false;
         _lastTrace = now;
         _traceSnapshot = station.LastHtmlTrace?.Channels.Take(8).Select(channel =>
         {
@@ -238,6 +238,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
                 count < 2 ? 0 : (int)((long)index * (channel.Count - 1) / (count - 1)))).ToArray();
             return new { channel.Channel, channel.Unit, totalSamples = channel.Count, points };
         }).ToArray();
+        return true;
     }
 
     private static object TracePoint(Testumgebung.Contracts.Waveform channel, int index)
