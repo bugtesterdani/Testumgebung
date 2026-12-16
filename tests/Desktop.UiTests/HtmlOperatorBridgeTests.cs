@@ -55,12 +55,25 @@ public sealed class HtmlOperatorBridgeTests
                     messages.Add(doc.RootElement.Clone());
                 }, clock);
                 Assert.False(bridge.HandlesPrompts);
+                bridge.Receive("[]");
+                bridge.Receive("{\"v\":2}");
+                bridge.Receive("{\"v\":\"1\"}");
+                bridge.Receive("{\"v\":1,\"kind\":\"unknown\"}");
+                bridge.Receive(new string('x', OperatorViewInbox.MaximumBytes + 1));
+                bridge.Receive("{\"v\":1,\"kind\":\"answer\",\"id\":\"native\"}");
+                Assert.False(Reply(messages, "native").GetProperty("ok").GetBoolean());
                 bridge.BeginReadyWindow();
                 // Inject a trace snapshot without requiring hardware in the UI test.
                 typeof(StationViewModel).GetProperty(nameof(StationViewModel.LastHtmlTrace))!.SetValue(station, new WaveformSet([]));
                 bridge.Receive("{\"v\":1,\"kind\":\"ready\",\"prompts\":true,\"traces\":true}");
                 Assert.True(bridge.HandlesPrompts);
                 var id = station.ActiveContent!.DisplayId;
+                bridge.Receive("{\"v\":1,\"kind\":\"answer\",\"id\":\"missingDialog\",\"promptId\":\"missing\"}");
+                Assert.False(Reply(messages, "missingDialog").GetProperty("ok").GetBoolean());
+                bridge.Receive(JsonSerializer.Serialize(new { v = 1, kind = "answer", id = "missingValue", promptId = id }));
+                Assert.False(Reply(messages, "missingValue").GetProperty("ok").GetBoolean());
+                bridge.Receive(JsonSerializer.Serialize(new { v = 1, kind = "answer", id = "nonScalar", promptId = id, value = new[] { 1, 2 } }));
+                Assert.False(Reply(messages, "nonScalar").GetProperty("ok").GetBoolean());
                 var publishedPrompt = Assert.Single(messages, message => message.GetProperty("kind").GetString() == "prompt").GetProperty("data")[0];
                 Assert.Equal(withImage, publishedPrompt.GetProperty("hasImage").GetBoolean());
                 if (withImage)
