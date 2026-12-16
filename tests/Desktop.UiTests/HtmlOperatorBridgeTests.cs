@@ -56,7 +56,9 @@ public sealed class HtmlOperatorBridgeTests
                 }, clock);
                 Assert.False(bridge.HandlesPrompts);
                 bridge.BeginReadyWindow();
-                bridge.Receive("{\"v\":1,\"kind\":\"ready\",\"prompts\":true}");
+                // Inject a trace snapshot without requiring hardware in the UI test.
+                typeof(StationViewModel).GetProperty(nameof(StationViewModel.LastHtmlTrace))!.SetValue(station, new WaveformSet([]));
+                bridge.Receive("{\"v\":1,\"kind\":\"ready\",\"prompts\":true,\"traces\":true}");
                 Assert.True(bridge.HandlesPrompts);
                 var id = station.ActiveContent!.DisplayId;
                 var publishedPrompt = Assert.Single(messages, message => message.GetProperty("kind").GetString() == "prompt").GetProperty("data")[0];
@@ -81,6 +83,8 @@ public sealed class HtmlOperatorBridgeTests
                     clock.Time += 50;
                 }
                 Assert.InRange(messages.Count(message => message.GetProperty("kind").GetString() == "live"), 1, 10);
+                Assert.InRange(messages.Count(message => message.GetProperty("kind").GetString() == "live"
+                    && message.GetProperty("data").GetProperty("traces").ValueKind == JsonValueKind.Array), 1, 4);
                 bridge.Receive("{\"v\":1,\"kind\":\"getState\",\"id\":\"state\"}");
                 Assert.Equal(JsonValueKind.Object, Reply(messages, "state").GetProperty("data").ValueKind);
                 Assert.Empty(Reply(messages, "state").GetProperty("prompts").EnumerateArray());
