@@ -92,6 +92,11 @@ $targets | ConvertTo-Html -Title 'Testumgebung: Qualitätsziele' -Head $head -Pr
 $moduleHtml = Get-Content "$RunDirectory/report/Wartbarkeit.html" -Raw
 $moduleHtml.Replace('<h1>Testabdeckung und Wartbarkeit</h1>', '<h1>Testabdeckung und Wartbarkeit</h1><p><a href="Funktionen.html">Komplexität und CRAP aller Funktionen</a> · <a href="Qualitaetsziele.html">Qualitätsziele 90 / 85 / 50 / <30</a></p>') | Set-Content "$RunDirectory/report/Wartbarkeit.html" -Encoding UTF8
 if ($EnforceTargets -and (-not $targets.LinePassed -or -not $targets.BranchPassed -or -not $targets.ComplexityPassed -or -not $targets.CRAPPassed)) {
+    # Preserve the existing gate and make the actionable method names visible
+    # in CI logs even when the report ZIP is not available locally.
+    foreach ($method in ($aboveCrapLimit | Sort-Object CRAPExact -Descending)) {
+        Write-Host ("CRAP-Verstoß: {0} | {1} | C={2} | Abdeckung={3}% | CRAP={4}" -f $method.Module, $method.Method, $method.Complexity, $method.SequenceCoverage, $method.CRAP)
+    }
     throw "Qualitätsziele nicht erfüllt: Zeilen $($targets.LineActualPercent) %, Zweige $($targets.BranchActualPercent) %, $($aboveLimit.Count) Funktionen über Komplexität 50, $($aboveCrapLimit.Count) Funktionen ab CRAP 30."
 }
 
