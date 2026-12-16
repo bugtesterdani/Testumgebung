@@ -477,6 +477,7 @@ public sealed partial class TestRun
             using (EnterTransientState(EngineState.Executing))
             {
                 deadline = BeginStepDeadline(step, path, phase);
+                using var configuredView = BeginConfiguredStepView(step, scope.Id);
                 await using var context = new StepContext(this, step, path, scope, phase, iteration, deadline);
                 outcome = await step.Action.ExecuteAsync(context).ConfigureAwait(false)
                           ?? StepOutcome.Error("Baustein lieferte kein Ergebnis.");
