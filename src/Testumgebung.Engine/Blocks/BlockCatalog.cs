@@ -562,6 +562,7 @@ public sealed class BlockCatalog
                 parameters2.Raw.Where(kv => kv.Key.StartsWith(OutputBindingPrefix, StringComparison.Ordinal))
                     .ToDictionary(kv => kv.Key[OutputBindingPrefix.Length..], kv => kv.Value))));
 
+        OperatorViewBlocks.Register(blockCatalog);
         TraceBlocks.Register(blockCatalog);
         ProcessBlocks.Register(blockCatalog);
         LiveLogBlocks.Register(blockCatalog);
