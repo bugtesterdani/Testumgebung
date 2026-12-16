@@ -17,6 +17,8 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
     private long? _lastTrace;
     private long? _readySince;
     private object? _traceSnapshot;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<OperatorContentViewModel, PromptImage> _promptImages = new();
+    private sealed record PromptImage(string? DataUrl);
 
     public void BeginReadyWindow() => _readySince ??= _clock.GetTimestamp();
 
@@ -93,7 +95,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         var id = ReadString(root, "promptId");
         var prompt = station.Contents.FirstOrDefault(content => content.IsAwaiting && content.DisplayId == id);
         if (prompt is null) return new { ok = false, fehler = "Dialog ist nicht mehr offen." };
-        if (prompt.HasImage) return new { ok = false, fehler = "Bilddialoge werden nativ bestätigt." };
+        if (!CanHandlePrompt(prompt)) return new { ok = false, fehler = "Dieser Dialog wird nativ bestätigt." };
         if (!root.TryGetProperty("value", out var value)) return new { ok = false, fehler = "Antwort fehlt." };
         try
         {
@@ -144,12 +146,56 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         traces = WantsTraces ? _traceSnapshot : null,
     };
 
-    private object[] Prompts() => !IsActive ? [] : station.Contents.Where(content => content.IsAwaiting && !content.HasImage).Select(content => (object)new
+    private object[] Prompts(bool includeImage = true) => !IsActive ? [] : station.Contents.Where(content => content.IsAwaiting && (!content.HasImage || ImageFor(content) is not null)).Select(content => (object)new
     {
         id = content.DisplayId, title = content.Title, text = content.Text,
         kind = content.Prompt.Kind.ToString(), content.Required, content.Unit, content.Choices,
         content.RangeText, content.Input, content.Error, hasImage = content.HasImage,
+        image = includeImage ? ImageFor(content) : null,
     }).ToArray();
+
+    public bool CanHandlePrompt(OperatorContentViewModel prompt)
+        => HandlesPrompts && (!prompt.HasImage || ImageFor(prompt) is not null);
+
+    private string? ImageFor(OperatorContentViewModel prompt)
+        => !prompt.HasImage ? null : _promptImages.GetValue(prompt, item => new(ReadPromptImage(item.ImagePath))).DataUrl;
+
+    // Only the explicitly displayed image is copied, never its file path.
+    // Unsupported or oversized images stay in the native overlay.
+    private static string? ReadPromptImage(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)) return null;
+        try
+        {
+            var mime = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".gif" => "image/gif",
+                ".webp" => "image/webp",
+                _ => null,
+            };
+            if (mime is null) return null;
+            using var stream = File.OpenRead(path);
+            if (stream.Length is <= 0 or > 5 * 1024 * 1024) return null;
+            var bytes = new byte[(int)stream.Length];
+            stream.ReadExactly(bytes);
+            if (!MatchesImageSignature(mime, bytes)) return null;
+            return $"data:{mime};base64,{Convert.ToBase64String(bytes)}";
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
+        catch (ArgumentException) { return null; }
+    }
+
+    private static bool MatchesImageSignature(string mime, ReadOnlySpan<byte> bytes) => mime switch
+    {
+        "image/png" => bytes.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }),
+        "image/jpeg" => bytes.StartsWith(new byte[] { 255, 216, 255 }),
+        "image/gif" => bytes.StartsWith("GIF87a"u8) || bytes.StartsWith("GIF89a"u8),
+        "image/webp" => bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes[8..].StartsWith("WEBP"u8),
+        _ => false,
+    };
 
     public void Publish()
     {
@@ -162,11 +208,11 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         }
         if (HandlesPrompts)
         {
-            var prompts = JsonSerializer.Serialize(Prompts(), JsonOptions);
+            var prompts = JsonSerializer.Serialize(Prompts(false), JsonOptions);
             if (_lastPrompts != prompts)
             {
                 _lastPrompts = prompts;
-                Send("prompt", ParseData(prompts));
+                Send("prompt", Prompts());
             }
         }
         var now = _clock.GetTimestamp();
