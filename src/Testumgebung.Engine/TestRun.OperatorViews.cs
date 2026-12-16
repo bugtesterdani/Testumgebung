@@ -61,6 +61,17 @@ public sealed partial class TestRun
         return session.Id;
     }
 
+    private IDisposable? BeginConfiguredStepView(StepDefinition step, string scopeId)
+    {
+        if (step.BlockType == OperatorViewValidation.OpenBlockType || string.IsNullOrEmpty(step.OperatorView)) return null;
+        var id = OpenView(step.OperatorView, OperatorViewLifetime.Group, true, "{}", scopeId);
+        return new Callback(() =>
+        {
+            lock (_eventGate)
+                if (ViewFor(OperatorViewTarget.Step)?.Id == id) CloseView(OperatorViewTarget.Step);
+        });
+    }
+
     internal void UpdateView(OperatorViewTarget target, string json, bool merge)
     {
         CheckEmergencyAccess();
@@ -69,7 +80,9 @@ public sealed partial class TestRun
         {
             CheckEmergencyAccess();
             var session = ViewFor(target) ?? throw new InvalidOperationException("Keine Werkeransicht geöffnet.");
-            session.Json = merge ? MergeViewObjects(session.Json, json) : json;
+            var next = merge ? MergeViewObjects(session.Json, json) : json;
+            ValidateViewObject(next);
+            session.Json = next;
             Emit(new OperatorViewUpdated(session.Id, json, merge) { Time = Clock.Now, RunId = RunId });
         }
     }
@@ -134,7 +147,7 @@ public sealed partial class TestRun
 
     public OperatorViewPostResult PostViewMessage(string displayId, string type, string json)
     {
-        if (!IsExecuting) return OperatorViewPostResult.Closed;
+        if (!IsExecuting || (Options.EmergencyRegistry is { } registry && registry.Epoch != EmergencyEpoch)) return OperatorViewPostResult.Closed;
         ViewSession? session;
         lock (_viewGate)
             session = _stepView?.Id == displayId ? _stepView : _programView?.Id == displayId ? _programView : null;
