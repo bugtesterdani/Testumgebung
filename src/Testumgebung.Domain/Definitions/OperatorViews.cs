@@ -90,6 +90,12 @@ public static partial class OperatorViewValidation
     public static bool SameName(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     public static IEnumerable<string> Errors(TestDefinition definition)
+        => StructuralErrors(definition).Concat(BlockErrors(definition));
+
+    // Invalid resources and explicit H1 assignments are format errors.
+    // H3 block settings, like other editable parameters, are checked before execution,
+    // not on deserialization of an unfinished project.
+    public static IEnumerable<string> StructuralErrors(TestDefinition definition)
     {
         foreach (var view in definition.OperatorViews)
             foreach (var issue in Validate(view).Where(issue => !issue.IsWarning))
@@ -98,12 +104,22 @@ public static partial class OperatorViewValidation
             yield return $"Werkeransicht '{duplicate.Key}' ist mehrfach vorhanden.";
         if (Missing(definition, definition.ProgramOperatorView))
             yield return $"Programm: Werkeransicht '{definition.ProgramOperatorView}' fehlt.";
+        foreach (var step in definition.AllNodes().OfType<StepDefinition>().Where(step => Missing(definition, step.OperatorView)))
+            yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht '{step.OperatorView}' fehlt.";
+    }
+
+    private static IEnumerable<string> BlockErrors(TestDefinition definition)
+    {
         foreach (var step in definition.AllNodes().OfType<StepDefinition>())
         {
-            foreach (var name in ReferencedNames(step).Where(name => Missing(definition, name)))
-                yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht '{name}' fehlt.";
-            if (step.BlockType == OpenBlockType && string.IsNullOrWhiteSpace(step.Parameters.GetValueOrDefault("Ansicht")))
-                yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht auswählen.";
+            if (step.BlockType == OpenBlockType)
+            {
+                var selected = step.Parameters.GetValueOrDefault("Ansicht");
+                if (string.IsNullOrWhiteSpace(selected))
+                    yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht auswählen.";
+                else if (!SameName(selected, step.OperatorView) && Missing(definition, selected))
+                    yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht '{selected}' fehlt.";
+            }
             if (step.BlockType == WaitBlockType)
                 foreach (var error in WaitMappingErrors(definition, step)) yield return error;
         }
