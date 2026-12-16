@@ -188,8 +188,16 @@ public sealed partial class TestRun
 
         var total = new ResultAccumulator();
         PublishState();
-        try { await ExecuteNodeAsync(Definition.Root, null, _abort.Regular, total, "", 1, forceEnter: false).ConfigureAwait(false); }
-        finally { Processes.Dispose(); }
+        try
+        {
+            OpenProgramView();
+            await ExecuteNodeAsync(Definition.Root, null, _abort.Regular, total, "", 1, forceEnter: false).ConfigureAwait(false);
+        }
+        finally
+        {
+            CloseAllViews();
+            Processes.Dispose();
+        }
         lock (_gate) _completed = true;
         PublishState();
         return new RunStatus(total.Rating, _abort.OperatorAborted);
@@ -795,6 +803,7 @@ public sealed partial class TestRun
             });
         }
 
+        CloseGroupView(scope.Id);
         Emit(new OperatorContentCleared(scope.Id) { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = parentIteration });
         var snapshot = scope.Snapshot();
         scope.Discard();
