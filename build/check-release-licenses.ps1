@@ -34,6 +34,12 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
         if ($deps.libraries[$key].type -in @('package','runtimepack')) {
             if (-not $inventory.packages.ContainsKey($key)) { throw "Abhängigkeit fehlt im Lizenzinventar: $key" }
             $package = $inventory.packages[$key]
+            if ($key -eq 'Microsoft.Web.WebView2/1.0.4402.50') {
+                $loader = Join-Path $manifest.DirectoryName 'WebView2Loader.dll'
+                if (-not (Test-Path -LiteralPath $loader) -or (Get-FileHash -LiteralPath $loader -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'aab9cedc175f7c4173a864e4d8b5708ccde7a2bd5fd07ea7365e85944e6aaff3') {
+                    throw "WebView2Loader.dll fehlt oder entspricht nicht dem geprüften x64-SDK: $loader"
+                }
+            }
             $reviewedWindowsRuntime = $key -in @('runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.16','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64/10.0.16') -and $package.license_effective -eq 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
             $reviewedWindowsProjection = $key -eq 'runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57' -and $package.license_effective -eq 'Microsoft Windows SDK License plus MIT for C#/WinRT; see per-file attribution'
             if ($reviewedWindowsProjection) {
