@@ -255,4 +255,46 @@ public sealed class OperatorViewBridgeTests
         var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
         Assert.Equal(valid, !OperatorViewValidation.Errors(definition).Any());
     }
+    [Fact]
+    public async Task Configured_step_view_is_opened_and_closed_and_invalid_messages_warn()
+    {
+        var loop = new GroupDefinition("loop", "Loop");
+        var step = new StepDefinition("configured", "Configured", new DelegateAction(_ => Task.FromResult(StepOutcome.Pass())))
+        { OperatorView = "Step" };
+        loop.Children.Add(step);
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        definition.OperatorViews.Add(new("Program", [new("index.html", [])]));
+        definition.OperatorViews.Add(new("Step", [new("index.html", [])]));
+        definition.ProgramOperatorView = "Program";
+        var run = new TestRun(definition);
+        run.EventRaised += item =>
+        {
+            if (item is OperatorViewOpened { IsProgramView: false } view)
+            {
+                Assert.Equal(OperatorViewPostResult.Invalid, run.PostViewMessage(view.DisplayId, "invalid type", "{}"));
+                Assert.Equal(OperatorViewPostResult.Invalid, run.PostViewMessage(view.DisplayId, "invalid type", "{}"));
+            }
+        };
+        await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        var views = run.Events.OfType<OperatorViewOpened>().ToArray();
+        Assert.Equal(new[] { "Program", "Step" }, views.Select(view => view.Name));
+        Assert.Equal(new[] { views[1].DisplayId, views[0].DisplayId }, run.Events.OfType<OperatorViewClosed>().Select(view => view.DisplayId));
+        Assert.Single(run.Events.OfType<Diagnostic>(), item => item.Message.Contains("Nachricht verworfen", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("index.html", "<script>testumgebung.ready({});</script>", false)]
+    [InlineData("app.js", "testumgebung.onUpdate(console.log);", false)]
+    [InlineData("app.mjs", "testumgebung.ready();", false)]
+    [InlineData("styles.css", "/* testumgebung.ready() */", true)]
+    [InlineData("app.js", "console.log('no bridge');", true)]
+    public void Referenced_view_warns_only_when_no_script_mentions_bridge(string file, string text, bool warning)
+    {
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), new("loop", "Loop"), new("end", "End"));
+        var files = new List<OperatorViewFile> { new(file, System.Text.Encoding.UTF8.GetBytes(text)) };
+        if (file != "index.html") files.Add(new("index.html", []));
+        definition.OperatorViews.Add(new("Program", files));
+        definition.ProgramOperatorView = "Program";
+        Assert.Equal(warning, OperatorViewValidation.Warnings(definition).Any(message => message.Contains("JavaScript-Brückenfunktion", StringComparison.Ordinal)));
+    }
 }
