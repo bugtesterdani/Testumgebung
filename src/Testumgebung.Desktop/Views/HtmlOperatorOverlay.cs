@@ -280,7 +280,6 @@ public sealed class HtmlOperatorOverlay : DockPanel
     {
         CloseHost();
         _definition = null;
-        _failed = false;
         _safetyOnly = true;
         Background = SystemColors.WindowBrush;
         _bar.Visibility = Visibility.Collapsed;
@@ -301,7 +300,6 @@ public sealed class HtmlOperatorOverlay : DockPanel
     {
         CloseHost();
         _definition = null;
-        _failed = false;
         _safetyOnly = false;
         _bar.Visibility = Visibility.Visible;
         if (_safety is not null) _safety.Visibility = Visibility.Collapsed;
