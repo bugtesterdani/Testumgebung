@@ -210,7 +210,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
         }
 
         UpdatePrompt(station.Contents.Where(content => content.IsAwaiting &&
-            (!renderer.Bridge.HandlesPrompts || content.HasImage)).ToArray());
+            !renderer.Bridge.CanHandlePrompt(content)).ToArray());
         UpdateInformation(station.Contents.Where(content => !content.Prompt.WaitForAnswer && !content.IsAwaiting).ToArray());
         PublishRenderers();
     }
