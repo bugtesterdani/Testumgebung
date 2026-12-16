@@ -72,6 +72,11 @@ public sealed partial class StationViewModel
 
     private void Handle(EngineEvent engineEvent)
     {
+        if (engineEvent is OperatorViewOpened or OperatorViewUpdated or OperatorViewClosed)
+        {
+            HandleHtmlViewEvent(engineEvent);
+            return;
+        }
         _liveResults.Apply(engineEvent);
         switch (engineEvent)
         {
