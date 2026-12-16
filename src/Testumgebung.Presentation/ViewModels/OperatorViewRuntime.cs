@@ -9,7 +9,7 @@ public static class OperatorViewRuntime
 
     public static bool RequiresHtml(TestDefinition definition)
         => !string.IsNullOrEmpty(definition.ProgramOperatorView)
-            || definition.AllNodes().OfType<StepDefinition>().Any(step => !string.IsNullOrEmpty(step.OperatorView));
+            || definition.AllNodes().OfType<StepDefinition>().Any(step => OperatorViewValidation.ReferencedNames(step).Any());
 
     public static string? Refusal(TestDefinition definition, Func<bool> available)
         => RequiresHtml(definition) && !available()
