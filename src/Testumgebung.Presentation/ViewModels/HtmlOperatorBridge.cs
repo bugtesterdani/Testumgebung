@@ -42,14 +42,18 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         try
         {
             using var document = JsonDocument.Parse(json);
-            var root = document.RootElement;
-            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("v", out var version)
-                || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1)
-                throw new JsonException("Unbekannte Brückenversion.");
-            Dispatch(root);
+            Dispatch(ValidateEnvelope(document.RootElement));
         }
         catch (JsonException) { Warn("Ungültige HTML-Nachricht."); }
         catch (InvalidOperationException) { Warn("Ungültige HTML-Nachricht."); }
+    }
+
+    private static JsonElement ValidateEnvelope(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("v", out var version)
+            || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1)
+            throw new JsonException("Unbekannte Brückenversion.");
+        return root;
     }
 
     private void Dispatch(JsonElement root)
@@ -57,11 +61,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         switch (ReadString(root, "kind"))
         {
             case "ready":
-                Ready = true;
-                HandlesPrompts = ReadFlag(root, "prompts") && (_readySince is null || _clock.GetElapsedTime(_readySince.Value) <= TimeSpan.FromSeconds(2));
-                WantsTraces = ReadFlag(root, "traces");
-                _lastData = _lastPrompts = null;
-                Publish();
+                AcceptReady(root);
                 break;
             case "send":
                 var type = ReadString(root, "type") ?? "";
@@ -81,6 +81,15 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
                 Warn("Unbekannte HTML-Nachricht.");
                 break;
         }
+    }
+
+    private void AcceptReady(JsonElement root)
+    {
+        Ready = true;
+        HandlesPrompts = ReadFlag(root, "prompts") && (_readySince is null || _clock.GetElapsedTime(_readySince.Value) <= TimeSpan.FromSeconds(2));
+        WantsTraces = ReadFlag(root, "traces");
+        _lastData = _lastPrompts = null;
+        Publish();
     }
 
     private static string? ReadString(JsonElement root, string name)
@@ -169,14 +178,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) || path.StartsWith(@"\\", StringComparison.Ordinal)) return null;
         try
         {
-            var mime = Path.GetExtension(path).ToLowerInvariant() switch
-            {
-                ".png" => "image/png",
-                ".jpg" or ".jpeg" => "image/jpeg",
-                ".gif" => "image/gif",
-                ".webp" => "image/webp",
-                _ => null,
-            };
+            var mime = PromptImageMime(path);
             if (mime is null) return null;
             using var stream = File.OpenRead(path);
             if (stream.Length is <= 0 or > 5 * 1024 * 1024) return null;
@@ -189,6 +191,15 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         catch (UnauthorizedAccessException) { return null; }
         catch (ArgumentException) { return null; }
     }
+
+    private static string? PromptImageMime(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        _ => null,
+    };
 
     private static bool MatchesImageSignature(string mime, ReadOnlySpan<byte> bytes) => mime switch
     {
@@ -208,15 +219,21 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
             _lastData = display.Json;
             Send("update", ParseData(display.Json));
         }
-        if (HandlesPrompts)
-        {
-            var prompts = JsonSerializer.Serialize(Prompts(false), JsonOptions);
-            if (_lastPrompts != prompts)
-            {
-                _lastPrompts = prompts;
-                Send("prompt", Prompts());
-            }
-        }
+        PublishPrompts();
+        PublishLive(display);
+    }
+
+    private void PublishPrompts()
+    {
+        if (!HandlesPrompts) return;
+        var prompts = JsonSerializer.Serialize(Prompts(false), JsonOptions);
+        if (_lastPrompts == prompts) return;
+        _lastPrompts = prompts;
+        Send("prompt", Prompts());
+    }
+
+    private void PublishLive(HtmlOperatorDisplay display)
+    {
         var now = _clock.GetTimestamp();
         if (display.LiveData && (_lastLive is null || _clock.GetElapsedTime(_lastLive.Value, now) >= TimeSpan.FromMilliseconds(100)))
         {
