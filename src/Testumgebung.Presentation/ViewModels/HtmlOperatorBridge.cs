@@ -1,0 +1,193 @@
+using System.Text;
+using System.Text.Json;
+using Testumgebung.Engine;
+
+namespace Testumgebung.Presentation.ViewModels;
+
+/// <summary>One browser session. All operations are mediated by its owning station.</summary>
+public sealed class HtmlOperatorBridge(StationViewModel station, string displayId, Action<string> send, TimeProvider? clock = null)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly Queue<long> _messages = new();
+    private long? _lastWarning;
+    private string? _lastData;
+    private string? _lastPrompts;
+    private long? _lastLive;
+
+    public bool Ready { get; private set; }
+    public bool HandlesPrompts { get; private set; }
+    public bool WantsTraces { get; private set; }
+
+    private HtmlOperatorDisplay? Display => station.IsRunning && !station.StartupBlocked && !station.EmergencyBlocked
+        && station.Run is { IsEmergencyStopped: false } && station.CurrentHtmlOperatorDisplay is { } display
+        && display.DisplayId == displayId ? display : null;
+
+    public void Receive(string json)
+    {
+        if (Display is null) return;
+        if (Encoding.UTF8.GetByteCount(json) > OperatorViewInbox.MaximumBytes || !AcceptRate())
+        {
+            Warn("Nachrichtengröße oder Rate überschritten.");
+            return;
+        }
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("v", out var version)
+                || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var v) || v != 1)
+                throw new JsonException("Unbekannte Brückenversion.");
+            Dispatch(root);
+        }
+        catch (JsonException) { Warn("Ungültige HTML-Nachricht."); }
+        catch (InvalidOperationException) { Warn("Ungültige HTML-Nachricht."); }
+    }
+
+    private void Dispatch(JsonElement root)
+    {
+        switch (ReadString(root, "kind"))
+        {
+            case "ready":
+                Ready = true;
+                HandlesPrompts = ReadFlag(root, "prompts");
+                WantsTraces = ReadFlag(root, "traces");
+                _lastData = _lastPrompts = null;
+                Publish();
+                break;
+            case "send":
+                var type = ReadString(root, "type") ?? "";
+                var payload = root.TryGetProperty("payload", out var value) ? value.GetRawText() : "null";
+                station.PostHtmlViewMessage(displayId, type, payload);
+                break;
+            case "getState":
+                Reply(root, State());
+                break;
+            case "answer":
+                Reply(root, Answer(root));
+                break;
+            case "abort":
+                if (station.CanAbort) station.RequestAbort();
+                break;
+            default:
+                Warn("Unbekannte HTML-Nachricht.");
+                break;
+        }
+    }
+
+    private static string? ReadString(JsonElement root, string name)
+        => root.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() : null;
+
+    private static bool ReadFlag(JsonElement root, string name)
+        => root.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.True;
+
+    private object Answer(JsonElement root)
+    {
+        if (!HandlesPrompts) return new { ok = false, fehler = "Native Dialoge sind aktiv." };
+        var id = ReadString(root, "promptId");
+        var prompt = station.Contents.FirstOrDefault(content => content.IsAwaiting && content.DisplayId == id);
+        if (prompt is null) return new { ok = false, fehler = "Dialog ist nicht mehr offen." };
+        if (!root.TryGetProperty("value", out var value)) return new { ok = false, fehler = "Antwort fehlt." };
+        var error = prompt.TryAnswerFromView(Scalar(value));
+        return new { ok = error is null, fehler = error };
+    }
+
+    private static object? Scalar(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.Null => null,
+        JsonValueKind.String => value.GetString(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        JsonValueKind.Number when value.TryGetInt64(out var n) => n,
+        JsonValueKind.Number => value.GetDouble(),
+        _ => throw new JsonException("Antwort muss skalar sein."),
+    };
+
+    private object State() => new
+    {
+        data = ParseData(Display?.Json ?? "{}"),
+        live = Display?.LiveData == true ? Live() : null,
+        prompts = Prompts(),
+    };
+
+    private static JsonElement ParseData(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        return doc.RootElement.Clone();
+    }
+
+    private object Live() => new
+    {
+        state = station.State.ToString(),
+        status = station.StatusText,
+        dutId = station.CurrentDutId,
+        dutNumber = station.DutCount,
+        step = station.CurrentStepName,
+        path = station.CurrentStepPath,
+        rating = station.DutResultText,
+        measurements = station.Measurements.Select(row => new
+        { row.Name, row.Value, row.Unit, row.Limits, rating = row.Rating.ToString() }).ToArray(),
+        abortRequested = station.IsAborting,
+        paused = station.State == Testumgebung.Contracts.EngineState.PausedBeforeResultReturn,
+    };
+
+    private object[] Prompts() => station.Contents.Where(content => content.IsAwaiting).Select(content => (object)new
+    {
+        id = content.DisplayId, title = content.Title, text = content.Text,
+        kind = content.Prompt.Kind.ToString(), content.Required, content.Unit, content.Choices,
+        content.RangeText, content.Input, content.Error, hasImage = content.HasImage,
+    }).ToArray();
+
+    public void Publish()
+    {
+        var display = Display;
+        if (!Ready || display is null) return;
+        if (_lastData != display.Json)
+        {
+            _lastData = display.Json;
+            Send("update", ParseData(display.Json));
+        }
+        if (HandlesPrompts)
+        {
+            var prompts = JsonSerializer.Serialize(Prompts(), JsonOptions);
+            if (_lastPrompts != prompts)
+            {
+                _lastPrompts = prompts;
+                Send("prompt", ParseData(prompts));
+            }
+        }
+        var now = _clock.GetTimestamp();
+        if (display.LiveData && (_lastLive is null || _clock.GetElapsedTime(_lastLive.Value, now) >= TimeSpan.FromMilliseconds(100)))
+        {
+            _lastLive = now;
+            Send("live", Live());
+        }
+    }
+
+    private void Reply(JsonElement root, object data)
+    {
+        if (ReadString(root, "id") is { Length: > 0 and <= 64 } id)
+            send(JsonSerializer.Serialize(new { v = 1, kind = "reply", id, data }, JsonOptions));
+    }
+
+    private void Send(string kind, object data)
+        => send(JsonSerializer.Serialize(new { v = 1, kind, data }, JsonOptions));
+
+    private bool AcceptRate()
+    {
+        var now = _clock.GetTimestamp();
+        while (_messages.TryPeek(out var oldest) && _clock.GetElapsedTime(oldest, now) >= TimeSpan.FromSeconds(1))
+            _messages.Dequeue();
+        if (_messages.Count >= OperatorViewInbox.MaximumPerSecond) return false;
+        _messages.Enqueue(now);
+        return true;
+    }
+
+    private void Warn(string reason)
+    {
+        var now = _clock.GetTimestamp();
+        if (_lastWarning is { } previous && _clock.GetElapsedTime(previous, now) < TimeSpan.FromSeconds(1)) return;
+        _lastWarning = now;
+        station.LogHtmlBridgeWarning(reason);
+    }
+}
