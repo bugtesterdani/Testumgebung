@@ -20,8 +20,9 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
     public bool WantsTraces { get; private set; }
 
     private HtmlOperatorDisplay? Display => station.IsRunning && !station.StartupBlocked && !station.EmergencyBlocked
-        && station.Run is { IsEmergencyStopped: false } && station.CurrentHtmlOperatorDisplay is { } display
-        && display.DisplayId == displayId ? display : null;
+        && station.Run is { IsEmergencyStopped: false } && station.FindHtmlDisplay(displayId) is { } display ? display : null;
+
+    private bool IsActive => station.CurrentHtmlOperatorDisplay?.DisplayId == displayId;
 
     public void Receive(string json)
     {
@@ -67,7 +68,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
                 Reply(root, Answer(root));
                 break;
             case "abort":
-                if (station.CanAbort) station.RequestAbort();
+                if (IsActive && station.CanAbort) station.RequestAbort();
                 break;
             default:
                 Warn("Unbekannte HTML-Nachricht.");
@@ -83,13 +84,17 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
 
     private object Answer(JsonElement root)
     {
-        if (!HandlesPrompts) return new { ok = false, fehler = "Native Dialoge sind aktiv." };
+        if (!HandlesPrompts || !IsActive) return new { ok = false, fehler = "Native Dialoge sind aktiv." };
         var id = ReadString(root, "promptId");
         var prompt = station.Contents.FirstOrDefault(content => content.IsAwaiting && content.DisplayId == id);
         if (prompt is null) return new { ok = false, fehler = "Dialog ist nicht mehr offen." };
         if (!root.TryGetProperty("value", out var value)) return new { ok = false, fehler = "Antwort fehlt." };
-        var error = prompt.TryAnswerFromView(Scalar(value));
-        return new { ok = error is null, fehler = error };
+        try
+        {
+            var error = prompt.TryAnswerFromView(Scalar(value));
+            return new { ok = error is null, fehler = error };
+        }
+        catch (JsonException) { return new { ok = false, fehler = "Antwort muss skalar sein." }; }
     }
 
     private static object? Scalar(JsonElement value) => value.ValueKind switch
@@ -131,7 +136,7 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         paused = station.State == Testumgebung.Contracts.EngineState.PausedBeforeResultReturn,
     };
 
-    private object[] Prompts() => station.Contents.Where(content => content.IsAwaiting).Select(content => (object)new
+    private object[] Prompts() => !IsActive ? [] : station.Contents.Where(content => content.IsAwaiting).Select(content => (object)new
     {
         id = content.DisplayId, title = content.Title, text = content.Text,
         kind = content.Prompt.Kind.ToString(), content.Required, content.Unit, content.Choices,
