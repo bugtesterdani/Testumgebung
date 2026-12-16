@@ -201,6 +201,30 @@ internal sealed class StepContext(
         return shown.ExpectsValue ? value : null;
     }
 
+    internal void OpenOperatorView(string name, OperatorViewLifetime lifetime, bool liveData, string json)
+        => run.OpenView(name, lifetime, liveData, json, scope.Id);
+
+    internal void UpdateOperatorView(OperatorViewTarget target, string json, bool merge)
+        => run.UpdateView(target, json, merge);
+
+    internal void CloseOperatorView(bool all)
+    {
+        run.CheckEmergencyAccess();
+        if (all) run.CloseAllViews();
+        else run.CloseView(OperatorViewTarget.Step);
+    }
+
+    internal async Task<OperatorViewMessage?> WaitOperatorViewAsync(IReadOnlySet<string> types, TimeSpan timeout)
+    {
+        if (timeout > TimeSpan.Zero) ReportProgress();
+        OperatorViewMessage? message;
+        using (TestRun.PauseCallingSteps(_callingDeadlines, deadline))
+        using (run.EnterTransientState(EngineState.AwaitingOperator))
+            message = await run.WaitViewMessageAsync(OperatorViewTarget.Current, types, timeout, token).ConfigureAwait(false);
+        if (message is not null) ReportProgress();
+        return message;
+    }
+
     public IReadOnlyList<(string Name, VarType Type)> VisibleVariables()
         => scope.VisibleVariables().Select(variable => (variable.Name, variable.Type)).ToList();
 
