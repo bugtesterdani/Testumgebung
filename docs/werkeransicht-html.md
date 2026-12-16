@@ -95,6 +95,9 @@ Nachrichten. Übernommene Nachrichten werden im Ergebnis protokolliert.
 Live-Daten werden höchstens zehnmal pro Sekunde veröffentlicht. Kurven sind
 nur mit `traces:true` enthalten und werden höchstens viermal pro Sekunde
 aktualisiert (reduzierte Anzeige, volle Ergebnisaufzeichnung unverändert).
+Bei Live-Nachrichten zwischen zwei Kurvenaktualisierungen ist `traces` null;
+dabei soll die Seite ihre zuletzt dargestellte Kurve beibehalten. `getState()`
+liefert den letzten Kurvenstand nach einem Neuladen.
 Nach Notabschaltung werden Seitennachrichten nicht mehr verarbeitet.
 
 ## Prüfgrenzen
