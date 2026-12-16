@@ -264,7 +264,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         def.OperatorViews.AddRange(dto.OperatorViews ?? []);
         def.ProgramOperatorView = string.IsNullOrEmpty(dto.ProgramOperatorView) ? null : dto.ProgramOperatorView;
         def.ProgramOperatorViewLiveData = dto.ProgramOperatorViewLiveData ?? true;
-        var errors = OperatorViewValidation.Errors(def).ToArray();
+        var errors = OperatorViewValidation.StructuralErrors(def).ToArray();
         if (errors.Length != 0) throw new ProjectFormatException(string.Join(Environment.NewLine, errors));
     }
 
