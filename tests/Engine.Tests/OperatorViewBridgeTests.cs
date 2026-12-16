@@ -102,4 +102,31 @@ public sealed class OperatorViewBridgeTests
         Assert.DoesNotContain(run.Events.OfType<StepCompleted>(), item => item.Rating == ResultRating.Error);
         Assert.Equal(OperatorViewPostResult.Closed, run.PostViewMessage(opened[0].DisplayId, "answer", "{}"));
     }
+
+    [Theory]
+    [InlineData("weiter", false)]
+    [InlineData("ERROR", true)]
+    public async Task Empty_poll_sets_timeout_rating_and_replaced_view_is_closed(string timeoutMode, bool expectedError)
+    {
+        var catalog = BlockCatalog.Default;
+        var loop = new GroupDefinition("loop", "Loop");
+        loop.Variables.Add(new("received", VarType.Bool, true));
+        foreach (var name in new[] { "First", "Second" })
+            loop.Children.Add(catalog.Create(OperatorViewBlocks.Open, name, parameters: new Dictionary<string, string>
+            { ["Ansicht"] = name }));
+        loop.Children.Add(catalog.Create(OperatorViewBlocks.Wait, "wait", parameters: new Dictionary<string, string>
+        { ["Typen"] = "answer", ["Erhalten"] = "received", ["Zeitlimit"] = "0", ["BeiZeitlimit"] = timeoutMode }));
+        var definition = new TestDefinition("H3", "1", new("init", "Init"), loop, new("end", "End"));
+        foreach (var name in new[] { "Program", "First", "Second" })
+            definition.OperatorViews.Add(new(name, [new("index.html", [])]));
+        definition.ProgramOperatorView = "Program";
+        var run = new TestRun(definition);
+        await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        var opened = run.Events.OfType<OperatorViewOpened>().ToArray();
+        Assert.Equal(new[] { "Program", "First", "Second" }, opened.Select(item => item.Name));
+        Assert.Equal(new[] { opened[1].DisplayId, opened[2].DisplayId, opened[0].DisplayId },
+            run.Events.OfType<OperatorViewClosed>().Select(item => item.DisplayId));
+        Assert.Equal(expectedError, run.Events.OfType<StepCompleted>().Any(item => item.Rating == ResultRating.Error));
+    }
 }
