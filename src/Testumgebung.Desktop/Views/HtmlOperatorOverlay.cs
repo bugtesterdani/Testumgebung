@@ -5,6 +5,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Presentation.ViewModels;
 
@@ -13,7 +14,17 @@ namespace Testumgebung.Desktop.Views;
 /// <summary>Optional program view over the native station layout. The native view remains the fallback.</summary>
 public sealed class HtmlOperatorOverlay : DockPanel
 {
-    private readonly ContentControl _surface = new();
+    private ContentControl _surface = new();
+    private sealed class Renderer(ContentControl surface, IOperatorViewHost host, HtmlOperatorBridge bridge)
+    {
+        public ContentControl Surface { get; } = surface;
+        public IOperatorViewHost Host { get; } = host;
+        public HtmlOperatorBridge Bridge { get; } = bridge;
+        public bool Failed { get; set; }
+    }
+    private readonly Dictionary<string, Renderer> _renderers = new(StringComparer.Ordinal);
+    private readonly DispatcherTimer _updates = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private string? _activeId;
     private readonly Grid _body = new();
     private readonly DockPanel _bar = new() { Background = SystemColors.ControlBrush, Margin = new Thickness(0, 0, 0, 4) };
     private readonly Func<FrameworkElement> _createPrompt;
@@ -29,9 +40,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
     private UIElement? _parent;
     private StationViewModel? _station;
     private OperatorViewDefinition? _definition;
-    private IOperatorViewHost? _host;
-    private bool _failed;
-    private int _revision;
+
 
     public HtmlOperatorOverlay() : this(surface => new WebViewOperatorHost(surface)) { }
 
@@ -60,9 +69,9 @@ public sealed class HtmlOperatorOverlay : DockPanel
         bar.Children.Add(state);
         SetDock(bar, Dock.Top);
         Children.Add(bar);
-        _body.Children.Add(_surface);
         Children.Add(_body);
-        _reload.Click += (_, _) => { _failed = false; _definition = null; Refresh(); };
+        _reload.Click += (_, _) => { if (_activeId is not null) RemoveRenderer(_activeId); Refresh(); };
+        _updates.Tick += (_, _) => PublishRenderers();
         Loaded += (_, _) =>
         {
             _parent = VisualTreeHelper.GetParent(this) as UIElement;
@@ -106,7 +115,6 @@ public sealed class HtmlOperatorOverlay : DockPanel
         CloseHost();
         _station = station;
         _definition = null;
-        _failed = false;
         _safetyOnly = false;
         if (station is not null)
         {
@@ -144,7 +152,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
     }
     private void StationChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(StationViewModel.CurrentHtmlOperatorView) or nameof(StationViewModel.IsRunning)
+        if (e.PropertyName is nameof(StationViewModel.CurrentHtmlOperatorDisplay) or nameof(StationViewModel.IsRunning)
             or nameof(StationViewModel.StartupBlocked) or nameof(StationViewModel.EmergencyBlocked)
             or nameof(StationViewModel.IsAborting) or nameof(StationViewModel.ActiveContent))
             Refresh();
@@ -165,44 +173,77 @@ public sealed class HtmlOperatorOverlay : DockPanel
             return;
         }
         _safetyOnly = false;
-        var definition = station.CurrentHtmlOperatorView;
-        if (definition is null || station.IsAborting)
+        var display = station.CurrentHtmlOperatorDisplay;
+        if (display is null || station.IsAborting)
         {
             ResetNativeDisplay();
             return;
         }
-        if (!ReferenceEquals(definition, _definition))
-        {
-            CloseHost();
-            _definition = definition;
-            _failed = false;
-        }
-        DisplayProgram(station, definition);
+        _definition = display.Definition;
+        var active = station.HtmlOperatorDisplays.Select(item => item.DisplayId).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in _renderers.Keys.Where(id => !active.Contains(id)).ToArray()) RemoveRenderer(id);
+        _activeId = display.DisplayId;
+        DisplayProgram(station, display);
     }
 
-    private void DisplayProgram(StationViewModel station, OperatorViewDefinition definition)
+    private void DisplayProgram(StationViewModel station, HtmlOperatorDisplay display)
     {
         Background = null;
         _bar.Visibility = Visibility.Visible;
         if (_safety is not null) _safety.Visibility = Visibility.Collapsed;
         Visibility = Visibility.Visible;
-        _failure.Visibility = _reload.Visibility = _failed ? Visibility.Visible : Visibility.Collapsed;
-        _body.Visibility = _failed ? Visibility.Collapsed : Visibility.Visible;
-        _surface.Visibility = Visibility.Visible;
-        if (_failed)
+        var renderer = GetRenderer(station, display);
+        _surface = renderer.Surface;
+        foreach (var (id, item) in _renderers)
+        {
+            var visible = id == display.DisplayId && !item.Failed;
+            item.Surface.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (!item.Failed) item.Host.SetVisible(visible);
+        }
+        _failure.Visibility = _reload.Visibility = renderer.Failed ? Visibility.Visible : Visibility.Collapsed;
+        _body.Visibility = renderer.Failed ? Visibility.Collapsed : Visibility.Visible;
+        if (renderer.Failed)
         {
             UpdatePrompt([]);
             UpdateInformation([]);
             return;
         }
 
-        UpdatePrompt(station.Contents.Where(content => content.IsAwaiting).ToArray());
+        UpdatePrompt(station.Contents.Where(content => content.IsAwaiting &&
+            (!renderer.Bridge.HandlesPrompts || content.HasImage)).ToArray());
         UpdateInformation(station.Contents.Where(content => !content.Prompt.WaitForAnswer && !content.IsAwaiting).ToArray());
-        if (_host is not null) { _host.SetVisible(true); return; }
-        var host = _host = _createHost(_surface);
-        var revision = ++_revision;
-        host.Failed += (_, e) => HandleFailure(host, revision, e.Reason);
-        _ = OpenAsync(host, definition, revision);
+        PublishRenderers();
+    }
+
+    private Renderer GetRenderer(StationViewModel station, HtmlOperatorDisplay display)
+    {
+        if (_renderers.TryGetValue(display.DisplayId, out var existing)) return existing;
+        var surface = new ContentControl();
+        _body.Children.Insert(0, surface);
+        var host = _createHost(surface);
+        var bridge = new HtmlOperatorBridge(station, display.DisplayId, host.SendJson);
+        var renderer = new Renderer(surface, host, bridge);
+        _renderers.Add(display.DisplayId, renderer);
+        host.Failed += (_, e) => HandleFailure(display.DisplayId, renderer, e.Reason);
+        host.MessageReceived += (_, e) =>
+        {
+            if (!_renderers.TryGetValue(display.DisplayId, out var current) || !ReferenceEquals(current, renderer) || renderer.Failed) return;
+            bridge.Receive(e.Json);
+            Refresh();
+        };
+        _updates.Start();
+        _ = OpenAsync(display, renderer);
+        return renderer;
+    }
+
+    private void PublishRenderers()
+    {
+        foreach (var (id, renderer) in _renderers.ToArray())
+        {
+            if (renderer.Failed) continue;
+            try { renderer.Bridge.Publish(); }
+            catch (Exception error) { HandleFailure(id, renderer, error.Message); }
+        }
     }
 
     private void UpdatePrompt(IReadOnlyList<OperatorContentViewModel> pending)
@@ -270,26 +311,32 @@ public sealed class HtmlOperatorOverlay : DockPanel
         Visibility = Visibility.Collapsed;
     }
 
-    private async Task OpenAsync(IOperatorViewHost host, OperatorViewDefinition definition, int revision)
+    private async Task OpenAsync(HtmlOperatorDisplay display, Renderer renderer)
     {
-        try { await host.OpenAsync(definition); }
-        catch (Exception e) { HandleFailure(host, revision, e.Message); }
+        try { await renderer.Host.OpenAsync(display.Definition); }
+        catch (Exception e) { HandleFailure(display.DisplayId, renderer, e.Message); }
     }
 
-    private void HandleFailure(IOperatorViewHost host, int revision, string reason)
+    private void HandleFailure(string id, Renderer renderer, string reason)
     {
-        if (revision != _revision || !ReferenceEquals(host, _host)) return;
-        CloseHost();
-        _failed = true;
+        if (!_renderers.TryGetValue(id, out var current) || !ReferenceEquals(current, renderer) || renderer.Failed) return;
+        renderer.Failed = true;
+        renderer.Host.Dispose();
         _station?.LogHtmlOperatorViewFailure(reason);
         Refresh();
     }
 
+    private void RemoveRenderer(string id)
+    {
+        if (!_renderers.Remove(id, out var renderer)) return;
+        if (!renderer.Failed) renderer.Host.Dispose();
+        _body.Children.Remove(renderer.Surface);
+        if (_renderers.Count == 0) _updates.Stop();
+    }
+
     private void CloseHost()
     {
-        ++_revision;
-        var host = _host;
-        _host = null;
-        host?.Dispose();
+        foreach (var id in _renderers.Keys.ToArray()) RemoveRenderer(id);
+        _activeId = null;
     }
 }
