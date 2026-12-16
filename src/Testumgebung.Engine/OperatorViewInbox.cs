@@ -73,7 +73,7 @@ public sealed class OperatorViewInbox(TimeProvider? clock = null)
 
     public async Task<OperatorViewMessage?> WaitAsync(IReadOnlySet<string> types, TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(timeout);
+        if (timeout < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
         var start = _clock.GetTimestamp();
         while (true)
         {
