@@ -139,6 +139,8 @@ public sealed class HtmlOperatorBridge(StationViewModel station, string displayI
         step = station.CurrentStepName,
         path = station.CurrentStepPath,
         rating = station.DutResultText,
+        recentRatings = station.Protocol.Reverse().Where(row => row.Rating is not null && row.NodeId is not null).Take(20)
+            .Select(row => new { row.NodeId, name = row.Text, rating = row.Rating!.Value.ToString(), row.Time }).ToArray(),
         measurements = station.Measurements.Select(row => new
         { row.Name, row.Value, row.Unit, row.Limits, rating = row.Rating.ToString() }).ToArray(),
         abortRequested = station.IsAborting,
