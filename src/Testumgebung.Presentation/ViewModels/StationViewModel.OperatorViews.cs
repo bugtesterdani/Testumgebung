@@ -13,8 +13,14 @@ public sealed partial class StationViewModel
     public HtmlOperatorDisplay? CurrentHtmlOperatorDisplay => IsRunning && _runTask is { IsCompleted: false }
         ? _stepHtml ?? _programHtml : null;
 
+    public IReadOnlyList<HtmlOperatorDisplay> HtmlOperatorDisplays => IsRunning
+        ? new[] { _programHtml, _stepHtml }.OfType<HtmlOperatorDisplay>().ToArray() : [];
+
+    public HtmlOperatorDisplay? FindHtmlDisplay(string displayId)
+        => HtmlOperatorDisplays.FirstOrDefault(display => display.DisplayId == displayId);
+
     public OperatorViewPostResult PostHtmlViewMessage(string displayId, string type, string json)
-        => !StartupBlocked && !EmergencyBlocked && IsRunning && CurrentHtmlOperatorDisplay?.DisplayId == displayId && _run is { } run
+        => !StartupBlocked && !EmergencyBlocked && IsRunning && FindHtmlDisplay(displayId) is not null && _run is { } run
             ? run.PostViewMessage(displayId, type, json) : OperatorViewPostResult.Closed;
 
     public void LogHtmlBridgeWarning(string reason)
