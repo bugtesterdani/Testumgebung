@@ -57,6 +57,13 @@ internal sealed class StepContext(
     public CancellationToken CancellationToken => token;
     public IClock Clock => deadline ?? phase.CallerDeadline ?? run.Clock;
 
+    internal VarType OperatorViewTargetType(string name)
+    {
+        var variable = scope.Lookup(name);
+        if (variable.IsReadOnly) throw new InvalidOperationException($"Systemvariable '{name}' ist schreibgeschützt.");
+        return variable.Type;
+    }
+
     public object Get(string name) => scope.Get(name);
     public void ReportProgress() => _reportProgress();
 
