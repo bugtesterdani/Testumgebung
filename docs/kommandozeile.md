@@ -153,3 +153,16 @@ Das ist ein Ausschnitt eines Szenarios; vollständiges Beispiel:
 Nachrichten werden je Ausführung des Warte-Schritts gesendet; afterSeconds
 in Echtzeit, 0 synchron. viewData prüft den letzten JSON-Objektstand je Ansicht.
 check prüft fehlende Ansichten, erreichbare Zuordnungen und externe Verweise.
+
+### Manueller Browser-/Editor-Prüfschritt
+
+Im Browser den Vorschau-Export direkt öffnen, Entwicklerfeld aufklappen, die
+Datei testumgebung-live-example.json auswählen und „Live-Beispiel abspielen“.
+Daten aktualisieren, einen Dialog auslösen und beantworten, Bestätigen und
+Abbruch anfragen; das Nachrichtenprotokoll kontrollieren. Entwicklerkonsole
+auf Fehler prüfen, auch bei 1920 × 1080 und 1366 × 768. Der Node-Test
+`node build/tests/verify-html-preview.mjs` prüft die Brücke und Seitenlogik
+zusätzlich ohne Browser; echte Darstellung und Fokus bleiben ein UI-Prüfschritt.
+Im Desktop-Editor als Entwickler „Vorschau“ wählen, eine JSON-Liste mit
+Live-Ständen laden, „Nächster Live-Stand“ benutzen, Daten und Dialoge senden.
+Die Vorschau ist nicht mit einem realen Prüflauf verbunden.
