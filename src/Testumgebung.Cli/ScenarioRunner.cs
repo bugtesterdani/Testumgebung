@@ -82,24 +82,35 @@ public static class ScenarioRunner
             }
         };
 
-        using var emergencyTimer = new ManualResetEventSlim();
-        var emergency = StartEmergencyScenario(scenario, emergencyStations, runtime, trace, emergencyTimer, out var timerThread);
-        var status = await RunWithTimeoutAsync(run, scenario.TimeoutSeconds, problems).ConfigureAwait(false);
-        await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
+        var status = await RunScenarioWithEmergencyAsync(run, scenario, emergencyStations, runtime, trace, problems).ConfigureAwait(false);
         run.EventRaised -= views.Handle;
         run.OperatorViewWaiting -= views.Schedule;
         await views.FinishAsync().ConfigureAwait(false);
 
+        ReportRun(report, suite, trace, problems, status, printTrace);
+        recorder?.Complete(status);
+        recorder?.WaitForClose(TimeSpan.FromSeconds(2));
+        Compare(scenario, suite, run.Events, status, report);
+        views.Compare(suite, report);
+    }
+
+    private static async Task<RunStatus?> RunScenarioWithEmergencyAsync(TestRun run, Scenario scenario, StationCoordinator emergencyStations,
+        ICodeRuntime runtime, StringBuilder trace, ConcurrentQueue<string> problems)
+    {
+        using var emergencyTimer = new ManualResetEventSlim();
+        var emergency = StartEmergencyScenario(scenario, emergencyStations, runtime, trace, emergencyTimer, out var timerThread);
+        var status = await RunWithTimeoutAsync(run, scenario.TimeoutSeconds, problems).ConfigureAwait(false);
+        await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
+        return status;
+    }
+
+    private static void ReportRun(Report report, string suite, StringBuilder trace, ConcurrentQueue<string> problems, RunStatus? status, bool printTrace)
+    {
         string output;
         lock (trace) output = trace.ToString();
         if (printTrace) Console.Write(output);
         if (problems.IsEmpty && status is not null) report.Pass(suite, "Lauf", status.ToString(), output);
         else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
-
-        recorder?.Complete(status);
-        recorder?.WaitForClose(TimeSpan.FromSeconds(2));
-        Compare(scenario, suite, run.Events, status, report);
-        views.Compare(suite, report);
     }
 
     private static Testumgebung.Persistence.Results.RunTraceRecorder? CreateRecorder(string? recording, Scenario scenario, TestProject project, string runId)
