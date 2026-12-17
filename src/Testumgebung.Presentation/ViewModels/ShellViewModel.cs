@@ -91,7 +91,7 @@ public sealed partial class ShellViewModel : ObservableObject
         InitializeStations();
         _selectedStation = Stations[0];
         Emergency = CreateEmergencyStop(emergencyLog);
-        PairedStations = new PairedStationsViewModel(Stations, () => Session.CanDevelop);
+        PairedStations = new PairedStationsViewModel(Stations, () => Session.CanDevelop, () => Session.User?.Upn);
         Results = CreateResults();
         Results.Incomplete.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IncompleteRunsHint));
         ReportsPage = CreateReportsPage();

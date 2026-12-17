@@ -18,6 +18,7 @@ public sealed class TestRunOptions
 {
     public IRunTraceSink? Trace { get; init; }
     public string? TraceFile { get; init; }
+    public Func<bool>? TraceIsAvailable { get; init; }
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
     public StepLimitOptions StepLimit { get; init; } = new();
     public EmergencyStopOptions EmergencyStop { get; init; } = new();
@@ -692,8 +693,7 @@ public sealed partial class TestRun
         {
             _emergencyDutIds[dutRunId] = () => scope.TryLookup(group.DutIdVariable, out var variable, out _) ? variable.Value as string ?? "" : "";
             Emit(new DutRunStarted(dutRunId) { ScopeId = scope.Id, Order = OrderOf(scope), Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = parentIteration });
-            if (Options.TraceFile is { } traceFile)
-                Emit(new Diagnostic(group.Id, $"Ablaufaufzeichnung aktiv: {traceFile} (Platz {Options.StationName})") { Time = Clock.Now, RunId = RunId, Path = path, Iteration = parentIteration });
+            PublishTraceDiagnostic(group.Id, path, parentIteration);
         }
 
         IResourceLease? lease = null;
@@ -996,6 +996,13 @@ public sealed partial class TestRun
             Values[name] = value;
             return value;
         }
+    }
+
+    private void PublishTraceDiagnostic(string nodeId, string path, int iteration)
+    {
+        if (Options.TraceFile is { } traceFile && Options.TraceIsAvailable?.Invoke() != false)
+            Emit(new Diagnostic(nodeId, $"Ablaufaufzeichnung aktiv: {traceFile} (Platz {Options.StationName})")
+            { Time = Clock.Now, RunId = RunId, Path = path, Iteration = iteration });
     }
 
     private static string Combine(string parentPath, string name) => string.IsNullOrEmpty(parentPath) ? name : $"{parentPath} > {name}";

@@ -1,3 +1,4 @@
+using System.Reflection;
 using Testumgebung.Contracts;
 using Testumgebung.Engine;
 using Testumgebung.Persistence;
@@ -51,7 +52,8 @@ public sealed partial class StationViewModel
         public string User { get; } = user;
         public object Header { get; } = header;
         public RunTraceRecorder? Recorder { get; set; }
-        public string? Error { get; set; }
+        private string? _error;
+        public string? Error { get => Volatile.Read(ref _error); set => Volatile.Write(ref _error, value); }
         public void Record(RunTraceEntry entry) => Recorder?.Record(entry);
     }
 
@@ -60,13 +62,18 @@ public sealed partial class StationViewModel
         if (!RecordNextRun || _recordRequestedBy is not { } user) return null;
         var started = DateTimeOffset.Now;
         var order = presets?.GetValueOrDefault("Auftrag") as string;
-        var program = PairContext is not null && !string.IsNullOrWhiteSpace(order) ? project.Definition.Name + "_" + order : project.Definition.Name;
+        var program = TraceProgramName(project.Definition.Name, order);
         var path = Path.Combine(TraceDirectory, RunTraceFiles.FileName(Name, program, runId, started));
-        var header = new { AppVersion = typeof(StationViewModel).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName,
+        return new TracePlan(path, user, CreateTraceHeader(project, runId, user, started, order));
+    }
+
+    private string TraceProgramName(string program, string? order)
+        => PairContext is not null && !string.IsNullOrWhiteSpace(order) ? program + "_" + order : program;
+
+    private object CreateTraceHeader(TestProject project, string runId, string user, DateTimeOffset started, string? order)
+        => new { AppVersion = typeof(StationViewModel).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion, Machine = Environment.MachineName,
             Station = Name, Program = project.Definition.Name, Version = project.Definition.Version, ReleaseId = ActiveRelease?.ReleaseId,
             Hash = ActiveRelease?.PackageSha256, RunId = runId, User = user, Start = started, Order = order };
-        return new TracePlan(path, user, header);
-    }
 
     private void StartTrace(TracePlan? plan, TestRun run)
     {

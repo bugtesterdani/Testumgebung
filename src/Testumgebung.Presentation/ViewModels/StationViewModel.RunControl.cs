@@ -258,6 +258,7 @@ public sealed partial class StationViewModel
         {
             Trace = trace,
             TraceFile = trace?.Path,
+            TraceIsAvailable = trace is null ? null : () => trace.Recorder is not null && trace.Error is null,
             Clock = _clock,
             Resources = _resources,
             Hardware = registry,

@@ -19,11 +19,14 @@ public sealed class PairedStationsViewModel : ObservableObject
     private string _order = "", _status = "Zwei Prüfplätze wählen und gemeinsamen Fertigungsauftrag scannen.";
     private StationViewModel? _first, _second;
     private readonly Func<bool> _canRecord;
+    private readonly Func<string?> _recordUser;
+    private string? _recordOwner;
     private bool _recordNextRun;
 
-    public PairedStationsViewModel(ObservableCollection<StationViewModel> stations, Func<bool>? canRecord = null)
+    public PairedStationsViewModel(ObservableCollection<StationViewModel> stations, Func<bool>? canRecord = null, Func<string?>? recordUser = null)
     {
         _canRecord = canRecord ?? (() => false);
+        _recordUser = recordUser ?? (() => Environment.UserName);
         Stations = stations;
         _first = stations.FirstOrDefault(); _second = stations.Skip(1).FirstOrDefault();
         StartCommand = new RelayCommand(() => _ = StartAsync(), () => CanStart);
@@ -43,8 +46,13 @@ public sealed class PairedStationsViewModel : ObservableObject
     public bool CanArmTrace => !_busy && _canRecord() && First?.IsRecording != true && Second?.IsRecording != true;
     public bool RecordNextRun
     {
-        get => _recordNextRun && _canRecord();
-        set { if (!value || CanArmTrace) SetProperty(ref _recordNextRun, value); }
+        get => _recordNextRun && _canRecord() && _recordOwner == _recordUser();
+        set
+        {
+            if (value && !CanArmTrace) return;
+            _recordOwner = value ? _recordUser() : null;
+            SetProperty(ref _recordNextRun, value);
+        }
     }
     internal void RefreshTraceRights(bool accountChanged)
     {
@@ -130,7 +138,7 @@ public sealed class PairedStationsViewModel : ObservableObject
         {
             var neitherStarted = first.RecordNextRun && second.RecordNextRun;
             first.RecordNextRun = false; second.RecordNextRun = false;
-            if (neitherStarted && _canRecord()) _recordNextRun = true;
+            if (neitherStarted && _canRecord()) { _recordOwner = _recordUser(); _recordNextRun = true; }
             OnPropertyChanged(nameof(RecordNextRun));
         }
         first.PairContext = null; second.PairContext = null;

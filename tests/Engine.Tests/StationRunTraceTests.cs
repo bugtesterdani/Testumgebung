@@ -98,6 +98,34 @@ public sealed class StationRunTraceTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unwritable_recording_does_not_change_production_result(bool invalidPath)
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-error-");
+        try
+        {
+            var blocked = Path.Combine(directory.FullName, "not-directory");
+            File.WriteAllText(blocked, "file");
+            var project = Project();
+            var ui = new QueueDispatcher();
+            var station = new StationViewModel("P1", () => project, new ResourceManager(), ui,
+                clock: new VirtualClock(), canRecordTrace: () => true)
+                { TraceDirectory = invalidPath ? blocked + "\0" : blocked };
+            station.RecordNextRun = true;
+            var run = Start(station, project);
+            await ui.Until(() => run.IsCompleted && !station.IsRecording && station.LastStatus is not null, "Aufzeichnung verweigert, Prüfung beendet");
+            await run;
+            Assert.False(station.RecordNextRun);
+            Assert.Null(station.LastTraceFile);
+            Assert.False(station.Run!.IsDevelopmentRun);
+            Assert.Equal(ResultRating.Pass, station.LastStatus!.Value.Rating);
+            Assert.Contains(station.Run.Events.OfType<Diagnostic>(), e => e.Message.Contains("Ablaufaufzeichnung abgebrochen", StringComparison.Ordinal));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public async Task Logoff_removes_single_station_and_pair_arms()
     {
