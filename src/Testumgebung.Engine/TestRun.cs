@@ -183,7 +183,7 @@ public sealed partial class TestRun
 
     private async Task<RunStatus> RunCoreAsync()
     {
-        using var trace = RunTrace.Enter(Options.Trace);
+        using var trace = Options.Trace is { } sink ? RunTrace.Enter(sink, () => Clock.Now) : null;
         var diagnostics = Definition.Validate();
         if (diagnostics.Count > 0)
             throw new InvalidOperationException("Ablauf ungültig: " + string.Join(" ", diagnostics));

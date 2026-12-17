@@ -77,6 +77,51 @@ public class RunTraceTests
         Assert.Contains("\"discarded\":1", Encoding.UTF8.GetString(stream.ToArray()));
     }
 
+    [Fact]
+    public void Size_limit_writes_footer_and_does_not_wait_for_producers()
+    {
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => stream, new { Program = "demo" }, maxBytes: 1);
+        RunTrace.Record(recorder, "note", "entry");
+        recorder.Complete("PASS");
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        Assert.Contains("Grenze erreicht", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public void Write_error_is_reported_once_and_never_thrown_to_producer()
+    {
+        var errors = new List<string>();
+        using var recorder = new RunTraceRecorder(() => throw new IOException("Datenträger voll"), new { Program = "demo" }, error: errors.Add);
+        RunTrace.Record(recorder, "note", "first");
+        RunTrace.Record(recorder, "note", "second");
+        recorder.Complete("PASS");
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        Assert.Contains("Ablaufaufzeichnung abgebrochen", Assert.Single(errors));
+    }
+
+    [Fact]
+    public async Task Cli_recording_preserves_exit_code_and_creates_one_file_per_scenario()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root.Parent is not null && !File.Exists(Path.Combine(root.FullName, "Testumgebung.sln"))) root = root.Parent;
+        var scenario = Path.Combine(root.FullName, "docs", "beispiele", "parallele-gruppen", "normal.tsim.json");
+        var dir = Directory.CreateTempSubdirectory("run-trace-");
+        try
+        {
+            var file = Path.Combine(dir.FullName, "trace.jsonl");
+            var without = await Testumgebung.Cli.Cli.MainAsync(["simulate", scenario]);
+            var with = await Testumgebung.Cli.Cli.MainAsync(["simulate", scenario, "--aufzeichnung", file]);
+            Assert.Equal(0, without);
+            Assert.Equal(without, with);
+            Assert.Contains("footer", File.ReadAllText(file));
+            var folder = Path.Combine(dir.FullName, "batch");
+            Assert.Equal(without, await Testumgebung.Cli.Cli.MainAsync(["test", scenario, "--aufzeichnung", folder]));
+            Assert.Single(Directory.GetFiles(folder, "*.jsonl"));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
     private sealed class CollectingSink : IRunTraceSink
     {
         public List<RunTraceEntry> Entries { get; } = [];

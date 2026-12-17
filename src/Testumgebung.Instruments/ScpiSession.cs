@@ -131,11 +131,17 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
     /// <summary>Letzte Befehle und Antworten (Treiberprotokoll für die Diagnose).</summary>
     public IReadOnlyList<string> Log => _log.ToArray();
 
+    private static void RecordBlock(string direction, ReadOnlySpan<byte> data, int length)
+    {
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace)
+            Testumgebung.Contracts.RunTrace.Record(trace, "deviceBinary", new { Resource = Testumgebung.Contracts.RunTrace.Resource, Device = Testumgebung.Contracts.RunTrace.Device, Direction = direction, Hex = Convert.ToHexString(data[..Math.Min(256, data.Length)]), Length = length });
+    }
+
     public event Action<string>? Logged;
 
     private void Note(string line)
     {
-        if (Testumgebung.Contracts.RunTrace.Current is { } trace) Testumgebung.Contracts.RunTrace.Record(trace, "device", new { Text = line });
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace) Testumgebung.Contracts.RunTrace.Record(trace, "device", new { Resource = Testumgebung.Contracts.RunTrace.Resource, Device = Testumgebung.Contracts.RunTrace.Device, Direction = line.Length > 0 ? line[..1] : "", Text = line });
         _log.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {line}");
         while (_log.Count > 300) _log.TryDequeue(out _);
         Logged?.Invoke(line);
@@ -197,6 +203,7 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
         {
             await PrepareAsync(ct).ConfigureAwait(false);
             Note($"→ {prefix}#{digits.Length}{digits}<{block.Length} Bytes>");
+            RecordBlock("→", block, block.Length);
             await Guard(() => Io.WriteAsync(message, Timeout, ct)).ConfigureAwait(false);
             if (CheckErrors) await ThrowOnErrorsAsync(prefix + "<Block>", ct).ConfigureAwait(false);
         }
@@ -302,6 +309,7 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
             var reply = await ReceiveAsync(timeout ?? Timeout, ct).ConfigureAwait(false);
             var (offset, length) = BlockBounds(reply) ?? throw new InstrumentException($"{command}: kein IEEE-Block in der Antwort.");
             Note($"← #<{length} Bytes>");
+            RecordBlock("←", reply.AsSpan(offset, length), length);
             return reply[offset..(offset + length)];
         }
         finally

@@ -174,12 +174,14 @@ internal sealed class StepContext(
         private readonly ResourceBinding _binding;
         private readonly string _operation;
         private readonly IDisposable? _journal;
+        private readonly IDisposable? _context;
         private readonly long _start = System.Diagnostics.Stopwatch.GetTimestamp();
 
         public TraceAccess(IRunTraceSink sink, ResourceBinding binding, string operation, IDisposable? journal)
         {
             _sink = sink; _binding = binding; _operation = operation; _journal = journal;
-            RunTrace.Record(sink, "deviceStart", new { Resource = binding.Key.ToString(), Device = binding.Adapter.Name, Operation = operation });
+            _context = RunTrace.EnterDevice(binding.Name, binding.Adapter.Name);
+            RunTrace.Record(sink, "deviceStart", new { Resource = binding.Name, Device = binding.Adapter.Name, Operation = operation });
         }
 
         public void Dispose()
@@ -187,8 +189,9 @@ internal sealed class StepContext(
             try { _journal?.Dispose(); }
             finally
             {
-                RunTrace.Record(_sink, "deviceEnd", new { Resource = _binding.Key.ToString(), Device = _binding.Adapter.Name, Operation = _operation,
+                RunTrace.Record(_sink, "deviceEnd", new { Resource = _binding.Name, Device = _binding.Adapter.Name, Operation = _operation,
                     DurationMs = System.Diagnostics.Stopwatch.GetElapsedTime(_start).TotalMilliseconds });
+                _context?.Dispose();
             }
         }
     }
@@ -203,7 +206,7 @@ internal sealed class StepContext(
         }
         finally
         {
-            foreach (var iDisposable in tracked) iDisposable?.Dispose();
+            for (var index = tracked.Count - 1; index >= 0; index--) tracked[index]?.Dispose();
         }
         // Gerätekanal → abstrakter Name (Tests und Ergebnisse verwenden nur abstrakte Namen).
         return new WaveformSet(set.Channels.Select((waveform, index) => waveform with { Channel = bindings[index].Name }).ToList());

@@ -12,13 +12,18 @@ public sealed record RunTraceEntry(DateTimeOffset Time, string Kind, string? Nod
 
 public static class RunTrace
 {
-    private sealed record Context(IRunTraceSink Sink, string? Node, string? Path, int Iteration, string? User);
+    private sealed record Context(IRunTraceSink Sink, string? Node, string? Path, int Iteration, string? User, Func<DateTimeOffset>? Clock = null, string? Resource = null, string? Device = null);
     private static readonly AsyncLocal<Context?> CurrentContext = new();
     public static IRunTraceSink? Current => CurrentContext.Value?.Sink;
     public static string? User => CurrentContext.Value?.User;
+    public static string? Resource => CurrentContext.Value?.Resource;
+    public static string? Device => CurrentContext.Value?.Device;
 
-    public static IDisposable? Enter(IRunTraceSink? sink)
-        => sink is null ? null : Change(new Context(sink, null, null, 0, null));
+    public static IDisposable? Enter(IRunTraceSink? sink, Func<DateTimeOffset>? clock = null)
+        => sink is null ? null : Change(new Context(sink, null, null, 0, null, clock));
+
+    public static IDisposable? EnterDevice(string resource, string device)
+        => CurrentContext.Value is { } current ? Change(current with { Resource = resource, Device = device }) : null;
 
     public static IDisposable? EnterNode(string node, string path, int iteration)
         => CurrentContext.Value is { } current ? Change(current with { Node = node, Path = path, Iteration = iteration }) : null;
@@ -29,7 +34,7 @@ public static class RunTrace
     public static void Record(IRunTraceSink sink, string kind, object payload)
     {
         var context = CurrentContext.Value;
-        try { sink.Record(new(DateTimeOffset.Now, kind, context?.Node, context?.Path, context?.Iteration ?? 0, payload)); }
+        try { sink.Record(new(context?.Clock?.Invoke() ?? DateTimeOffset.Now, kind, context?.Node, context?.Path, context?.Iteration ?? 0, payload)); }
         catch (Exception) { /* Diagnostics cannot change the run. */ }
     }
 

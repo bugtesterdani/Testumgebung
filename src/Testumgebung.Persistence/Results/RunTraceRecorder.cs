@@ -93,7 +93,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
                 }
                 else if (_queue.Reader.Completion.IsCompleted) break;
                 else Thread.Sleep(20);
-                if (lastFlush.ElapsedMilliseconds >= 1000)
+                if (lastFlush.ElapsedMilliseconds >= 900)
                 {
                     stream.Flush();
                     lastFlush.Restart();
@@ -182,6 +182,8 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         if (value is string text) return CleanString(text);
         if (value is VariableTraceValue variable && IsSecret(variable.Name))
             return variable with { Old = "***", New = "***" };
+        if (value is DebugVariable debug && IsSecret(debug.Name)) return debug with { Value = "***" };
+        if (value is CodeDebugVariable code && IsSecret(code.Name)) return code with { Value = "***" };
         if (value is VariableSnapshot snapshot && IsSecret(snapshot.Name)) return snapshot with { Value = "***" };
         if (value is DevelopmentEvent development && IsSecret(development.Details))
             return new { development.User, development.Kind, Details = "***" };

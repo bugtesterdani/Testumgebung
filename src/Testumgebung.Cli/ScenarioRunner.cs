@@ -52,12 +52,13 @@ public static class ScenarioRunner
 
         var op = new ScenarioOperator(scenario, problems, trace);
         var emergencyStations = new StationCoordinator(StationSetup.Default(project, ["Simulation"]), new Testumgebung.Hardware.ResourceManager());
+        var runId = Guid.NewGuid().ToString("N");
         using var recorder = recording is null ? null : new Testumgebung.Persistence.Results.RunTraceRecorder(() =>
         {
             var full = Path.GetFullPath(recording);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             return new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read);
-        }, new { Machine = Environment.MachineName, Station = "Simulation", Program = scenario.ProjectPath, Version = project.Definition.Version, RunId = "Szenario", Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
+        }, new { AppVersion = typeof(ScenarioRunner).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName, Station = "Simulation", Program = scenario.ProjectPath, Version = project.Definition.Version, ReleaseId = (string?)null, Hash = (string?)null, RunId = runId, User = Environment.UserName, Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
         var run = new TestRun(project.Definition, new TestRunOptions
         {
             Trace = recorder,
@@ -67,7 +68,7 @@ public static class ScenarioRunner
             StationName = "Simulation",
             Clock = scenario.RealTime ? SystemClock.Instance : new VirtualClock(),
             EmergencyRegistry = emergencyStations.EmergencyRuns, ProcessCatalog = emergencyStations.Processes,
-        }, runId: "Szenario");
+        }, runId: runId);
         recorder?.Attach(run);
         op.Run = run;
         using var views = new ScenarioViews(scenario, run, problems);
