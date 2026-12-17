@@ -61,6 +61,37 @@ public sealed class RunTraceIndex
         return index;
     }
 
+    /// <summary>Copy a fixed snapshot ending at the last complete newline, even if a writer is still running.</summary>
+    public static void CopyCompletePrefix(string path, Stream destination)
+    {
+        using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var buffer = new byte[64 * 1024];
+        var length = LastCompleteOffset(source, buffer);
+        source.Position = 0;
+        while (length > 0)
+        {
+            var count = (int)Math.Min(length, buffer.Length);
+            source.ReadExactly(buffer.AsSpan(0, count));
+            destination.Write(buffer, 0, count);
+            length -= count;
+        }
+    }
+
+    private static long LastCompleteOffset(FileStream source, byte[] buffer)
+    {
+        var offset = source.Length;
+        while (offset > 0)
+        {
+            var count = (int)Math.Min(offset, buffer.Length);
+            offset -= count;
+            source.Position = offset;
+            source.ReadExactly(buffer.AsSpan(0, count));
+            var newline = Array.LastIndexOf(buffer, (byte)'\n', count - 1, count);
+            if (newline >= 0) return offset + newline + 1;
+        }
+        return 0;
+    }
+
     private JsonDocument? Read(FileStream stream, int index)
     {
         var position = _positions[index];

@@ -58,18 +58,33 @@ public partial class RunTraceViewerWindow : Window
 
     private void Copy_Click(object sender, RoutedEventArgs e)
     {
+        if (RowsGrid.SelectedItems.Count > 10_000)
+        {
+            MessageBox.Show(this, "Für sehr große Auswahlen bitte ZIP-Export verwenden.", "Ablaufaufzeichnung");
+            return;
+        }
         var rows = RowsGrid.SelectedItems.OfType<TraceRow>().Select(row => row.Json);
         var text = string.Join(Environment.NewLine, rows);
-        if (text.Length != 0) Clipboard.SetText(text);
+        if (text.Length == 0) return;
+        try { Clipboard.SetText(text); }
+        catch (System.Runtime.InteropServices.ExternalException ex) { MessageBox.Show(this, ex.Message, "Zwischenablage"); }
     }
 
-    private void Folder_Click(object sender, RoutedEventArgs e) =>
-        Process.Start(new ProcessStartInfo(Path.GetDirectoryName(_model.FilePath)!) { UseShellExecute = true });
+    private void Folder_Click(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(Path.GetDirectoryName(_model.FilePath)!) { UseShellExecute = true }); }
+        catch (Win32Exception ex) { MessageBox.Show(this, ex.Message, "Ordner öffnen"); }
+    }
 
     private async void Zip_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SaveFileDialog { Filter = "ZIP (*.zip)|*.zip", FileName = Path.GetFileNameWithoutExtension(_model.FilePath) + ".zip" };
         if (dialog.ShowDialog(this) != true) return;
+        if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(_model.FilePath), StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this, "Die Quelldatei darf nicht überschrieben werden.", "ZIP-Export");
+            return;
+        }
         try
         {
             await Task.Run(() =>
@@ -77,8 +92,7 @@ public partial class RunTraceViewerWindow : Window
                 using var output = new FileStream(dialog.FileName, FileMode.Create, FileAccess.Write, FileShare.None);
                 using var zip = new ZipArchive(output, ZipArchiveMode.Create);
                 using var target = zip.CreateEntry(Path.GetFileName(_model.FilePath)).Open();
-                using var input = new FileStream(_model.FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                input.CopyTo(target);
+                RunTraceIndex.CopyCompletePrefix(_model.FilePath, target);
             });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

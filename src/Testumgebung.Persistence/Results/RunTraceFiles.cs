@@ -41,6 +41,25 @@ public static class RunTraceFiles
         });
     }
 
+    /// <summary>Only resolve local trace files inside the configured recording directory.</summary>
+    public static string? FindLocalResultTrace(ResultRun run, string? directory = null)
+    {
+        const string prefix = "Ablaufaufzeichnung aktiv: ";
+        var message = run.Events.FirstOrDefault(e => e.Kind == ResultEventKind.Diagnostic &&
+            e.Message?.StartsWith(prefix, StringComparison.Ordinal) == true)?.Message;
+        if (message is null) return null;
+        var end = message.LastIndexOf(" (Platz ", StringComparison.Ordinal);
+        if (end <= prefix.Length) return null;
+        try
+        {
+            var file = Path.GetFullPath(message[prefix.Length..end]);
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory ?? DefaultDirectory));
+            return string.Equals(Path.GetDirectoryName(file), root, StringComparison.OrdinalIgnoreCase)
+                && file.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) && File.Exists(file) ? file : null;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { return null; }
+    }
+
     public static void Cleanup(string directory, RunTraceSettings settings)
     {
         try

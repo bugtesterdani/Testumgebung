@@ -70,8 +70,9 @@ public sealed partial class StationViewModel
 
     private void StartTrace(TracePlan? plan, TestRun run)
     {
+        _tracePlan = null;
+        if (plan is null || run.IsEmergencyStopped || EmergencyBlocked) return;
         _tracePlan = plan;
-        if (plan is null) return;
         RecordNextRun = false;
         _activeTraceFile = plan.Path;
         _lastTraceFile = null;

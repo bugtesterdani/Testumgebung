@@ -57,6 +57,8 @@ public sealed class StationRunTraceTests
             Assert.Equal(entry.Path, station.LastTraceFile);
             var result = Assert.Single(results);
             Assert.False(result.IsDevelopmentRun);
+            Assert.Equal(entry.Path, RunTraceFiles.FindLocalResultTrace(result, directory.FullName));
+            Assert.Null(RunTraceFiles.FindLocalResultTrace(result, Path.Combine(directory.FullName, "other")));
             Assert.Contains(result.Events, e => e.Kind == ResultEventKind.Diagnostic && e.Message!.Contains(entry.Path, StringComparison.Ordinal));
             var json = File.ReadAllText(entry.Path);
             Assert.Contains("release-id", json);
@@ -117,6 +119,50 @@ public sealed class StationRunTraceTests
     }
 
     [Fact]
+    public async Task Shell_audit_contains_trace_for_actually_released_run()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-audit-");
+        try
+        {
+            var project = Project();
+            var dut = (GroupDefinition)project.Definition.Loop.Children[0];
+            dut.Children[0] = BlockCatalog.Default.Create(BlockCatalog.SetRating, "pass", parameters: new Dictionary<string, string> { ["Bewertung"] = "PASS" });
+            var store = new FolderReleaseStore(Path.Combine(directory.FullName, "releases"));
+            var service = new ReleaseService(store);
+            var actor = new Actor("Dani", UserRights.Develop | UserRights.Release);
+            var draft = await service.CreateDraftAsync(project, "1.0", actor);
+            Assert.All(await service.ReviewAsync(draft, actor), check => Assert.True(check.Passed, check.Detail));
+            await service.ReleaseAsync((await service.ListAsync()).Single(release => release.ReleaseId == draft.ReleaseId), actor, true);
+            var (release, released) = (await service.LoadReleasedAsync(project.Definition.Name))!.Value;
+            await using var hub = new Testumgebung.Presentation.Releases.ReleaseHub(service);
+            await hub.RefreshAsync();
+            var ui = new QueueDispatcher();
+            var shell = new ShellViewModel(ui, project: project, releases: hub, clock: new VirtualClock());
+            await shell.LoginAsync(false);
+            ui.Pump();
+            var station = shell.SelectedStation;
+            station.TraceDirectory = Path.Combine(directory.FullName, "trace");
+            station.RecordNextRun = true;
+            var run = Start(station, released, release);
+            await ui.Until(() => run.IsCompleted && station.LastTraceFile is not null, "Freigabe aufgezeichnet");
+            await run;
+            Assert.False(station.Run!.IsDevelopmentRun);
+            var timeout = System.Diagnostics.Stopwatch.StartNew();
+            IReadOnlyList<AuditEntry> audit;
+            do
+            {
+                audit = await store.ReadAuditAsync();
+                if (audit.Any(entry => entry.Action == "Ablaufaufzeichnung eingeschaltet")) break;
+                await Task.Delay(20);
+            } while (timeout.Elapsed < TimeSpan.FromSeconds(5));
+            var record = Assert.Single(audit, entry => entry.Action == "Ablaufaufzeichnung eingeschaltet");
+            Assert.Contains(station.Name, record.Details);
+            Assert.Contains(station.LastTraceFile!, record.Details);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task Viewer_filters_variable_history_and_jumps_to_errors()
     {
         var directory = Directory.CreateTempSubdirectory("a2-view-");
@@ -135,6 +181,13 @@ public sealed class StationRunTraceTests
             await viewer.LoadAsync();
             Assert.Equal(5, viewer.Rows!.Count);
             Assert.Equal(3, await viewer.NextProblemAsync(0));
+            Assert.Equal(-1, await viewer.NextProblemAsync(3));
+            viewer.Kinds.Single(kind => kind.Name == "device").Selected = true;
+            await viewer.ApplyFilterAsync();
+            Assert.Single(viewer.Rows!);
+            Assert.Equal(0, viewer.Rows!.IndexOf(viewer.Rows[0]));
+            Assert.True(viewer.Rows!.Contains(viewer.Rows[0]));
+            viewer.Kinds.Single(kind => kind.Name == "device").Selected = false;
             viewer.ResourceFilter = "meter";
             await viewer.ApplyFilterAsync();
             Assert.Equal("Meter", Assert.IsType<TraceRow>(Assert.Single(viewer.Rows!)).Resource);
@@ -142,10 +195,55 @@ public sealed class StationRunTraceTests
             await viewer.ApplyFilterAsync();
             viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows![1]);
             Assert.Equal("1000 ms", viewer.Selected.Delta);
+            await viewer.OnlyStepAsync();
+            Assert.Equal(2, viewer.Rows!.Count);
+            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows[0]);
             await viewer.VariableHistoryAsync();
             Assert.Equal(2, viewer.Rows!.Count);
             Assert.All(viewer.Rows!.Cast<TraceRow>(), row => Assert.Equal("Spannung", row.Variable));
             Assert.Contains("New", viewer.Rows![1] is TraceRow last ? last.Json : "");
+            await File.AppendAllTextAsync(path, """{"k":"footer"}""" + "\n");
+            viewer.VariableFilter = "";
+            await viewer.LoadAsync();
+            Assert.Equal(6, viewer.Rows!.Count);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Viewer_reports_unavailable_file_and_can_cancel_indexing()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-view-errors-");
+        try
+        {
+            using var missing = new RunTraceViewerViewModel(Path.Combine(directory.FullName, "missing.jsonl"));
+            await missing.LoadAsync();
+            Assert.NotNull(missing.Error);
+            Assert.False(missing.Busy);
+            Assert.Equal(-1, await missing.NextProblemAsync(-1));
+            missing.Cancel();
+            var path = Path.Combine(directory.FullName, "bad.jsonl");
+            await File.WriteAllTextAsync(path, "not json\n");
+            var index = RunTraceIndex.Build(path);
+            Assert.Equal("Ungültige Zeile", index.Row(0).Kind);
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            Assert.Throws<OperationCanceledException>(() => RunTraceIndex.Build(path, canceled.Token));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void Export_snapshot_contains_only_complete_lines()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-export-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "trace.jsonl");
+            File.WriteAllText(path, "{\"k\":\"header\"}\n{\"k\":\"partial", new UTF8Encoding(false));
+            using var output = new MemoryStream();
+            RunTraceIndex.CopyCompletePrefix(path, output);
+            Assert.Equal("{\"k\":\"header\"}\n", Encoding.UTF8.GetString(output.ToArray()));
         }
         finally { directory.Delete(recursive: true); }
     }

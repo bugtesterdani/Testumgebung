@@ -326,7 +326,7 @@ public sealed partial class ShellViewModel : ObservableObject
         station.PropertyChanged += (_, eventArgs) =>
         {
             if (eventArgs.PropertyName == nameof(StationViewModel.IsSimulation)) RaiseEmergencyAvailability();
-            if (eventArgs.PropertyName == nameof(StationViewModel.CanStart)) PairedStations?.RaiseRunState();
+            if (eventArgs.PropertyName is nameof(StationViewModel.CanStart) or nameof(StationViewModel.IsRecording)) PairedStations?.RaiseRunState();
             if (ReferenceEquals(station, SelectedStation) && eventArgs.PropertyName == nameof(StationViewModel.IsRunning))
             {
                 ExecuteSelectedCommand?.RaiseCanExecuteChanged();
