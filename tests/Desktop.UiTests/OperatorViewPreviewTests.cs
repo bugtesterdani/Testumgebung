@@ -27,10 +27,10 @@ public sealed class OperatorViewPreviewTests
     [Fact]
     public void Preview_exchanges_only_mock_data_and_dialogs_and_disposes_renderer()
     {
-        Sta.Run(_ =>
+        Sta.Run(dispatcher =>
         {
             var host = new Host();
-            var preview = new OperatorViewPreviewWindow(new("preview", [new("index.html", [])]), _ => host);
+            var preview = new OperatorViewPreviewWindow(new("preview", [new("index.html", [])]), surface => host);
             preview.Show();
             try
             {
