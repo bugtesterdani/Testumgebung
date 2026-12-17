@@ -62,6 +62,11 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     private void OnEvent(EngineEvent value) => Enqueue(value);
     public void Record(RunTraceEntry entry) => Enqueue(entry);
 
+    internal void RecordSnapshot(IEnumerable<object> entries)
+    {
+        foreach (var entry in entries) Enqueue(entry);
+    }
+
     private void Enqueue(object value)
     {
         if (Volatile.Read(ref _closed) != 0) return;
