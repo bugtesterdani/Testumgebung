@@ -31,7 +31,7 @@ public static class RunTraceFiles
 
     public static RunTraceRecorder CreateAtPath(StationSetup setup, string path, object header, Action? afterClose = null, Action<string>? error = null, int capacity = 100_000)
     {
-        var settings = setup.Diagnose.Ablaufaufzeichnung;
+        var settings = setup.Diagnose?.Ablaufaufzeichnung ?? new();
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Active.TryAdd(path, 0);
         return new RunTraceRecorder(() =>
