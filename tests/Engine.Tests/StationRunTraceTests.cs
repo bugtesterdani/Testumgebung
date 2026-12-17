@@ -363,6 +363,77 @@ public sealed class StationRunTraceTests
     }
 
     [Fact]
+    public async Task Variable_history_is_case_sensitive_while_general_search_is_not()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-variable-case-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "trace.jsonl");
+            await File.WriteAllLinesAsync(path,
+            [
+                """{"k":"variable","data":{"Group":"dut","Name":"x","Old":0,"New":1}}""",
+                """{"k":"variable","data":{"Group":"dut","Name":"X","Old":5,"New":6}}""",
+                """{"k":"variable","data":{"Group":"dut","Name":"x","Old":1,"New":2}}"""
+            ]);
+            using var viewer = new RunTraceViewerViewModel(path);
+            await viewer.LoadAsync();
+            viewer.VariableFilter = "x";
+            await viewer.ApplyFilterAsync();
+            Assert.Equal(3, viewer.Rows!.Count);
+            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows[1]);
+            await viewer.VariableHistoryAsync();
+            Assert.Equal("X", Assert.IsType<TraceRow>(Assert.Single(viewer.Rows!)).Variable);
+            viewer.VariableFilter = "";
+            await viewer.ApplyFilterAsync();
+            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows![0]);
+            await viewer.VariableHistoryAsync();
+            Assert.Equal(2, viewer.Rows!.Count);
+            Assert.All(viewer.Rows!.Cast<TraceRow>(), row => Assert.Equal("x", row.Variable));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Viewer_reports_file_deleted_after_indexing_without_throwing_on_lazy_row_access(bool filtered)
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-view-removed-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "trace.jsonl");
+            var lines = new[] { """{"k":"header"}""", """{"k":"note","data":{"Text":"later"}}""" };
+            await File.WriteAllLinesAsync(path, lines);
+            using var viewer = new RunTraceViewerViewModel(path);
+            if (filtered) viewer.TextFilter = "later";
+            await viewer.LoadAsync();
+            var oldRows = viewer.Rows!;
+            Assert.Null(viewer.Error);
+            Assert.Equal(filtered ? 1 : 2, oldRows.Count);
+            File.Delete(path);
+            var row = Assert.IsType<TraceRow>(oldRows[oldRows.Count - 1]);
+            Assert.Equal("Datei nicht verfügbar", row.Kind);
+            Assert.Equal(1, row.Index);
+            Assert.Contains("Aufzeichnungsdatei nicht verfügbar", viewer.Error);
+            Assert.Empty(row.Json);
+            Assert.Same(oldRows, viewer.Rows);
+            await viewer.LoadAsync();
+            Assert.NotNull(viewer.Error);
+            await File.WriteAllLinesAsync(path, lines);
+            await viewer.LoadAsync();
+            Assert.Null(viewer.Error);
+            Assert.Equal("note", Assert.IsType<TraceRow>(viewer.Rows![viewer.Rows!.Count - 1]).Kind);
+            File.Delete(path);
+            _ = oldRows[0]; // A replaced list no longer reports errors to the viewer.
+            Assert.Null(viewer.Error);
+            viewer.Dispose();
+            _ = viewer.Rows![0]; // A closed viewer is detached too.
+            Assert.Null(viewer.Error);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task Viewer_reports_unavailable_file_and_can_cancel_indexing()
     {
         var directory = Directory.CreateTempSubdirectory("a2-view-errors-");
