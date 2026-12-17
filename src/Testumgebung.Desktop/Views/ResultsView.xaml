@@ -112,6 +112,10 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <StackPanel Visibility="{Binding DataContext.IsDeveloper, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolVis}}">
+                            <Button Content="Ablaufaufzeichnung öffnen" Click="OpenTrace_Click" Style="{StaticResource OutlineButton}" HorizontalAlignment="Left"
+                                    Visibility="{Binding TraceFile, Converter={StaticResource NullVis}}" ToolTip="{Binding TraceFile}"/>
+                        </StackPanel>
                         <DockPanel Margin="0,0,0,4">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                 <Button Style="{StaticResource OutlineButton}" Content="Prüfbericht (PDF) …" Margin="0,0,8,0"

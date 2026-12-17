@@ -93,6 +93,26 @@ public sealed class ResultDocumentViewModel : ObservableObject
     public string FileName => System.IO.Path.GetFileName(Path);
     public IReadOnlyList<ResultHeaderItem> Header { get; }
     public IReadOnlyList<string> Problems { get; }
+    public string? TraceFile
+    {
+        get
+        {
+            const string prefix = "Ablaufaufzeichnung aktiv: ";
+            var message = Content.Run.Events.FirstOrDefault(e => e.Kind == ResultEventKind.Diagnostic &&
+                e.Message?.StartsWith(prefix, StringComparison.Ordinal) == true)?.Message;
+            if (message is null) return null;
+            var end = message.LastIndexOf(" (Platz ", StringComparison.Ordinal);
+            if (end <= prefix.Length) return null;
+            try
+            {
+                var file = System.IO.Path.GetFullPath(message[prefix.Length..end]);
+                return string.Equals(System.IO.Path.GetDirectoryName(file), RunTraceFiles.DefaultDirectory, StringComparison.OrdinalIgnoreCase)
+                    && file.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) && File.Exists(file) ? file : null;
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException) { return null; }
+        }
+    }
+
     public bool IsIntact => Problems.Count == 0;
     public string IntegrityText => IsIntact ? "Integrität geprüft (CRC aller Chunks)" : $"{Problems.Count} Problem(e) – beschädigte Teile übersprungen";
     public ResultRating Rating => Content.Run.Rating;

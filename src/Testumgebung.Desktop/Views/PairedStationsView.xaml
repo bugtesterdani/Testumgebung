@@ -16,6 +16,8 @@
                     <TextBox Text="{Binding Order, UpdateSourceTrigger=PropertyChanged}" Width="180" IsEnabled="{Binding CanConfigure}" Margin="0,0,12,0">
                         <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding StartCommand}"/></TextBox.InputBindings>
                     </TextBox>
+                    <CheckBox Content="Nächsten Lauf aufzeichnen (beide Seiten)" IsChecked="{Binding RecordNextRun}" IsEnabled="{Binding CanArmTrace}"
+                              Visibility="{Binding DataContext.IsDeveloper, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolVis}}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                     <Button Content="Gemeinsam starten" Command="{Binding StartCommand}" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0"/>
                     <Button Content="Beide abbrechen" Command="{Binding AbortCommand}" Style="{StaticResource DangerButton}"/>
                 </WrapPanel>

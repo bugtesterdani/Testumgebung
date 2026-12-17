@@ -4,10 +4,17 @@
  */
 
 using System.Windows.Controls;
+using System.Windows;
+using Testumgebung.Presentation.ViewModels;
 
 namespace Testumgebung.Desktop.Views;
 
 public partial class ResultsView : UserControl
 {
     public ResultsView() => InitializeComponent();
+    private void OpenTrace_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: ResultDocumentViewModel { TraceFile: { } path } })
+            RunTraceViewerWindow.Open(Window.GetWindow(this), path);
+    }
 }

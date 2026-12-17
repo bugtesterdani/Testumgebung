@@ -65,6 +65,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
         status.SetBinding(TextBlock.TextProperty, new Binding(nameof(StationViewModel.StatusText)));
         state.Children.Add(name);
         state.Children.Add(status);
+        state.Children.Add(new RunTraceStatusPanel { Margin = new Thickness(0, 0, 12, 0) });
         state.Children.Add(_failure);
         bar.Children.Add(state);
         SetDock(bar, Dock.Top);
