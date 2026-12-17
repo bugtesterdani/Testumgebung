@@ -91,9 +91,9 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
             {
                 if (_queue.Reader.TryRead(out var entry))
                 {
-                    if (_bytes >= _limit) { reason = "Grenze erreicht"; break; }
-                    ReportDrops(stream);
-                    WriteEntry(stream, entry);
+                    if (_bytes >= _limit) { Interlocked.Increment(ref _drops); reason = "Grenze erreicht"; break; }
+                    try { ReportDrops(stream); WriteEntry(stream, entry); }
+                    catch (TraceLimitReachedException) { _sequence--; Interlocked.Increment(ref _drops); reason = "Grenze erreicht"; break; }
                 }
                 else if (_queue.Reader.Completion.IsCompleted) break;
                 else Thread.Sleep(20);
@@ -106,8 +106,15 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
             Interlocked.Exchange(ref _closed, 1);
             _queue.Writer.TryComplete();
             while (_queue.Reader.TryRead(out _)) Interlocked.Increment(ref _drops);
-            ReportDrops(stream);
-            foreach (var (key, count) in _suppressed) Write(stream, new { t = Timestamp(DateTimeOffset.Now), seq = ++_sequence, k = "summarized", key, count });
+            if (reason != "Grenze erreicht")
+            {
+                try
+                {
+                    ReportDrops(stream);
+                    foreach (var (key, count) in _suppressed) Write(stream, new { t = Timestamp(DateTimeOffset.Now), seq = ++_sequence, k = "summarized", key, count }, bounded: true);
+                }
+                catch (TraceLimitReachedException) { _sequence--; reason = "Grenze erreicht"; }
+            }
             Write(stream, new { k = "footer", t = DateTimeOffset.Now, result = Clean(_result), entries = _sequence, discarded = Interlocked.Read(ref _drops), reason });
             stream.Flush();
         }
@@ -136,7 +143,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     {
         var total = Interlocked.Read(ref _drops);
         if (total == _reportedDrops) return;
-        Write(stream, new { t = DateTimeOffset.Now, seq = ++_sequence, k = "discarded", count = total - _reportedDrops });
+        Write(stream, new { t = DateTimeOffset.Now, seq = ++_sequence, k = "discarded", count = total - _reportedDrops }, bounded: true);
         _reportedDrops = total;
     }
 
@@ -145,17 +152,17 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         if (entry is EngineEvent ev)
         {
             var node = ev as NodeEvent;
-            if (ev is TraceUpdated curve && !Allow("curve:" + string.Join(",", curve.Data.Channels.Select(channel => channel.Channel)), ev.Time, 1000)) return;
+            if (ev is TraceUpdated curve && !Allow("curve:" + curve.NodeId + ":" + string.Join(",", curve.Data.Channels.Select(channel => channel.Channel)), ev.Time, 1000)) return;
             if (ev is LiveOutputReported && !Allow("live:" + node?.NodeId, ev.Time, 100)) return;
             var key = node is null ? null : $"{node.NodeId}|{node.Path}|{node.Iteration}";
             double? durationMs = null;
             if (ev is StepStarted && key is not null) _stepStarts[key] = ev.Time;
             if (ev is StepCompleted && key is not null && _stepStarts.Remove(key, out var started))
                 durationMs = (ev.Time - started).TotalMilliseconds;
-            Write(stream, new { t = Timestamp(ev.Time), seq = ++_sequence, k = ev.GetType().Name, node = node?.NodeId, path = node?.Path, it = node?.Iteration, durationMs, data = Clean(ev) });
+            Write(stream, new { t = Timestamp(ev.Time), seq = ++_sequence, k = ev.GetType().Name, node = node?.NodeId ?? (ev as Diagnostic)?.NodeId ?? (ev as TraceUpdated)?.NodeId, path = node?.Path ?? (ev as Diagnostic)?.Path ?? (ev as TraceUpdated)?.Path, it = node?.Iteration ?? (ev as Diagnostic)?.Iteration ?? (ev as TraceUpdated)?.Iteration, durationMs, data = Clean(ev) }, bounded: true);
         }
         else if (entry is RunTraceEntry trace)
-            Write(stream, new { t = Timestamp(trace.Time), seq = ++_sequence, k = trace.Kind, node = trace.Node, path = trace.Path, it = trace.Iteration, data = Clean(trace.Payload) });
+            Write(stream, new { t = Timestamp(trace.Time), seq = ++_sequence, k = trace.Kind, node = trace.Node, path = trace.Path, it = trace.Iteration, data = Clean(trace.Payload) }, bounded: true);
     }
 
     private bool Allow(string key, DateTimeOffset time, int milliseconds)
@@ -171,9 +178,12 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
 
     private static string Timestamp(DateTimeOffset time) => time.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture);
 
-    private void Write(Stream stream, object value)
+    private sealed class TraceLimitReachedException : Exception { }
+
+    private void Write(Stream stream, object value, bool bounded = false)
     {
         var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(value, Json) + "\n");
+        if (bounded && _bytes + bytes.Length + 4096 > _limit) throw new TraceLimitReachedException();
         stream.Write(bytes);
         _bytes += bytes.Length;
     }

@@ -80,7 +80,11 @@ public sealed record Paused(PauseInfo Info) : EngineEvent;
 
 public sealed record Resumed(DebugCommand Command) : EngineEvent;
 
-public sealed record Diagnostic(string? NodeId, string Message) : EngineEvent;
+public sealed record Diagnostic(string? NodeId, string Message) : EngineEvent
+{
+    public string? Path { get; init; }
+    public int Iteration { get; init; }
+}
 
 /// <summary>Beginn eines Prüflingstests (eigener Run innerhalb des Loops).</summary>
 public sealed record DutRunStarted(string DutRunId) : NodeEvent
@@ -119,4 +123,9 @@ public sealed record LiveOutputReported(Testumgebung.Domain.Definitions.LiveOutp
 public sealed record NodeSkipped(string Reason) : NodeEvent;
 
 /// <summary>Transient plot snapshot, excluded from retained history and result storage.</summary>
-public sealed record TraceUpdated(WaveformSet Data) : EngineEvent;
+public sealed record TraceUpdated(WaveformSet Data) : EngineEvent
+{
+    public string? NodeId { get; init; }
+    public string? Path { get; init; }
+    public int Iteration { get; init; }
+}

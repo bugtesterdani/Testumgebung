@@ -199,6 +199,57 @@ public class RunTraceTests
         Assert.Null(RunTrace.Current);
     }
 
+    [Fact]
+    public async Task File_is_readable_while_writer_is_running()
+    {
+        var dir = Directory.CreateTempSubdirectory("trace-read-");
+        try
+        {
+            var path = Path.Combine(dir.FullName, "active.jsonl");
+            using var recorder = new RunTraceRecorder(() => new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new { Program = "demo" });
+            RunTrace.Record(recorder, "note", "readable");
+            var stop = System.Diagnostics.Stopwatch.StartNew();
+            string content = "";
+            while (stop.Elapsed < TimeSpan.FromSeconds(2))
+            {
+                if (File.Exists(path))
+                {
+                    using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+                    content = await reader.ReadToEndAsync();
+                    if (content.Contains("readable", StringComparison.Ordinal)) break;
+                }
+                await Task.Delay(20);
+            }
+            Assert.Contains("readable", content);
+            Assert.DoesNotContain("footer", content);
+            recorder.Complete("PASS");
+            Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void Cleanup_removes_oldest_and_preserves_open_file()
+    {
+        var dir = Directory.CreateTempSubdirectory("trace-clean-");
+        try
+        {
+            var old = Path.Combine(dir.FullName, "old.jsonl");
+            var current = Path.Combine(dir.FullName, "current.jsonl");
+            File.WriteAllText(old, "old");
+            File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-20));
+            using (var stream = new FileStream(current, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            {
+                stream.WriteByte(42);
+                stream.Flush();
+                RunTraceFiles.Cleanup(dir.FullName, new() { AufbewahrungTage = 14, MaxGesamtGB = 0 });
+                Assert.False(File.Exists(old));
+                Assert.True(File.Exists(current));
+            }
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
     private sealed class CollectingSink : IRunTraceSink
     {
         public List<RunTraceEntry> Entries { get; } = [];

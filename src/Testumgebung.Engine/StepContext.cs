@@ -49,7 +49,7 @@ internal sealed class StepContext(
     }
     public Testumgebung.Domain.Curves.EnvelopeRecordings Recordings => run.Recordings;
     public bool IsOperatorAborted => run.OperatorAborted;
-    public void ReportTrace(WaveformSet data) => run.Emit(new TraceUpdated(data) { Time = run.Clock.Now, RunId = run.RunId });
+    public void ReportTrace(WaveformSet data) => run.Emit(new TraceUpdated(data) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
     public string RunId => run.RunId;
     public IReadOnlyList<Testumgebung.Domain.Code.ManagedAssembly> ManagedAssemblies => run.Definition.Assemblies;
     public string StepId => step.Id;
@@ -220,7 +220,7 @@ internal sealed class StepContext(
             GroupScopeId = scope.Id,
             StepName = step.Name,
         };
-        run.Emit(new OperatorContentShown(shown) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path });
+        run.Emit(new OperatorContentShown(shown) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
 
         // „Ablauf fortsetzen“: Inhalt anzeigen, nicht auf Antwort warten.
         if (!shown.WaitForAnswer) return shown.ExpectsValue ? shown.DefaultValue : null;
@@ -234,7 +234,7 @@ internal sealed class StepContext(
 
         var (value, error) = shown.Validate(answer);
         if (error is not null) throw new InvalidOperationException($"Werkereingabe ungültig: {error}");
-        run.Emit(new OperatorAnswered(shown.DisplayId, value) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path });
+        run.Emit(new OperatorAnswered(shown.DisplayId, value) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
         return shown.ExpectsValue ? value : null;
     }
 
@@ -295,11 +295,11 @@ internal sealed class StepContext(
     {
         token.ThrowIfCancellationRequested();
         update.Validate();
-        run.Emit(new LiveOutputReported(update) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path });
+        run.Emit(new LiveOutputReported(update) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
     }
 
     public void Log(string message)
-        => run.Emit(new Diagnostic(step.Id, message) { Time = run.Clock.Now, RunId = run.RunId });
+        => run.Emit(new Diagnostic(step.Id, message) { Time = run.Clock.Now, RunId = run.RunId, Path = path, Iteration = iteration });
 
     private async Task<ResourceBinding> CheckAccessAsync(string resource)
     {
