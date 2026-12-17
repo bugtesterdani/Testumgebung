@@ -194,6 +194,71 @@ public sealed class FlightRecorderTests
         Assert.Contains(capture.Entries, x => x is OperatorAbortRequested);
     }
 
+    private sealed class AbortPublicationClock : IClock, IDisposable
+    {
+        private readonly VirtualClock _clock = new();
+        private readonly ManualResetEventSlim _release = new();
+        private readonly TaskCompletionSource _blocked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _abortThread;
+
+        public Task Blocked => _blocked.Task;
+        public void BlockCurrentThread() => Volatile.Write(ref _abortThread, Environment.CurrentManagedThreadId);
+        public void Release() => _release.Set();
+
+        public DateTimeOffset Now
+        {
+            get
+            {
+                if (Environment.CurrentManagedThreadId == Volatile.Read(ref _abortThread))
+                {
+                    _blocked.TrySetResult();
+                    if (!_release.Wait(Kit.Timeout)) throw new TimeoutException("Abbruchmeldung nicht freigegeben.");
+                }
+                return _clock.Now;
+            }
+        }
+
+        public Task Delay(TimeSpan duration, CancellationToken token) => _clock.Delay(duration, token);
+        public void Dispose() => _release.Dispose();
+    }
+
+    [Fact]
+    public async Task Fast_abort_finishes_execution_before_event_publication_and_still_exports_history()
+    {
+        var exports = new ConcurrentQueue<(string Path, object Header, object[] Entries)>();
+        var probe = new Probe();
+        using var clock = new AbortPublicationClock();
+        var flight = MemoryFlight(exports);
+        var run = new TestRun(Test(Group("loop").Add(probe.Gate("waiting"))),
+            new TestRunOptions { Clock = clock, FlightRecorder = flight, Trace = flight });
+        var executing = run.RunAsync();
+        await probe.WhenReached("waiting");
+        var aborting = Task.Run(() =>
+        {
+            clock.BlockCurrentThread();
+            run.RequestAbort();
+        });
+        try
+        {
+            // RequestAbort has signalled cancellation and is blocked on the event timestamp.
+            await clock.Blocked.Within();
+            var status = await executing.Within();
+            Assert.True(status.OperatorAbort);
+            Assert.False(aborting.IsCompleted);
+            Assert.Empty(exports);
+        }
+        finally
+        {
+            clock.Release();
+            await aborting.Within();
+        }
+        Assert.True(SpinWait.SpinUntil(() => !exports.IsEmpty, Kit.Timeout));
+        var capture = Assert.Single(exports);
+        Assert.Contains(capture.Entries, x => x is StepStarted { NodeId: "waiting" });
+        Assert.Contains(capture.Entries, x => x is OperatorAbortRequested);
+        Assert.Null(flight.Capture("nach Laufende", new { }));
+    }
+
     [Theory]
     [InlineData("schrittlimit")]
     [InlineData("schleifenwaechter")]
