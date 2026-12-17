@@ -27,14 +27,18 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     private object? _result;
     private int _closed;
     private TestRun? _run;
+    private readonly Dictionary<string, DateTimeOffset> _stepStarts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _suppressed = new(StringComparer.Ordinal);
+    private readonly Action? _afterClose;
     private readonly Dictionary<string, DateTimeOffset> _last = new(StringComparer.Ordinal);
     private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
     private static readonly string[] Sensitive = ["passwort", "password", "kennwort", "token", "secret", "apikey", "pin"];
 
     public RunTraceRecorder(Func<Stream> open, object header, long maxBytes = 500L * 1024 * 1024,
-        int capacity = 100_000, Action<string>? error = null, IEnumerable<string>? secrets = null)
+        int capacity = 100_000, Action<string>? error = null, IEnumerable<string>? secrets = null, Action? afterClose = null)
     {
         _open = open;
+        _afterClose = afterClose;
         _header = header;
         _limit = maxBytes;
         _error = error;
@@ -76,7 +80,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         try
         {
             using var stream = _open();
-            Write(stream, new { k = "header", format = 1, metadata = Clean(_header), t = DateTimeOffset.Now });
+            Write(stream, new { k = "header", format = 1, metadata = Clean(_header), t = Timestamp(DateTimeOffset.Now) });
             var reason = "abgeschlossen";
             var lastFlush = Stopwatch.StartNew();
             while (true)
@@ -99,6 +103,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
             _queue.Writer.TryComplete();
             while (_queue.Reader.TryRead(out _)) Interlocked.Increment(ref _drops);
             ReportDrops(stream);
+            foreach (var (key, count) in _suppressed) Write(stream, new { t = Timestamp(DateTimeOffset.Now), seq = ++_sequence, k = "summarized", key, count });
             Write(stream, new { k = "footer", t = DateTimeOffset.Now, result = Clean(_result), entries = _sequence, discarded = Interlocked.Read(ref _drops), reason });
             stream.Flush();
         }
@@ -113,6 +118,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         {
             if (_run is { } run) run.EventRaised -= OnEvent;
             while (_queue.Reader.TryRead(out _)) { }
+            try { _afterClose?.Invoke(); } catch (Exception) { }
         }
     }
 
@@ -131,18 +137,29 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
             var node = ev as NodeEvent;
             if (ev is TraceUpdated curve && !Allow("curve:" + string.Join(",", curve.Data.Channels.Select(channel => channel.Channel)), ev.Time, 1000)) return;
             if (ev is LiveOutputReported && !Allow("live:" + node?.NodeId, ev.Time, 100)) return;
-            Write(stream, new { t = ev.Time, seq = ++_sequence, k = ev.GetType().Name, node = node?.NodeId, path = node?.Path, it = node?.Iteration, data = Clean(ev) });
+            var key = node is null ? null : $"{node.NodeId}|{node.Path}|{node.Iteration}";
+            double? durationMs = null;
+            if (ev is StepStarted && key is not null) _stepStarts[key] = ev.Time;
+            if (ev is StepCompleted && key is not null && _stepStarts.Remove(key, out var started))
+                durationMs = (ev.Time - started).TotalMilliseconds;
+            Write(stream, new { t = Timestamp(ev.Time), seq = ++_sequence, k = ev.GetType().Name, node = node?.NodeId, path = node?.Path, it = node?.Iteration, durationMs, data = Clean(ev) });
         }
         else if (entry is RunTraceEntry trace)
-            Write(stream, new { t = trace.Time, seq = ++_sequence, k = trace.Kind, node = trace.Node, path = trace.Path, it = trace.Iteration, data = Clean(trace.Payload) });
+            Write(stream, new { t = Timestamp(trace.Time), seq = ++_sequence, k = trace.Kind, node = trace.Node, path = trace.Path, it = trace.Iteration, data = Clean(trace.Payload) });
     }
 
     private bool Allow(string key, DateTimeOffset time, int milliseconds)
     {
-        if (_last.TryGetValue(key, out var last) && (time - last).TotalMilliseconds < milliseconds) return false;
+        if (_last.TryGetValue(key, out var last) && (time - last).TotalMilliseconds < milliseconds)
+        {
+            _suppressed[key] = _suppressed.GetValueOrDefault(key) + 1;
+            return false;
+        }
         _last[key] = time;
         return true;
     }
+
+    private static string Timestamp(DateTimeOffset time) => time.ToString("yyyy-MM-dd'T'HH:mm:ss.fffzzz", System.Globalization.CultureInfo.InvariantCulture);
 
     private void Write(Stream stream, object value)
     {

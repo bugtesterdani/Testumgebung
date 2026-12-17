@@ -400,15 +400,18 @@ public sealed partial class DebugController
     public void SetVariable(string lookupPath, string text, string user)
     {
         Scope scope;
+        PauseInfo pause;
         lock (_gate)
         {
             if (_current is null || _contextScope is null) throw new InvalidOperationException("Lauf ist nicht pausiert.");
             scope = _contextScope;
+            pause = _current;
         }
         var variable = scope.Lookup(lookupPath);
         var newValue = TypedValue.Parse(text, variable.Type);
         var old = variable.Value;
         using var traceUser = Testumgebung.Contracts.RunTrace.EnterUser(variable.Owner.Trace, user);
+        using var traceNode = Testumgebung.Contracts.RunTrace.EnterNode(pause.NodeId, pause.Path, pause.Iteration);
         variable.Set(newValue);
         if (Run is { } run)
         {

@@ -1,9 +1,12 @@
 using Testumgebung.Persistence.Stations;
+using System.Collections.Concurrent;
 
 namespace Testumgebung.Persistence.Results;
 
 public static class RunTraceFiles
 {
+    private static readonly ConcurrentDictionary<string, byte> Active = new(StringComparer.OrdinalIgnoreCase);
+
     public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "aufzeichnung");
 
     public static string FileName(string station, string program, string runId, DateTimeOffset start)
@@ -14,6 +17,22 @@ public static class RunTraceFiles
 
     public static IEnumerable<string> Secrets(StationSetup setup)
         => setup.Devices.SelectMany(device => device.Options ?? []).Where(option => RunTraceRecorder.IsSecret(option.Key)).Select(option => option.Value);
+
+    public static RunTraceRecorder Create(StationSetup setup, string station, string program, string runId, object header)
+    {
+        var settings = setup.Diagnose.Ablaufaufzeichnung;
+        var path = Path.Combine(DefaultDirectory, FileName(station, program, runId, DateTimeOffset.Now));
+        Active.TryAdd(path, 0);
+        return new RunTraceRecorder(() =>
+        {
+            Directory.CreateDirectory(DefaultDirectory);
+            return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+        }, header, Math.Max(1L, settings.MaxDateiMB) * 1024 * 1024, secrets: Secrets(setup), afterClose: () =>
+        {
+            Active.TryRemove(path, out _);
+            Cleanup(DefaultDirectory, settings);
+        });
+    }
 
     public static void Cleanup(string directory, RunTraceSettings settings)
     {
@@ -27,6 +46,7 @@ public static class RunTraceFiles
             foreach (var file in files)
             {
                 if (file.LastWriteTimeUtc >= cutoff && total <= limit) break;
+                if (Active.ContainsKey(file.FullName)) continue;
                 var length = file.Length;
                 // Deny deletion of a live writer (FileShare.Read).
                 try { file.Delete(); total -= length; }
