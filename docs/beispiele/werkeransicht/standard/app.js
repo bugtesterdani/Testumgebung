@@ -37,7 +37,7 @@ function prompts(items) {
   }));
 }
 api.onUpdate(update); api.onLive(live); api.onPrompt(prompts);
-api.ready({prompts:true,traces:true});
+window.testumgebung.ready({prompts:true,traces:true});
 api.getState().then(state => {update(state.data);live(state.live);prompts(state.prompts);}).catch(e => show("status",String(e)));
 byId("confirm").onclick=()=>api.send("bestaetigt",{ok:true});
 byId("repeat").onclick=()=>api.send("wiederholen",{});
