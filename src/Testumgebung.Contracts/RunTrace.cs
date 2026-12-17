@@ -45,3 +45,5 @@ public static class RunTrace
         public void Dispose() => CurrentContext.Value = previous;
     }
 }
+
+public sealed record VariableTraceValue(string Group, string Name, string Type, object? Old, object? New, string? User);

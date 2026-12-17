@@ -39,6 +39,7 @@ public abstract class CommDevice : IInstrumentDriver
 
     protected void Trace(string direction, string text)
     {
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace) Testumgebung.Contracts.RunTrace.Record(trace, "device", new { Resource, Device = Name, Direction = direction, Text = text });
         _log.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {direction} {text}");
         while (_log.Count > 400) _log.TryDequeue(out _);
     }

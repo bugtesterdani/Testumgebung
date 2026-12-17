@@ -20,7 +20,7 @@ namespace Testumgebung.Cli;
 public static class ScenarioRunner
 {
     /// <summary>Simuliert das Szenario mit dem (bereits geprüften) Projekt und trägt die Prüfpunkte in den Bericht ein.</summary>
-    public static async Task RunAsync(Scenario scenario, TestProject project, ICodeRuntime runtime, Report report, bool printTrace)
+    public static async Task RunAsync(Scenario scenario, TestProject project, ICodeRuntime runtime, Report report, bool printTrace, string? recording = null)
     {
         var suite = $"{ProjectChecks.SuiteName(scenario.SourcePath)} ({scenario.Name})";
         var viewErrors = ScenarioViews.CheckProject(scenario, project.Definition).ToArray();
@@ -52,8 +52,15 @@ public static class ScenarioRunner
 
         var op = new ScenarioOperator(scenario, problems, trace);
         var emergencyStations = new StationCoordinator(StationSetup.Default(project, ["Simulation"]), new Testumgebung.Hardware.ResourceManager());
+        using var recorder = recording is null ? null : new Testumgebung.Persistence.Results.RunTraceRecorder(() =>
+        {
+            var full = Path.GetFullPath(recording);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            return new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read);
+        }, new { Machine = Environment.MachineName, Station = "Simulation", Program = scenario.ProjectPath, Version = project.Definition.Version, RunId = "Szenario", Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
         var run = new TestRun(project.Definition, new TestRunOptions
         {
+            Trace = recorder,
             Hardware = registry,
             Operator = op,
             CodeRuntime = runtime,
@@ -61,6 +68,7 @@ public static class ScenarioRunner
             Clock = scenario.RealTime ? SystemClock.Instance : new VirtualClock(),
             EmergencyRegistry = emergencyStations.EmergencyRuns, ProcessCatalog = emergencyStations.Processes,
         }, runId: "Szenario");
+        recorder?.Attach(run);
         op.Run = run;
         using var views = new ScenarioViews(scenario, run, problems);
         run.EventRaised += views.Handle;
@@ -112,6 +120,8 @@ public static class ScenarioRunner
         if (problems.IsEmpty && status is not null) report.Pass(suite, "Lauf", status.ToString(), output);
         else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
 
+        recorder?.Complete(status);
+        recorder?.WaitForClose(TimeSpan.FromSeconds(2));
         Compare(scenario, suite, run.Events, status, report);
         views.Compare(suite, report);
     }

@@ -654,6 +654,7 @@ public sealed partial class TestRun
                 try
                 {
                     enter = condition.EvaluateBool(scope);
+                    TraceCondition(condition, scope, enter, "Eintritt");
                 }
                 catch (Exception ex) when (ex is ExpressionException or VariableNotFoundException or TypeMismatchException)
                 {
@@ -881,6 +882,7 @@ public sealed partial class TestRun
         {
             if (!CanRepeat()) break;
 
+            using var traceIteration = RunTrace.EnterNode(group.Id, path, iteration + 1);
             if (repetition.Mode == RepeatMode.While)
             {
                 if (!TryEvaluate(repeatExpression!, scope, group, accumulator, out var whileValue) || !whileValue) break;
@@ -907,6 +909,7 @@ public sealed partial class TestRun
 
     private async Task<bool> ApplyWatchdogAsync(LoopWatchdog? watchdog, WatchdogDecision decision, GroupDefinition group, ExecutionPhase phase, ResultAccumulator accumulator)
     {
+        if (Options.Trace is { } trace) RunTrace.Record(trace, "watchdog", new { Group = group.Id, Decision = decision });
         if (decision is WatchdogDecision.Error or WatchdogDecision.Warn)
         {
             ReportSafetyIncident("schleifenwaechter", group.Id, watchdog!.Message);
@@ -941,6 +944,7 @@ public sealed partial class TestRun
         try
         {
             value = expression.EvaluateBool(scope);
+            TraceCondition(expression, scope, value, "Wiederholung");
             return true;
         }
         catch (Exception ex) when (ex is ExpressionException or VariableNotFoundException or TypeMismatchException)
@@ -950,6 +954,15 @@ public sealed partial class TestRun
             Emit(new Diagnostic(group.Id, $"Wiederholungsausdruck '{expression.Source}': {ex.Message}") { Time = Clock.Now, RunId = RunId });
             return false;
         }
+    }
+
+    private void TraceCondition(Expression expression, Scope scope, bool result, string kind)
+    {
+        if (Options.Trace is not { } trace) return;
+        var values = new Dictionary<string, object?>();
+        foreach (var name in expression.ReferencedNames)
+            if (scope.TryLookup(name, out var variable, out _)) values[name] = variable.Value;
+        RunTrace.Record(trace, "condition", new { Kind = kind, Expression = expression.Source, Result = result, Values = values });
     }
 
     private static string Combine(string parentPath, string name) => string.IsNullOrEmpty(parentPath) ? name : $"{parentPath} > {name}";
@@ -969,6 +982,8 @@ public sealed partial class TestRun
                 { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = iteration, GroupScopeId = scopeId });
         }
     }
+    public void ReportTraceFailure(string message) => Emit(new Diagnostic(null, message) { Time = Clock.Now, RunId = RunId });
+
     internal void Emit(EngineEvent e) => EmitCore(e, false);
 
     private void EmitCore(EngineEvent e, bool emergency)

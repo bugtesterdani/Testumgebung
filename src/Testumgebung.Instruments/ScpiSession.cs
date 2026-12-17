@@ -135,6 +135,7 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
 
     private void Note(string line)
     {
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace) Testumgebung.Contracts.RunTrace.Record(trace, "device", new { Text = line });
         _log.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {line}");
         while (_log.Count > 300) _log.TryDequeue(out _);
         Logged?.Invoke(line);
