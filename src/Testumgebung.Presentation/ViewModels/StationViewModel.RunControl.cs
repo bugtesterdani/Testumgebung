@@ -253,10 +253,11 @@ public sealed partial class StationViewModel
     }
 
     private TestRunOptions RunOptions(HardwareRegistry registry, IReadOnlyDictionary<string, object?>? presets,
-        IReadOnlyDictionary<string, object?>? rootPresets, int? dutLimit, bool orderSession, string? pythonVenv, Action<ResourceBinding> onDeviceAccess, TracePlan? trace = null)
+        IReadOnlyDictionary<string, object?>? rootPresets, int? dutLimit, bool orderSession, string? pythonVenv, Action<ResourceBinding> onDeviceAccess, TracePlan? trace = null, FlightRecorder? flight = null)
         => new()
         {
-            Trace = trace,
+            Trace = (IRunTraceSink?)trace ?? flight,
+            FlightRecorder = flight,
             TraceFile = trace?.Path,
             TraceIsAvailable = TraceAvailability(trace),
             Clock = _clock,
@@ -405,7 +406,8 @@ public sealed partial class StationViewModel
         }
         var runId = $"{Name.Replace(' ', '-')}-{Guid.NewGuid():N}";
         var trace = PrepareTrace(project, runId, presets);
-        _run = new TestRun(project.Definition, RunOptions(registry, presets, rootPresets, dutLimit, orderSession, pythonVenv, TrackDevice, trace), runId: runId);
+        var flight = PrepareFlightRecorder(trace, project, runId, presets);
+        _run = new TestRun(project.Definition, RunOptions(registry, presets, rootPresets, dutLimit, orderSession, pythonVenv, TrackDevice, trace, flight), runId: runId);
         if (_results is not null)
         {
             var resolver = _storage;
