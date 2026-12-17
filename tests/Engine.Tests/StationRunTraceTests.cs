@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
+using Testumgebung.Domain.Scopes;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Hardware;
 using Testumgebung.Persistence;
@@ -317,7 +318,7 @@ public sealed class StationRunTraceTests
             Assert.Equal("1000 ms", viewer.Selected.Delta);
             await viewer.OnlyStepAsync();
             Assert.Equal(2, viewer.Rows!.Count);
-            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows[0]);
+            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows![0]);
             await viewer.VariableHistoryAsync();
             Assert.Equal(2, viewer.Rows!.Count);
             Assert.All(viewer.Rows!.Cast<TraceRow>(), row => Assert.Equal("Spannung", row.Variable));
@@ -341,7 +342,7 @@ public sealed class StationRunTraceTests
             [
                 """{"k":"variable","data":{"Group":"first","Name":"x","Old":0,"New":1}}""",
                 """{"k":"variable","data":{"Group":"second","Name":"x","Old":3,"New":4}}""",
-                """{"k":"variable","data":{"Group":"first","Name":"x","Old":1,"New":2}}""",
+                """{"k":"variable","data":{"Group":"first","GroupId":null,"Name":"x","Old":1,"New":2}}""",
                 """{"k":"condition","data":{"Values":{"x":2}}}"""
             ]);
             using var viewer = new RunTraceViewerViewModel(path);
@@ -358,6 +359,56 @@ public sealed class StationRunTraceTests
             await viewer.VariableHistoryAsync();
             Assert.Equal(2, viewer.Rows!.Count);
             Assert.All(viewer.Rows!.Cast<TraceRow>(), row => Assert.Equal("first", row.VariableGroup));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Variable_history_uses_definition_id_for_duplicate_group_names_and_reentered_scopes()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-variable-id-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "trace.jsonl");
+            using (var recorder = new RunTraceRecorder(() => File.Create(path), new { Program = "duplicate groups" }))
+            {
+                using (RunTrace.Enter(recorder))
+                {
+                    var first = new Scope("Messung", null, groupId: "first-id");
+                    var second = new Scope("Messung", null, groupId: "second-id");
+                    first.Define("x", VarType.Int, 0).Set(1);
+                    second.Define("x", VarType.Int, 0).Set(9);
+                    // Re-entering or renaming a definition preserves its variable identity.
+                    var reentered = new Scope("Messung umbenannt", null, groupId: "first-id");
+                    reentered.Define("x", VarType.Int, 0).Set(2);
+                }
+                recorder.Complete("PASS");
+                Assert.True(recorder.WaitForClose(Kit.Timeout));
+            }
+            await File.AppendAllTextAsync(path, """{"k":"variable","data":{"Group":"Messung","Name":"x","New":42}}""" + "\n");
+            using var viewer = new RunTraceViewerViewModel(path);
+            await viewer.LoadAsync();
+            viewer.VariableFilter = "x";
+            await viewer.ApplyFilterAsync();
+            Assert.Equal(4, viewer.Rows!.Count);
+            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows[0]);
+            await viewer.VariableHistoryAsync();
+            Assert.Equal(2, viewer.Rows!.Count);
+            Assert.All(viewer.Rows!.Cast<TraceRow>(), row => Assert.Equal("first-id", row.VariableGroupId));
+
+            viewer.VariableFilter = "";
+            await viewer.ApplyFilterAsync();
+            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows!.Cast<TraceRow>().Single(row => row.VariableGroupId == "second-id"));
+            await viewer.VariableHistoryAsync();
+            Assert.Equal("second-id", Assert.IsType<TraceRow>(Assert.Single(viewer.Rows!)).VariableGroupId);
+
+            viewer.VariableFilter = "";
+            await viewer.ApplyFilterAsync();
+            viewer.Selected = viewer.Rows!.Cast<TraceRow>().Single(row => row.Kind == "variable" && row.VariableGroupId == "");
+            await viewer.VariableHistoryAsync();
+            var legacy = Assert.IsType<TraceRow>(Assert.Single(viewer.Rows!));
+            Assert.Equal("", legacy.VariableGroupId);
+            Assert.Contains("42", legacy.Json);
         }
         finally { directory.Delete(recursive: true); }
     }
