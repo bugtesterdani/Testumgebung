@@ -15,8 +15,6 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _displayData = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _data = new(StringComparer.OrdinalIgnoreCase);
-    private string? _program;
-    private string? _step;
 
     public static IEnumerable<string> Validate(Scenario scenario)
     {
@@ -67,20 +65,13 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
                 _names[opened.DisplayId] = opened.Name;
                 _data[opened.Name] = opened.Json;
                 _displayData[opened.DisplayId] = opened.Json;
-                if (opened.IsProgramView) _program = opened.DisplayId;
-                else _step = opened.DisplayId;
                 break;
             case OperatorViewUpdated update:
                 Update(update);
                 break;
             case OperatorViewClosed closed:
-                if (_step == closed.DisplayId) _step = null;
-                if (_program == closed.DisplayId) _program = null;
                 _names.Remove(closed.DisplayId);
                 _displayData.Remove(closed.DisplayId);
-                break;
-            case StepStarted started:
-                Schedule(started.NodeId);
                 break;
         }
     }
@@ -93,18 +84,13 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
         _data[name] = json;
     }
 
-    private void Schedule(string step)
+    public void Schedule(string step, string id)
     {
         if (!scenario.ViewMessages.TryGetValue(step, out var messages)) return;
-        var id = _step ?? _program;
-        if (id is null)
-        {
-            problems.Enqueue($"viewMessages.{step}: keine sichtbare Ansicht.");
-            return;
-        }
         foreach (var message in messages.Where(message => message.AfterSeconds == 0)) Send(step, id, message);
-        foreach (var message in messages.Where(message => message.AfterSeconds > 0))
-            _pending.Add(SendLaterAsync(step, id, message, _stop.Token));
+        lock (_pending)
+            foreach (var message in messages.Where(message => message.AfterSeconds > 0))
+                _pending.Add(SendLaterAsync(step, id, message, _stop.Token));
     }
 
     private async Task SendLaterAsync(string step, string id, ScenarioViewMessage message, CancellationToken token)
@@ -127,7 +113,9 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
     public async Task FinishAsync()
     {
         _stop.Cancel();
-        await Task.WhenAll(_pending).ConfigureAwait(false);
+        Task[] pending;
+        lock (_pending) pending = _pending.ToArray();
+        await Task.WhenAll(pending).ConfigureAwait(false);
     }
 
     public void Compare(string suite, Report report)
