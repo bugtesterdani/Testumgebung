@@ -120,4 +120,38 @@ public sealed partial class CommandLineTests
         Assert.Equal(2, await Cli.Cli.MainAsync(["werkeransicht", "export", "--unknown", "x"]));
         Assert.Equal(2, await Cli.Cli.MainAsync(["werkeransicht", "export", "x"]));
     }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(0, false)]
+    [InlineData(0.02, true)]
+    [InlineData(0.02, false)]
+    public async Task Html_wait_with_configured_step_view_receives_messages_after_view_opens(double delay, bool programView)
+    {
+        var project = JsonNode.Parse(File.ReadAllText(HtmlExamplePath("werkeransicht-demo.tproj.json")))!;
+        var steps = project["loop"]!["children"]![0]!["children"]!.AsArray();
+        // Keep only serial, receive and rate: the waiting step itself opens the view.
+        steps.RemoveAt(5);
+        steps.RemoveAt(3);
+        steps.RemoveAt(0);
+        steps[1]!["operatorView"] = "Schritt";
+        steps[1]!["parameters"]!["Zeitlimit"] = delay == 0 ? "0" : "1000";
+        var scenario = JsonNode.Parse(File.ReadAllText(HtmlExamplePath("werkeransicht-demo.tsim.json")))!;
+        scenario["viewMessages"]!["receive"]![0]!["afterSeconds"] = delay;
+        scenario["expect"]!["viewData"]!["Schritt"] = new JsonObject();
+        if (!programView)
+        {
+            project.AsObject().Remove("programOperatorView");
+            project["init"]!["children"] = new JsonArray();
+            project["finalization"]!["children"] = new JsonArray();
+            scenario["expect"]!["viewData"]!.AsObject().Remove("Programm");
+        }
+        File.WriteAllText(Path.Combine(_dir, "werkeransicht-demo.tproj.json"), project.ToJsonString());
+        var path = Path.Combine(_dir, "configured.tsim.json");
+        File.WriteAllText(path, scenario.ToJsonString());
+        var (exit, junit) = await RunAsync("simulate", path);
+        Assert.True(exit == 0, string.Join(Environment.NewLine, Cases(junit).Where(item => item.Failure is not null)));
+        Assert.Contains(Cases(junit), item => item.Name == "Schritt rate" && item.Failure is null);
+        Assert.Contains(Cases(junit), item => item.Name == "Werkeransicht Schritt" && item.Failure is null);
+    }
 }
