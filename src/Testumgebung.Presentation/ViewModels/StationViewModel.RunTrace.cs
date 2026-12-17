@@ -16,6 +16,7 @@ public sealed partial class StationViewModel
     private TracePlan? _tracePlan;
 
     public event Action<TraceStartedInfo>? TraceStarted;
+    internal event Action? FlightRecorderCompleted;
     public string TraceDirectory { get; set; } = RunTraceFiles.DefaultDirectory;
     public string FlightRecorderDirectory { get; set; } = RunTraceFiles.DiagnosisDirectory;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Directory, string Station), FlightRecorderRateLimit> FlightRates = new();
@@ -30,7 +31,8 @@ public sealed partial class StationViewModel
         var header = CreateTraceHeader(project, runId, _startupUser(), DateTimeOffset.Now, order);
         var rate = FlightRates.GetOrAdd((FlightRecorderDirectory, Name), _ => new());
         return new(capacity, rate, setup, FlightRecorderDirectory, runId, header,
-            error => _ui.Post(() => AddProtocol(new ProtocolEntry(_clock.Now, ProtocolKind.Info, "Flugschreiber", "—", "", "", null, error.Message))));
+            error => _ui.Post(() => AddProtocol(new ProtocolEntry(_clock.Now, ProtocolKind.Info, "Flugschreiber", "—", "", "", null, error.Message))),
+            completed: () => _ui.Post(() => FlightRecorderCompleted?.Invoke()));
     }
     public bool CanRecordTrace => _canRecordTrace();
     public bool CanArmTrace => CanRecordTrace && !IsRunning && !IsRecording;
