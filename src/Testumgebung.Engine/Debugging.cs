@@ -408,6 +408,7 @@ public sealed partial class DebugController
         var variable = scope.Lookup(lookupPath);
         var newValue = TypedValue.Parse(text, variable.Type);
         var old = variable.Value;
+        using var traceUser = Testumgebung.Contracts.RunTrace.EnterUser(variable.Owner.Trace, user);
         variable.Set(newValue);
         if (Run is { } run)
         {

@@ -16,6 +16,7 @@ namespace Testumgebung.Engine;
 
 public sealed class TestRunOptions
 {
+    public IRunTraceSink? Trace { get; init; }
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
     public StepLimitOptions StepLimit { get; init; } = new();
     public EmergencyStopOptions EmergencyStop { get; init; } = new();
@@ -182,6 +183,7 @@ public sealed partial class TestRun
 
     private async Task<RunStatus> RunCoreAsync()
     {
+        using var trace = RunTrace.Enter(Options.Trace);
         var diagnostics = Definition.Validate();
         if (diagnostics.Count > 0)
             throw new InvalidOperationException("Ablauf ungültig: " + string.Join(" ", diagnostics));
@@ -391,6 +393,7 @@ public sealed partial class TestRun
         string parentPath, int parentIteration, bool forceEnter, bool isExit = false)
     {
         if (IsEmergencyStopped || DutExitPending(phase)) return;
+        using var traceNode = RunTrace.EnterNode(node.Id, Combine(parentPath, node.Name), parentIteration);
         if (node.Disabled)
         {
             Emit(new NodeSkipped("Deaktiviert") { Time = Clock.Now, RunId = RunId, NodeId = node.Id, Path = Combine(parentPath, node.Name), Iteration = parentIteration });
