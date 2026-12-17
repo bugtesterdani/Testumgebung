@@ -15,6 +15,13 @@ namespace Testumgebung.Engine.Tests;
 
 public sealed class FlightRecorderTests
 {
+#if DB_PROVIDERS
+    private readonly Xunit.Abstractions.ITestOutputHelper _output;
+    public FlightRecorderTests(Xunit.Abstractions.ITestOutputHelper output) => _output = output;
+    private void BenchmarkOutput(string message) => _output.WriteLine(message);
+#else
+    private static void BenchmarkOutput(string message) => Console.WriteLine(message);
+#endif
     private sealed class ManualTime : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
@@ -237,9 +244,52 @@ public sealed class FlightRecorderTests
         await Measure(1000, true);
         var baseline = await Measure(100_000, false);
         var enabled = await Measure(100_000, true);
-        Console.WriteLine($"Flugschreiber-Messung 100000 Variablenänderungen: aus={baseline.TotalMilliseconds:F3} ms; an={enabled.TotalMilliseconds:F3} ms; Differenz={(enabled - baseline).TotalMilliseconds:F3} ms");
+        BenchmarkOutput($"Flugschreiber-Messung 100000 Variablenänderungen: aus={baseline.TotalMilliseconds:F3} ms; an={enabled.TotalMilliseconds:F3} ms; Differenz={(enabled - baseline).TotalMilliseconds:F3} ms");
         Assert.True(enabled > TimeSpan.Zero);
         Assert.True(baseline > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public async Task Simulated_example_project_measures_realistic_overhead()
+    {
+        await MeasureExample(false);
+        await MeasureExample(true);
+        var baseline = await MeasureExample(false);
+        var enabled = await MeasureExample(true);
+        Assert.Equal(baseline.Status, enabled.Status);
+        Assert.NotEqual(ResultRating.Error, enabled.Status.Rating);
+        BenchmarkOutput($"Flugschreiber-Messung AC-Beispiel: aus={baseline.Elapsed.TotalMilliseconds:F3} ms; an={enabled.Elapsed.TotalMilliseconds:F3} ms; Differenz={(enabled.Elapsed - baseline.Elapsed).TotalMilliseconds:F3} ms");
+    }
+
+    private sealed class ExampleOperator : IOperatorInterface
+    {
+        public Task<object?> AskAsync(string runId, OperatorPrompt prompt, CancellationToken token)
+            => Task.FromResult<object?>(prompt.Kind switch
+            {
+                OperatorPromptKind.Choice => prompt.AllowedValues![0],
+                OperatorPromptKind.Input when prompt.InputType == VarType.String => "BENCH-SN",
+                OperatorPromptKind.Input => "22",
+                _ => true,
+            });
+    }
+
+    private static async Task<(TimeSpan Elapsed, RunStatus Status)> MeasureExample(bool enabled)
+    {
+        var project = SampleProjects.AcPruefung();
+        var exports = new ConcurrentQueue<(string Path, object Header, object[] Entries)>();
+        var flight = enabled ? new FlightRecorder(20_000, new(), new StationSetup(), "diagnose", "bench-example", new { },
+            write: (path, header, entries) => exports.Enqueue((path, header, entries))) : null;
+        var simulation = SampleProjects.CreateSimulation(project);
+        var run = new TestRun(project.Definition, new TestRunOptions
+        {
+            Clock = new VirtualClock(), Hardware = simulation.Registry, Operator = new ExampleOperator(), DutLimit = 1,
+            Trace = flight, FlightRecorder = flight
+        });
+        var watch = Stopwatch.StartNew();
+        var status = await run.RunAsync().Within();
+        watch.Stop();
+        Assert.Empty(exports);
+        return (watch.Elapsed, status);
     }
 
     private static async Task<TimeSpan> Measure(int count, bool enabled)
