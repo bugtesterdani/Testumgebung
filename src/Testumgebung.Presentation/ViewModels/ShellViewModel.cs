@@ -325,20 +325,31 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         station.PropertyChanged += (_, eventArgs) =>
         {
-            if (eventArgs.PropertyName == nameof(StationViewModel.IsSimulation)) RaiseEmergencyAvailability();
-            if (eventArgs.PropertyName is nameof(StationViewModel.CanStart) or nameof(StationViewModel.IsRecording)) PairedStations?.RaiseRunState();
-            if (ReferenceEquals(station, SelectedStation) && eventArgs.PropertyName == nameof(StationViewModel.IsRunning))
-            {
-                ExecuteSelectedCommand?.RaiseCanExecuteChanged();
-                StartSimulationCommand?.RaiseCanExecuteChanged();
-            }
-            if (ReferenceEquals(station, SelectedStation) && eventArgs.PropertyName is nameof(StationViewModel.IsRunning)
-                    or nameof(StationViewModel.RunningVersionText) or nameof(StationViewModel.ReleasedVersionText))
-                OnPropertyChanged(nameof(ActiveSoftwareText));
+            RefreshStationAvailability(eventArgs.PropertyName);
+            RefreshSelectedStationState(station, eventArgs.PropertyName);
         };
         station.StorageReports.CollectionChanged += (_, _) => Results?.Refresh();
         ConnectStationDebugger(station);
         ConnectStationShutdownEditor(station);
+    }
+
+    private void RefreshStationAvailability(string? propertyName)
+    {
+        if (propertyName == nameof(StationViewModel.IsSimulation)) RaiseEmergencyAvailability();
+        if (propertyName is nameof(StationViewModel.CanStart) or nameof(StationViewModel.IsRecording))
+            PairedStations?.RaiseRunState();
+    }
+
+    private void RefreshSelectedStationState(StationViewModel station, string? propertyName)
+    {
+        if (ReferenceEquals(station, SelectedStation) && propertyName == nameof(StationViewModel.IsRunning))
+        {
+            ExecuteSelectedCommand?.RaiseCanExecuteChanged();
+            StartSimulationCommand?.RaiseCanExecuteChanged();
+        }
+        if (ReferenceEquals(station, SelectedStation) && propertyName is nameof(StationViewModel.IsRunning)
+                or nameof(StationViewModel.RunningVersionText) or nameof(StationViewModel.ReleasedVersionText))
+            OnPropertyChanged(nameof(ActiveSoftwareText));
     }
 
     private void ConnectStationShutdownEditor(StationViewModel station)
