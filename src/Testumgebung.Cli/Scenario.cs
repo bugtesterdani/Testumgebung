@@ -39,6 +39,7 @@ public sealed class Scenario
     public Dictionary<string, JsonElement> Simulation { get; set; } = new(StringComparer.Ordinal);
 
     public List<ScenarioAnswer> Answers { get; set; } = [];
+    public Dictionary<string, List<ScenarioViewMessage>> ViewMessages { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>Werkerabbruch, sobald ein Schritt (ID) zum n-ten Mal startet.</summary>
     public ScenarioAbort? Abort { get; set; }
@@ -88,6 +89,7 @@ public sealed class Scenario
         CheckTiming(problems);
         CheckCollections(problems);
         CheckAnswers(problems);
+        problems.AddRange(ScenarioViews.Validate(this));
         CheckExpectations(problems);
         if (Abort is { } abort && (string.IsNullOrWhiteSpace(abort.AtStep) || abort.Occurrence < 1))
             problems.Add("„abort“ braucht „atStep“ und „occurrence“ ≥ 1.");
@@ -189,6 +191,13 @@ public sealed class ScenarioAnswer
     public List<JsonElement>? Values { get; set; }
 }
 
+public sealed class ScenarioViewMessage
+{
+    public string Type { get; set; } = "";
+    public JsonElement Payload { get; set; }
+    public double AfterSeconds { get; set; }
+}
+
 public sealed class ScenarioAbort
 {
     public string AtStep { get; set; } = "";
@@ -201,6 +210,7 @@ public sealed class ScenarioExpectation
     public string? Status { get; set; }
     public List<DutExpectation> Duts { get; set; } = [];
     public List<StepExpectation> Steps { get; set; } = [];
+    public Dictionary<string, JsonElement> ViewData { get; set; } = new(StringComparer.Ordinal);
 }
 
 public sealed class DutExpectation
