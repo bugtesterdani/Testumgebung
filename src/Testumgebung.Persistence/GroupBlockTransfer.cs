@@ -18,7 +18,7 @@ public static class GroupBlockTransfer
         foreach (var id in steps.Where(step => step.BlockType == BlockCatalog.LibraryBlock).Select(step => step.Parameters.GetValueOrDefault("Baustein")).Distinct())
             subset.Library.Add(source.Library.SingleOrDefault(block => block.Id == id) ?? throw new ProjectFormatException($"Codebaustein '{id}' fehlt."));
         if (subset.Library.Count != 0 || steps.Any(step => step.BlockType == BlockCatalog.Code)) subset.Assemblies.AddRange(source.Assemblies);
-        foreach (var name in steps.Select(step => step.OperatorView).Where(name => !string.IsNullOrEmpty(name)).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var name in steps.SelectMany(OperatorViewValidation.ReferencedNames).Distinct(StringComparer.OrdinalIgnoreCase))
             subset.OperatorViews.Add(source.OperatorViews.SingleOrDefault(view => OperatorViewValidation.SameName(view.Name, name))
                 ?? throw new ProjectFormatException($"Werkeransicht '{name}' fehlt."));
         return new ProjectSerializer().Serialize(new(subset));

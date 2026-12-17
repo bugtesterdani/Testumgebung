@@ -424,6 +424,7 @@ public sealed partial class StationViewModel
     {
         Error = null;
         _storage = new StorageResolver(project.Definition);
+        ResetHtmlViews();
         ApplyLayout(project.Definition.Layout);
         ResetDisplay(project.Definition);
         if (orderSession && presets?.GetValueOrDefault("Auftrag") is string order) CurrentOrder = order;
@@ -435,6 +436,7 @@ public sealed partial class StationViewModel
         foreach (var safeProblem in safeProblems)
             AddProtocol(new ProtocolEntry(DateTimeOffset.Now, ProtocolKind.Error, "Sicherer Zustand", "—", "", "", ResultRating.Error, safeProblem));
         if (safeProblems.Count > 0) Error = "Sicherer Zustand nicht für alle Geräte bestätigt – Geräte prüfen: " + string.Join(" ", safeProblems);
+        ResetHtmlViews();
         LastStatus = status;
         State = EngineState.Completed;
         StatusText = safeProblems.Count == 0 ? "Bereit" : "Abschaltzustand nicht bestätigt";

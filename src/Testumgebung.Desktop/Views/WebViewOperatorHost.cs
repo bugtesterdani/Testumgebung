@@ -67,6 +67,9 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             cancellationToken.ThrowIfCancellationRequested();
             var core = view.CoreWebView2;
             Configure(core, environment, resources, view);
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(OperatorViewBridgeScript.Source);
+            if (!ReferenceEquals(view, _view)) return;
+            cancellationToken.ThrowIfCancellationRequested();
             core.Navigate(resources.EntryPoint.AbsoluteUri);
             view.Visibility = _visibleRequested ? Visibility.Visible : Visibility.Hidden;
         }

@@ -10,6 +10,7 @@ internal sealed class EngineEventBatch(bool backlog)
     private readonly Dictionary<(string Node, string Channel), int> _live = [];
     private int? _state;
     private int? _trace;
+    private readonly Dictionary<string, int> _views = new(StringComparer.Ordinal);
     private Diagnostic? _diagnostic;
     private int _diagnosticCount;
     public void Add(object item)
@@ -27,12 +28,28 @@ internal sealed class EngineEventBatch(bool backlog)
             case TraceUpdated:
                 Replace(ref _trace, item);
                 return;
+            case OperatorViewUpdated view:
+                AddViewUpdate(view);
+                return;
             default:
                 Barrier();
                 _items.Add(item);
                 return;
         }
     }
+    private void AddViewUpdate(OperatorViewUpdated next)
+    {
+        if (_views.TryGetValue(next.DisplayId, out var previous))
+        {
+            var before = (OperatorViewUpdated)_items[previous]!;
+            if (next.Merge)
+                next = next with { Json = TestRun.MergeViewObjects(before.Json, next.Json), Merge = before.Merge };
+            _items[previous] = null;
+        }
+        _views[next.DisplayId] = _items.Count;
+        _items.Add(next);
+    }
+
     private void AddLive(LiveOutputReported next)
     {
         if (next.Update.Text.Length > 20000) next = next with { Update = next.Update with { Text = next.Update.Text[^20000..] } };
@@ -78,7 +95,7 @@ internal sealed class EngineEventBatch(bool backlog)
         _diagnostic = null;
         _diagnosticCount = 0;
     }
-    private void Barrier() { _live.Clear(); _state = null; _trace = null; }
+    private void Barrier() { _live.Clear(); _views.Clear(); _state = null; _trace = null; }
     public IEnumerable<object> Items()
     {
         FlushDiagnostic();

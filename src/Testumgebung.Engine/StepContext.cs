@@ -57,6 +57,13 @@ internal sealed class StepContext(
     public CancellationToken CancellationToken => token;
     public IClock Clock => deadline ?? phase.CallerDeadline ?? run.Clock;
 
+    internal VarType OperatorViewTargetType(string name)
+    {
+        var variable = scope.Lookup(name);
+        if (variable.IsReadOnly) throw new InvalidOperationException($"Systemvariable '{name}' ist schreibgeschützt.");
+        return variable.Type;
+    }
+
     public object Get(string name) => scope.Get(name);
     public void ReportProgress() => _reportProgress();
 
@@ -199,6 +206,30 @@ internal sealed class StepContext(
         if (error is not null) throw new InvalidOperationException($"Werkereingabe ungültig: {error}");
         run.Emit(new OperatorAnswered(shown.DisplayId, value) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path });
         return shown.ExpectsValue ? value : null;
+    }
+
+    internal void OpenOperatorView(string name, OperatorViewLifetime lifetime, bool liveData, string json)
+        => run.OpenView(name, lifetime, liveData, json, scope.Id);
+
+    internal void UpdateOperatorView(OperatorViewTarget target, string json, bool merge)
+        => run.UpdateView(target, json, merge);
+
+    internal void CloseOperatorView(bool all)
+    {
+        run.CheckEmergencyAccess();
+        if (all) run.CloseAllViews();
+        else run.CloseView(OperatorViewTarget.Step);
+    }
+
+    internal async Task<OperatorViewMessage?> WaitOperatorViewAsync(IReadOnlySet<string> types, TimeSpan timeout)
+    {
+        if (timeout > TimeSpan.Zero) ReportProgress();
+        OperatorViewMessage? message;
+        using (TestRun.PauseCallingSteps(_callingDeadlines, deadline))
+        using (run.EnterTransientState(EngineState.AwaitingOperator))
+            message = await run.WaitViewMessageAsync(OperatorViewTarget.Current, types, timeout, token).ConfigureAwait(false);
+        if (message is not null) ReportProgress();
+        return message;
     }
 
     public IReadOnlyList<(string Name, VarType Type)> VisibleVariables()

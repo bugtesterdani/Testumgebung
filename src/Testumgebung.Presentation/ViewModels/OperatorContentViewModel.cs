@@ -137,11 +137,18 @@ public sealed class OperatorContentViewModel : ObservableObject
     {
         if (!IsAwaiting) return;
         object? raw = IsInput ? Input : IsChoice ? SelectedChoice : true;
+        TryAnswerFromView(raw);
+    }
+
+    /// <summary>Native and HTML answers share the same validation and single completion path.</summary>
+    public string? TryAnswerFromView(object? raw)
+    {
+        if (!IsAwaiting) return "Dialog ist nicht mehr offen.";
         var (value, error) = Prompt.Validate(raw);
         if (error is not null)
         {
             Error = error;
-            return;
+            return error;
         }
         AnswerText = value switch
         {
@@ -153,5 +160,6 @@ public sealed class OperatorContentViewModel : ObservableObject
         OnPropertyChanged(nameof(AnswerText));
         EndWait();
         _answer!.TrySetResult(IsConfirmation ? true : value);
+        return null;
     }
 }

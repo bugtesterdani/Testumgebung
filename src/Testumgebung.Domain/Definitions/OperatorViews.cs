@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Testumgebung.Contracts;
+using Testumgebung.Domain.Scopes;
 
 namespace Testumgebung.Domain.Definitions;
 
@@ -13,6 +15,16 @@ public sealed record OperatorViewDiagnostic(string Path, string Message, bool Is
 
 public static partial class OperatorViewValidation
 {
+    public const string OpenBlockType = "werker.html.anzeigen";
+    public const string WaitBlockType = "werker.html.warten";
+
+    public static IEnumerable<string> ReferencedNames(StepDefinition step)
+    {
+        if (step.OperatorView is { Length: > 0 } assigned) yield return assigned;
+        if (step.BlockType == OpenBlockType && step.Parameters.GetValueOrDefault("Ansicht") is { Length: > 0 } selected
+            && !SameName(selected, step.OperatorView)) yield return selected;
+    }
+
     public const int MaximumFileBytes = 5 * 1024 * 1024;
     public const int MaximumViewBytes = 20 * 1024 * 1024;
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
@@ -80,6 +92,12 @@ public static partial class OperatorViewValidation
     public static bool SameName(string? left, string? right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     public static IEnumerable<string> Errors(TestDefinition definition)
+        => StructuralErrors(definition).Concat(BlockErrors(definition));
+
+    // Invalid resources and explicit H1 assignments are format errors.
+    // H3 block settings, like other editable parameters, are checked before execution,
+    // not on deserialization of an unfinished project.
+    public static IEnumerable<string> StructuralErrors(TestDefinition definition)
     {
         foreach (var view in definition.OperatorViews)
             foreach (var issue in Validate(view).Where(issue => !issue.IsWarning))
@@ -92,17 +110,85 @@ public static partial class OperatorViewValidation
             yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht '{step.OperatorView}' fehlt.";
     }
 
+    private static IEnumerable<string> BlockErrors(TestDefinition definition)
+    {
+        foreach (var step in definition.AllNodes().OfType<StepDefinition>())
+        {
+            if (step.BlockType == OpenBlockType)
+            {
+                var selected = step.Parameters.GetValueOrDefault("Ansicht");
+                if (string.IsNullOrWhiteSpace(selected))
+                    yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht auswählen.";
+                else if (!SameName(selected, step.OperatorView) && Missing(definition, selected))
+                    yield return $"Schritt '{step.Name}' ({step.Id}): Werkeransicht '{selected}' fehlt.";
+            }
+            if (step.BlockType == WaitBlockType)
+                foreach (var error in WaitMappingErrors(definition, step)) yield return error;
+        }
+    }
+
+    private static IEnumerable<string> WaitMappingErrors(TestDefinition definition, StepDefinition step)
+    {
+        var scope = MappingScope(definition, step.Id);
+        var targets = (step.Parameters.GetValueOrDefault("Zuordnung") ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split('=', 2)[0].Trim()).Distinct(StringComparer.Ordinal);
+        foreach (var target in targets)
+            if (!scope.TryLookup(target, out _, out _))
+                yield return $"Schritt '{step.Name}' ({step.Id}): Zielvariable '{target}' ist nicht erreichbar.";
+        var received = step.Parameters.GetValueOrDefault("Erhalten")?.Trim();
+        if (!string.IsNullOrEmpty(received) && (!scope.TryLookup(received, out var variable, out _) || variable.Type != VarType.Bool))
+            yield return $"Schritt '{step.Name}' ({step.Id}): Zielvariable '{received}' muss eine erreichbare Boolvariable sein.";
+    }
+
+    // Model the same lexical scopes as execution, including the isolated
+    // port scope of a reusable block. Use defaults: project validation must
+    // not evaluate or reject unrelated variable initializers here.
+    private static Scope MappingScope(TestDefinition definition, string nodeId)
+    {
+        Scope? scope = null;
+        if (definition.OwningGroupBlock(nodeId) is { } block)
+        {
+            scope = new Scope(block.Name, null, isInterfaceBoundary: true);
+            foreach (var port in block.Ports)
+                DefineMappingVariable(scope, port.Name, port.Type);
+        }
+        foreach (var group in definition.AncestorsOf(nodeId))
+        {
+            scope = new Scope(group.Name, scope, group.IsInterfaceBoundary);
+            foreach (var variable in group.Variables)
+                DefineMappingVariable(scope, variable.Name, variable.Type);
+        }
+        return scope ?? new Scope("Werkeransicht", null);
+    }
+
+    private static void DefineMappingVariable(Scope scope, string name, VarType type)
+    {
+        if (!Scope.IsSystemVariable(name) && !name.Contains('/') && !scope.TryGetLocal(name, out _))
+            scope.Define(name, type);
+    }
+
     private static bool Missing(TestDefinition definition, string? name)
         => !string.IsNullOrEmpty(name) && !definition.OperatorViews.Any(view => SameName(view.Name, name));
 
     public static IEnumerable<string> Warnings(TestDefinition definition)
-        => definition.OperatorViews.SelectMany(view => Validate(view).Where(issue => issue.IsWarning).Select(issue => $"Werkeransicht '{view.Name}': {issue}"));
+    {
+        foreach (var view in definition.OperatorViews)
+        {
+            foreach (var issue in Validate(view).Where(issue => issue.IsWarning)) yield return $"Werkeransicht '{view.Name}': {issue}";
+            if (Uses(definition, view.Name).Count != 0 && !HasBridgeReference(view))
+                yield return $"Werkeransicht '{view.Name}': Keine JavaScript-Brückenfunktion gefunden.";
+        }
+    }
+
+    private static bool HasBridgeReference(OperatorViewDefinition view)
+        => view.Files.Any(file => Path.GetExtension(file.Path).ToLowerInvariant() is ".html" or ".js" or ".mjs"
+            && Encoding.UTF8.GetString(file.Data).Contains("testumgebung.", StringComparison.Ordinal));
 
     public static IReadOnlyList<string> Uses(TestDefinition definition, string name)
     {
         var uses = new List<string>();
         if (SameName(definition.ProgramOperatorView, name)) uses.Add("Programmweite Ansicht");
-        uses.AddRange(definition.AllNodes().OfType<StepDefinition>().Where(step => SameName(step.OperatorView, name))
+        uses.AddRange(definition.AllNodes().OfType<StepDefinition>().Where(step => ReferencedNames(step).Any(reference => SameName(reference, name)))
             .Select(step => $"{step.Name} ({step.Id})"));
         return uses;
     }
