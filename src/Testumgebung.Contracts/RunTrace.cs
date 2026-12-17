@@ -51,4 +51,8 @@ public static class RunTrace
     }
 }
 
-public sealed record VariableTraceValue(string Group, string Name, string Type, object? Old, object? New, string? User);
+public sealed record VariableTraceValue(string Group, string Name, string Type, object? Old, object? New, string? User)
+{
+    /// <summary>Stable definition ID of the owning group, independent of its display name or runtime scope instance.</summary>
+    public string? GroupId { get; init; }
+}
