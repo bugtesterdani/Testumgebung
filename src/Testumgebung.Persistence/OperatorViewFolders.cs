@@ -17,6 +17,7 @@ public static class OperatorViewFolders
     {
         var root = Path.GetFullPath(directory);
         RejectLink(root);
+        var hasPreview = File.Exists(Path.Combine(root, MockFile));
         var files = new List<OperatorViewFile>();
         long total = 0;
         foreach (var path in Enumerate(root))
@@ -30,7 +31,7 @@ public static class OperatorViewFolders
             var bytes = new byte[(int)input.Length];
             input.ReadExactly(bytes);
             if (input.ReadByte() != -1) throw new IOException($"{relative}: Datei wurde während des Imports geändert.");
-            if (relative == "index.html") bytes = RemovePreviewMarker(bytes);
+            if (hasPreview && relative == "index.html") bytes = RemovePreviewMarker(bytes);
             files.Add(new(relative, bytes));
         }
         var view = new OperatorViewDefinition(name, files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray());
