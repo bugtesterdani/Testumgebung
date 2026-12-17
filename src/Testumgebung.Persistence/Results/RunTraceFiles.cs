@@ -15,7 +15,10 @@ public static class RunTraceFiles
     public static string DiagnosisDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "diagnose");
 
     public static string FlightFileName(string runId, DateTimeOffset time)
-        => $"flugschreiber-{Safe(runId)}-{time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.jsonl";
+        => $"{FlightPrefix(runId)}{time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.jsonl";
+
+    private static string FlightPrefix(string runId)
+        => "flugschreiber-" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(runId))) + "-";
 
     private static string Safe(string name)
         => string.Concat(name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
@@ -55,7 +58,7 @@ public static class RunTraceFiles
         if (string.IsNullOrWhiteSpace(runId)) return null;
         try
         {
-            var prefix = "flugschreiber-" + Safe(runId) + "-";
+            var prefix = FlightPrefix(runId);
             return Directory.EnumerateFiles(directory, "flugschreiber-*.jsonl")
                 .Where(path => Path.GetFileName(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(path => path, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
