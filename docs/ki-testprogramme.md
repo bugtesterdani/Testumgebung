@@ -455,7 +455,7 @@ rechtzeitiges ready (2 s) bleiben Dialoge nativ. Die Mock-Antwortprüfung ist
 nur eine Vorschau; maßgeblich sind Engine und TypedValue.
 
 `viewMessages` im Szenario ordnet Schritt-IDs vom Typ werker.html.warten
-einer Liste von Nachrichten zu; `afterSeconds` zählt Echtzeit ab Schrittstart,
+einer Liste von Nachrichten zu; `afterSeconds` zählt Echtzeit ab Eintritt in die Nachrichten-Wartefunktion nach Öffnen der konfigurierten Ansicht;
 0 sendet synchron vor dem Abholen. `expect.viewData` prüft das zuletzt gesendete
 und zusammengeführte JSON je Ansicht (auch nach Schließen). Normale Dialoge
 werden über answers beantwortet. Die vier HTML-Bausteine sind im
