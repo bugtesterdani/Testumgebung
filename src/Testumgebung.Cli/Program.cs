@@ -48,18 +48,7 @@ namespace Testumgebung.Cli
             }
             try
             {
-                if (args[0] == "werkeransicht") return OperatorViewCommand.Execute(args);
-                ValidateArguments(args);
-                return args[0] switch
-                {
-                    "check" => await CheckAsync(Single(args), build: false, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
-                    "build" => await CheckAsync(Single(args), build: true, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
-                    "test" => await CheckAsync(Single(args), build: true, scenarios: true, Option(args, "--junit")).ConfigureAwait(false),
-                    "simulate" => await SimulateAsync(Single(args), Option(args, "--junit")).ConfigureAwait(false),
-                    "katalog" => Catalog(args.Skip(1).FirstOrDefault()),
-                    "anleitung" => Guide(args.Skip(1).FirstOrDefault()),
-                    _ => throw new ArgumentException($"Unbekannter Befehl „{args[0]}“."),
-                };
+                return await DispatchAsync(args).ConfigureAwait(false);
             }
             catch (ArgumentException ex)
             {
@@ -72,6 +61,22 @@ namespace Testumgebung.Cli
                 Console.Error.WriteLine("Fehler: " + ex.Message);
                 return 2;
             }
+        }
+
+        private static async Task<int> DispatchAsync(string[] args)
+        {
+            if (args[0] == "werkeransicht") return OperatorViewCommand.Execute(args);
+            ValidateArguments(args);
+            return args[0] switch
+            {
+                "check" => await CheckAsync(Single(args), build: false, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
+                "build" => await CheckAsync(Single(args), build: true, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
+                "test" => await CheckAsync(Single(args), build: true, scenarios: true, Option(args, "--junit")).ConfigureAwait(false),
+                "simulate" => await SimulateAsync(Single(args), Option(args, "--junit")).ConfigureAwait(false),
+                "katalog" => Catalog(args.Skip(1).FirstOrDefault()),
+                "anleitung" => Guide(args.Skip(1).FirstOrDefault()),
+                _ => throw new ArgumentException($"Unbekannter Befehl „{args[0]}“."),
+            };
         }
 
         private static void ValidateArguments(string[] args)
