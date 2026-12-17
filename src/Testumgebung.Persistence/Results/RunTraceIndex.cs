@@ -7,10 +7,10 @@ using System.Text.Json;
 namespace Testumgebung.Persistence.Results;
 
 public sealed record TraceFilter(IReadOnlySet<string>? Kinds = null, string? Text = null, string? Path = null,
-    string? Variable = null, string? Resource = null, string? Node = null, bool VariableHistory = false, string? VariableGroup = null);
+    string? Variable = null, string? Resource = null, string? Node = null, bool VariableHistory = false, string? VariableGroup = null, string? VariableGroupId = null);
 
 public sealed record TraceRow(int Index, string Time, string Delta, string Kind, string Node, string Path, string Text, string Json,
-    string Variable, string Resource, bool IsProblem, string VariableGroup = "");
+    string Variable, string Resource, bool IsProblem, string VariableGroup = "", string VariableGroupId = "");
 
 /// <summary>Index of complete UTF-8 lines; row objects are created only when requested.</summary>
 public sealed class RunTraceIndex
@@ -154,8 +154,20 @@ public sealed class RunTraceIndex
     }
 
     private static bool SameVariable(JsonElement data, TraceFilter filter)
-        => string.Equals(Field(data, "Name"), filter.Variable, StringComparison.Ordinal) &&
-            (string.IsNullOrEmpty(filter.VariableGroup) || string.Equals(Field(data, "Group"), filter.VariableGroup, StringComparison.Ordinal));
+        => string.Equals(Field(data, "Name"), filter.Variable, StringComparison.Ordinal) && SameVariableOwner(data, filter);
+
+    private static bool SameVariableOwner(JsonElement data, TraceFilter filter)
+    {
+        if (filter.VariableGroupId is { Length: > 0 } id)
+            return string.Equals(GroupIdentity(data), id, StringComparison.Ordinal);
+        // Old recordings lack an ID. Keep their display-name fallback, but do not merge them with identified groups.
+        if (filter.VariableGroupId is not null && GroupIdentity(data).Length != 0) return false;
+        return string.IsNullOrEmpty(filter.VariableGroup) || string.Equals(Field(data, "Group"), filter.VariableGroup, StringComparison.Ordinal);
+    }
+
+    private static string GroupIdentity(JsonElement data)
+        => data.ValueKind == JsonValueKind.Object && data.TryGetProperty("GroupId", out var id) && id.ValueKind == JsonValueKind.String
+            ? id.GetString() ?? "" : "";
 
     public TraceRows Filter(TraceFilter filter, CancellationToken token = default, IProgress<double>? progress = null)
     {
@@ -207,7 +219,7 @@ public sealed class RunTraceIndex
         if (summary.Length == 0) summary = JsonSerializer.Serialize(data);
         if (summary.Length > 500) summary = summary[..500] + "…";
         return new(index, Field(root, "t"), delta, kind, Field(root, "node"), Field(root, "path"), summary, json,
-            Field(data, "Name"), Field(data, "Resource"), IsProblem(kind, data, summary), Field(data, "Group"));
+            Field(data, "Name"), Field(data, "Resource"), IsProblem(kind, data, summary), Field(data, "Group"), GroupIdentity(data));
     }
 
     private static bool IsProblem(string kind, JsonElement data, string text)
