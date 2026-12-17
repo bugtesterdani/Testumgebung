@@ -85,37 +85,8 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         {
             using var stream = _open();
             Write(stream, new { k = "header", format = 1, metadata = Clean(_header), t = Timestamp(DateTimeOffset.Now) });
-            var reason = "abgeschlossen";
-            var lastFlush = Stopwatch.StartNew();
-            while (true)
-            {
-                if (_queue.Reader.TryRead(out var entry))
-                {
-                    if (_bytes >= _limit) { Interlocked.Increment(ref _drops); reason = "Grenze erreicht"; break; }
-                    try { ReportDrops(stream); WriteEntry(stream, entry); }
-                    catch (TraceLimitReachedException) { _sequence--; Interlocked.Increment(ref _drops); reason = "Grenze erreicht"; break; }
-                }
-                else if (_queue.Reader.Completion.IsCompleted) break;
-                else Thread.Sleep(20);
-                if (lastFlush.ElapsedMilliseconds >= 900)
-                {
-                    stream.Flush();
-                    lastFlush.Restart();
-                }
-            }
-            Interlocked.Exchange(ref _closed, 1);
-            _queue.Writer.TryComplete();
-            while (_queue.Reader.TryRead(out _)) Interlocked.Increment(ref _drops);
-            if (reason != "Grenze erreicht")
-            {
-                try
-                {
-                    ReportDrops(stream);
-                    foreach (var (key, count) in _suppressed) Write(stream, new { t = Timestamp(DateTimeOffset.Now), seq = ++_sequence, k = "summarized", key, count }, bounded: true);
-                }
-                catch (TraceLimitReachedException) { _sequence--; reason = "Grenze erreicht"; }
-            }
-            Write(stream, new { k = "footer", t = DateTimeOffset.Now, result = Clean(_result), entries = _sequence, discarded = Interlocked.Read(ref _drops), reason });
+            var reason = Drain(stream);
+            FinishFile(stream, reason);
             stream.Flush();
         }
         catch (Exception ex)
@@ -131,6 +102,53 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
             while (_queue.Reader.TryRead(out _)) { }
             try { _afterClose?.Invoke(); } catch (Exception) { }
         }
+    }
+
+    private string Drain(Stream stream)
+    {
+        var lastFlush = Stopwatch.StartNew();
+        while (true)
+        {
+            if (_queue.Reader.TryRead(out var entry))
+            {
+                if (_bytes >= _limit)
+                {
+                    Interlocked.Increment(ref _drops);
+                    return "Grenze erreicht";
+                }
+                try { ReportDrops(stream); WriteEntry(stream, entry); }
+                catch (TraceLimitReachedException)
+                {
+                    _sequence--;
+                    Interlocked.Increment(ref _drops);
+                    return "Grenze erreicht";
+                }
+            }
+            else if (_queue.Reader.Completion.IsCompleted) return "abgeschlossen";
+            else Thread.Sleep(20);
+            if (lastFlush.ElapsedMilliseconds >= 900)
+            {
+                stream.Flush();
+                lastFlush.Restart();
+            }
+        }
+    }
+
+    private void FinishFile(Stream stream, string reason)
+    {
+        Interlocked.Exchange(ref _closed, 1);
+        _queue.Writer.TryComplete();
+        while (_queue.Reader.TryRead(out _)) Interlocked.Increment(ref _drops);
+        if (reason != "Grenze erreicht")
+        {
+            try
+            {
+                ReportDrops(stream);
+                foreach (var (key, count) in _suppressed) Write(stream, new { t = Timestamp(DateTimeOffset.Now), seq = ++_sequence, k = "summarized", key, count }, bounded: true);
+            }
+            catch (TraceLimitReachedException) { _sequence--; reason = "Grenze erreicht"; }
+        }
+        Write(stream, new { k = "footer", t = Timestamp(DateTimeOffset.Now), result = Clean(_result), entries = _sequence, discarded = Interlocked.Read(ref _drops), reason });
     }
 
     private void ReportFailureToRun()
@@ -149,20 +167,41 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
 
     private void WriteEntry(Stream stream, object entry)
     {
-        if (entry is EngineEvent ev)
-        {
-            var node = ev as NodeEvent;
-            if (ev is TraceUpdated curve && !Allow("curve:" + curve.NodeId + ":" + string.Join(",", curve.Data.Channels.Select(channel => channel.Channel)), ev.Time, 1000)) return;
-            if (ev is LiveOutputReported && !Allow("live:" + node?.NodeId, ev.Time, 100)) return;
-            var key = node is null ? null : $"{node.NodeId}|{node.Path}|{node.Iteration}";
-            double? durationMs = null;
-            if (ev is StepStarted && key is not null) _stepStarts[key] = ev.Time;
-            if (ev is StepCompleted && key is not null && _stepStarts.Remove(key, out var started))
-                durationMs = (ev.Time - started).TotalMilliseconds;
-            Write(stream, new { t = Timestamp(ev.Time), seq = ++_sequence, k = ev.GetType().Name, node = node?.NodeId ?? (ev as Diagnostic)?.NodeId ?? (ev as TraceUpdated)?.NodeId, path = node?.Path ?? (ev as Diagnostic)?.Path ?? (ev as TraceUpdated)?.Path, it = node?.Iteration ?? (ev as Diagnostic)?.Iteration ?? (ev as TraceUpdated)?.Iteration, durationMs, data = Clean(ev) }, bounded: true);
-        }
+        if (entry is EngineEvent ev) WriteEngineEvent(stream, ev);
         else if (entry is RunTraceEntry trace)
             Write(stream, new { t = Timestamp(trace.Time), seq = ++_sequence, k = trace.Kind, node = trace.Node, path = trace.Path, it = trace.Iteration, data = Clean(trace.Payload) }, bounded: true);
+    }
+
+    private void WriteEngineEvent(Stream stream, EngineEvent ev)
+    {
+        if (!AllowEvent(ev)) return;
+        var (node, path, iteration) = EventContext(ev);
+        var durationMs = StepDuration(ev);
+        Write(stream, new { t = Timestamp(ev.Time), seq = ++_sequence, k = ev.GetType().Name, node, path, it = iteration, durationMs, data = Clean(ev) }, bounded: true);
+    }
+
+    private static (string? Node, string? Path, int? Iteration) EventContext(EngineEvent ev) => ev switch
+    {
+        NodeEvent node => (node.NodeId, node.Path, node.Iteration),
+        Diagnostic diagnostic => (diagnostic.NodeId, diagnostic.Path, diagnostic.Iteration),
+        TraceUpdated trace => (trace.NodeId, trace.Path, trace.Iteration),
+        _ => (null, null, null),
+    };
+
+    private bool AllowEvent(EngineEvent ev) => ev switch
+    {
+        TraceUpdated curve => Allow("curve:" + curve.NodeId + ":" + string.Join(",", curve.Data.Channels.Select(channel => channel.Channel)), ev.Time, 1000),
+        LiveOutputReported live => Allow("live:" + live.NodeId, ev.Time, 100),
+        _ => true,
+    };
+
+    private double? StepDuration(EngineEvent ev)
+    {
+        if (ev is not NodeEvent node) return null;
+        var key = $"{node.NodeId}|{node.Path}|{node.Iteration}";
+        if (ev is StepStarted) _stepStarts[key] = ev.Time;
+        if (ev is StepCompleted && _stepStarts.Remove(key, out var started)) return (ev.Time - started).TotalMilliseconds;
+        return null;
     }
 
     private bool Allow(string key, DateTimeOffset time, int milliseconds)
@@ -192,7 +231,13 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
 
     private object CleanString(string text)
     {
-        foreach (var secret in _secrets) text = text.Replace(secret, "***", StringComparison.Ordinal);
+        foreach (var secret in _secrets)
+        {
+            text = text.Replace(secret, "***", StringComparison.Ordinal);
+            var bytes = Encoding.UTF8.GetBytes(secret);
+            text = text.Replace(Convert.ToHexString(bytes), "***", StringComparison.OrdinalIgnoreCase);
+            text = text.Replace(string.Join(" ", bytes.Select(value => value.ToString("X2", System.Globalization.CultureInfo.InvariantCulture))), "***", StringComparison.OrdinalIgnoreCase);
+        }
         return text.Length <= 2000 ? text : new { text = text[..2000], length = text.Length };
     }
 
@@ -200,28 +245,44 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     {
         if (value is null || depth > 12) return null;
         if (value is string text) return CleanString(text);
-        if (value is VariableTraceValue variable && IsSecret(variable.Name))
-            return variable with { Old = "***", New = "***" };
-        if (value is DebugVariable debug && IsSecret(debug.Name)) return debug with { Value = "***" };
-        if (value is CodeDebugVariable code && IsSecret(code.Name)) return code with { Value = "***" };
-        if (value is VariableSnapshot snapshot && IsSecret(snapshot.Name)) return snapshot with { Value = "***" };
-        if (value is DevelopmentEvent development && IsSecret(development.Details))
-            return new { development.User, development.Kind, Details = "***" };
-        if (value is Waveform wave) return new { wave.Channel, wave.Unit, wave.Count,
-            Min = wave.Values.DefaultIfEmpty().Min(), Max = wave.Values.DefaultIfEmpty().Max() };
-        if (value is WaveformSet set) return set.Channels.Select(channel => Clean(channel, depth + 1)).ToArray();
-        if (value is byte[] bytes) return new { hex = Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 256))), length = bytes.Length };
-        var type = value.GetType();
-        if (type.IsPrimitive || type.IsEnum || value is decimal or DateTimeOffset or DateTime or TimeSpan or Guid) return value;
-        if (value is IDictionary dictionary)
-        {
-            var fields = new Dictionary<string, object?>();
-            foreach (DictionaryEntry item in dictionary)
-                if (item.Key is string key) fields[key] = IsSecret(key) ? "***" : Clean(item.Value, depth + 1);
-            return fields;
-        }
+        if (IsScalar(value)) return value;
+        if (value is Waveform or WaveformSet or byte[]) return CleanMeasurement(value, depth);
+        if (value is IDictionary dictionary) return CleanDictionary(dictionary, depth);
         if (value is IEnumerable list) return list.Cast<object?>().Select(item => Clean(item, depth + 1)).ToArray();
-        return value.GetType().GetProperties().Where(property => property.CanRead && property.GetIndexParameters().Length == 0)
-            .ToDictionary(property => property.Name, property => IsSecret(property.Name) ? "***" : Clean(property.GetValue(value), depth + 1));
+        return CleanProperties(MaskNamedValue(value), depth);
     }
+
+    private static bool IsScalar(object value) => value.GetType().IsPrimitive || value.GetType().IsEnum ||
+        value is decimal or DateTimeOffset or DateTime or TimeSpan or Guid;
+
+    private static object MaskNamedValue(object value) => value switch
+    {
+        VariableTraceValue variable when IsSecret(variable.Name) => variable with { Old = "***", New = "***" },
+        DebugVariable debug when IsSecret(debug.Name) => debug with { Value = "***" },
+        CodeDebugVariable code when IsSecret(code.Name) => code with { Value = "***" },
+        VariableSnapshot snapshot when IsSecret(snapshot.Name) => snapshot with { Value = "***" },
+        DevelopmentEvent development when IsSecret(development.Details) => new { development.User, development.Kind, Details = "***" },
+        _ => value,
+    };
+
+    private object CleanMeasurement(object value, int depth) => value switch
+    {
+        Waveform wave => new { wave.Channel, wave.Unit, wave.Count, Min = wave.Values.DefaultIfEmpty().Min(), Max = wave.Values.DefaultIfEmpty().Max() },
+        WaveformSet set => set.Channels.Select(channel => Clean(channel, depth + 1)).ToArray(),
+        byte[] bytes => new { hex = CleanString(Convert.ToHexString(bytes.AsSpan(0, Math.Min(bytes.Length, 256)))), length = bytes.Length },
+        _ => throw new ArgumentException("Unbekannter Messwerttyp.", nameof(value)),
+    };
+
+    private Dictionary<string, object?> CleanDictionary(IDictionary dictionary, int depth)
+    {
+        var fields = new Dictionary<string, object?>();
+        foreach (DictionaryEntry item in dictionary)
+            if (item.Key is string key) fields[key] = IsSecret(key) ? "***" : Clean(item.Value, depth + 1);
+        return fields;
+    }
+
+    private Dictionary<string, object?> CleanProperties(object value, int depth) => value.GetType().GetProperties()
+        .Where(property => property.CanRead && property.GetIndexParameters().Length == 0)
+        .ToDictionary(property => property.Name, property => IsSecret(property.Name) ? "***" : Clean(property.GetValue(value), depth + 1));
+
 }

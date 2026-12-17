@@ -48,11 +48,12 @@ public class RunTraceTests
         using var stream = new MemoryStream();
         using var recorder = new RunTraceRecorder(() => stream, new { Program = "demo" }, secrets: ["private-value"]);
         RunTrace.Record(recorder, "variable", new VariableTraceValue("root", "Password", "String", "old-value", "new-value", null));
-        RunTrace.Record(recorder, "device", new { Text = "send private-value" });
+        RunTrace.Record(recorder, "device", new { Text = "send private-value", Hex = Convert.ToHexString(Encoding.UTF8.GetBytes("private-value")) });
         recorder.Complete("PASS");
         Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
         var text = Encoding.UTF8.GetString(stream.ToArray());
         Assert.DoesNotContain("private-value", text);
+        Assert.DoesNotContain(Convert.ToHexString(Encoding.UTF8.GetBytes("private-value")), text);
         Assert.DoesNotContain("old-value", text);
         Assert.DoesNotContain("new-value", text);
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -248,6 +249,97 @@ public class RunTraceTests
             }
         }
         finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Shared_scpi_session_records_only_own_commands_and_no_background_query()
+    {
+        using var session = new Testumgebung.Instruments.ScpiSession("shared", () => new SimulatedWire()) { CheckErrors = false };
+        using var aStream = new MemoryStream();
+        using var bStream = new MemoryStream();
+        using var aRecorder = new RunTraceRecorder(() => aStream, new { Station = "A" });
+        using var bRecorder = new RunTraceRecorder(() => bStream, new { Station = "B" });
+        TestRun Create(string command, RunTraceRecorder recorder)
+        {
+            var step = new StepDefinition("query", "query", new DelegateAction(async ctx =>
+            {
+                await session.QueryAsync(command, ctx.CancellationToken);
+                return StepOutcome.Pass();
+            }));
+            var run = new TestRun(Test(Group("loop").Add(step)), new() { Trace = recorder });
+            recorder.Attach(run);
+            return run;
+        }
+        var a = Create("A?", aRecorder);
+        var b = Create("B?", bRecorder);
+        await Task.WhenAll(a.RunAsync(), b.RunAsync()).WaitAsync(TimeSpan.FromSeconds(2));
+        await session.QueryAsync("HEARTBEAT?");
+        aRecorder.Complete("PASS");
+        bRecorder.Complete("PASS");
+        Assert.True(aRecorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        Assert.True(bRecorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        var first = Encoding.UTF8.GetString(aStream.ToArray());
+        var second = Encoding.UTF8.GetString(bStream.ToArray());
+        Assert.Contains("A?", first);
+        Assert.DoesNotContain("B?", first);
+        Assert.Contains("B?", second);
+        Assert.DoesNotContain("A?", second);
+        Assert.DoesNotContain("HEARTBEAT?", first);
+        Assert.DoesNotContain("HEARTBEAT?", second);
+    }
+
+    [Fact]
+    public async Task Debugger_variable_change_contains_user_and_paused_node()
+    {
+        var sink = new CollectingSink();
+        var debug = new DebugController();
+        var run = new TestRun(Test(Group("loop").Var("value", VarType.Int, 0).Add(Steps.Rate("pause", ResultRating.Pass))),
+            new() { Trace = sink, Debugger = debug });
+        debug.SetBreakpoint("pause");
+        var paused = run.WaitFor<Paused>();
+        var task = run.RunAsync();
+        await paused.WaitAsync(TimeSpan.FromSeconds(2));
+        debug.SetVariable("value", "3", "Dani");
+        debug.Continue();
+        await task.WaitAsync(TimeSpan.FromSeconds(2));
+        var entry = Assert.Single(sink.Entries, entry => entry.Kind == "variable");
+        Assert.Equal("pause", entry.Node);
+        Assert.Equal("Dani", Assert.IsType<VariableTraceValue>(entry.Payload).User);
+    }
+
+    [Fact]
+    public void Measurement_values_are_summarized_and_large_text_is_bounded()
+    {
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => stream, new { Program = "measure" });
+        var wave = new Waveform("U", "V", 100, DateTimeOffset.UnixEpoch, new double[] { 1, 2, 3 });
+        RunTrace.Record(recorder, "wave", new WaveformSet([wave]));
+        RunTrace.Record(recorder, "text", new string('x', 2100));
+        RunTrace.Record(recorder, "binary", new byte[300]);
+        RunTrace.Record(recorder, "snapshot", new VariableSnapshot("token", VarType.String, "hidden-secret", "root"));
+        RunTrace.Record(recorder, "snapshot", new DebugVariable("password", "password", VarType.String, "hidden-secret", "root"));
+        RunTrace.Record(recorder, "snapshot", new CodeDebugVariable("pin", "hidden-secret"));
+        RunTrace.Record(recorder, "developer", new DevelopmentEvent("Dani", "Variable geändert", "token=hidden-secret") { RunId = "trace", Time = DateTimeOffset.UtcNow });
+        recorder.Complete("PASS");
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        var text = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.DoesNotContain("Samples", text);
+        Assert.Contains("\"Min\":1", text);
+        Assert.Contains("\"Max\":3", text);
+        Assert.Contains("\"length\":2100", text);
+        Assert.Contains("\"length\":300", text);
+        Assert.DoesNotContain(new string('x', 2001), text);
+        Assert.DoesNotContain("hidden-secret", text);
+    }
+
+    private sealed class SimulatedWire : Testumgebung.Instruments.IInstrumentIo
+    {
+        public string Resource => "shared";
+        public Task WriteAsync(byte[] data, TimeSpan timeout, CancellationToken ct) => Task.CompletedTask;
+        public Task<Testumgebung.Instruments.IoChunk> ReadAsync(TimeSpan timeout, CancellationToken ct)
+            => Task.FromResult(new Testumgebung.Instruments.IoChunk(Encoding.ASCII.GetBytes("12.5\n"), true));
+        public Task ClearAsync(CancellationToken ct) => Task.CompletedTask;
+        public void Dispose() { }
     }
 
     private sealed class CollectingSink : IRunTraceSink

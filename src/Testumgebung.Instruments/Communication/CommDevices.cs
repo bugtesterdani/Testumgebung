@@ -44,6 +44,11 @@ public abstract class CommDevice : IInstrumentDriver
         while (_log.Count > 400) _log.TryDequeue(out _);
     }
 
+    protected void TraceBytes(string direction, ReadOnlySpan<byte> data)
+    {
+        if (RunTrace.Current is { } trace) RunTrace.Record(trace, "deviceBinary", new { Resource, Device = Name, Direction = direction, Hex = Convert.ToHexString(data[..Math.Min(256, data.Length)]), Length = data.Length });
+    }
+
     public abstract IReadOnlyList<InstrumentChannel> Channels { get; }
 
     /// <summary>Kanalnamen sind bei Kommunikationsgeräten frei (Modbus: Adresse); Standard: jeder Name.</summary>
@@ -187,6 +192,7 @@ public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurable
         {
             await _transport.OpenAsync(cancellationToken).ConfigureAwait(false);
             Trace("→", CommText.Trace(data.Span));
+            TraceBytes("→", data.Span);
             await _transport.WriteAsync(data, cancellationToken).ConfigureAwait(false);
             return 0;
         }, cancellationToken).ConfigureAwait(false);
@@ -199,6 +205,7 @@ public sealed class StreamDevice : CommDevice, IByteStreamAdapter, IConfigurable
             {
                 var data = await _receiver.ReceiveAsync(rule, cancellationToken).ConfigureAwait(false);
                 Trace("←", CommText.Trace(data));
+                TraceBytes("←", data);
                 return data;
             }
             catch (CommunicationTimeoutException ex)
@@ -488,6 +495,7 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapt
         byte[] frame = [.. U16(id), 0, 0, .. U16(pdu.Length + 1), unit, .. pdu];
         _receiver.Discard();
         Trace("→", CommText.Format(frame, hex: true));
+        TraceBytes("→", frame);
         await _transport.WriteAsync(frame, ct).ConfigureAwait(false);
         var deadline = DateTime.UtcNow + _timeout;
         while (true)
@@ -499,6 +507,7 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapt
             if (length is < 2 or > 254) throw new CommunicationException($"Modbus TCP: ungültige Länge {length}.");
             var body = await _receiver.ReceiveAsync(new ReceiveRule(null, length - 1, _timeout), ct).ConfigureAwait(false);
             Trace("←", CommText.Format([.. header, .. body], hex: true));
+            if (RunTrace.Current is not null) TraceBytes("←", [.. header, .. body]);
             var rid = (ushort)((header[0] << 8) | header[1]);
             if (rid != id || header[6] != unit) continue; // verspätete Antwort einer früheren Anfrage
             return Pdu(function, body);
@@ -514,6 +523,7 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapt
         byte[] frame = [.. body, (byte)crc, (byte)(crc >> 8)];
         _receiver.Discard();
         Trace("→", CommText.Format(frame, hex: true));
+        TraceBytes("→", frame);
         await _transport.WriteAsync(frame, ct).ConfigureAwait(false);
         if (unit == 0)
         {
@@ -535,6 +545,7 @@ public sealed class ModbusDevice : CommDevice, IModbusAdapter, IPreemptibleAdapt
             var tail = await _receiver.ReceiveAsync(new ReceiveRule(null, rest, _timeout), ct).ConfigureAwait(false);
             byte[] response = [.. head, .. tail];
             Trace("←", CommText.Format(response, hex: true));
+            TraceBytes("←", response);
             var received = (ushort)(response[^2] | (response[^1] << 8));
             if (Crc16(response.AsSpan(0, response.Length - 2)) != received) throw new CommunicationException("Modbus RTU: Prüfsummenfehler (CRC).");
             if (response[0] != unit) throw new CommunicationException($"Modbus RTU: Antwort von Unit {response[0]} statt {unit}.");
