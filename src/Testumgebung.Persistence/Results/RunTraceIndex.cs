@@ -154,7 +154,7 @@ public sealed class RunTraceIndex
     }
 
     private static bool SameVariable(JsonElement data, TraceFilter filter)
-        => string.Equals(Field(data, "Name"), filter.Variable, StringComparison.OrdinalIgnoreCase) &&
+        => string.Equals(Field(data, "Name"), filter.Variable, StringComparison.Ordinal) &&
             (string.IsNullOrEmpty(filter.VariableGroup) || string.Equals(Field(data, "Group"), filter.VariableGroup, StringComparison.Ordinal));
 
     public TraceRows Filter(TraceFilter filter, CancellationToken token = default, IProgress<double>? progress = null)
@@ -219,7 +219,20 @@ public sealed class RunTraceIndex
 public sealed class TraceRows(RunTraceIndex index, int[]? selected) : IList
 {
     public int Count => selected?.Length ?? index.Count;
-    public object? this[int item] { get => index.Row(selected?[item] ?? item); set => throw new NotSupportedException(); }
+    public event Action<string>? ReadFailed;
+    public object? this[int item] { get => ReadRow(selected?[item] ?? item); set => throw new NotSupportedException(); }
+
+    private TraceRow ReadRow(int rowIndex)
+    {
+        try { return index.Row(rowIndex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Lazy access happens on the UI thread, outside the viewer's background-work error handler.
+            var message = "Aufzeichnungsdatei nicht verfügbar: " + ex.Message;
+            ReadFailed?.Invoke(message);
+            return new(rowIndex, "", "", "Datei nicht verfügbar", "", "", message, "", "", "", false);
+        }
+    }
     public bool IsReadOnly => true;
     public bool IsFixedSize => true;
     public bool IsSynchronized => false;
