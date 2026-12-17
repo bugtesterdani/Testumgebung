@@ -59,6 +59,52 @@ public sealed class FlightRecorderTests
         Assert.Equal(0, suppressed);
     }
 
+    [Fact]
+    public async Task Suppressed_count_is_written_to_next_snapshot_and_failed_writer_is_isolated()
+    {
+        var time = new ManualTime();
+        var rate = new FlightRecorderRateLimit(time);
+        for (var i = 0; i < 20; i++) Assert.True(rate.TryReserve(out _));
+        var failure = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        string? headerJson = null;
+        var flight = new FlightRecorder(3, rate, new StationSetup(), "diagnose", "run", new { },
+            log: error => failure.TrySetResult(error), write: (_, header, _) =>
+            {
+                headerJson = JsonSerializer.Serialize(header);
+                throw new IOException("Datenträger voll");
+            });
+        Assert.Null(flight.Capture("unterdrückt", new { }));
+        time.Now += TimeSpan.FromHours(1);
+        Assert.NotNull(flight.Capture("neuer Vorfall", new { }));
+        Assert.IsType<IOException>(await failure.Task.Within());
+        Assert.Contains("\"UnterdrueckteDateien\":1", headerJson);
+        flight.Close();
+        Assert.Null(flight.Capture("beendet", new { }));
+    }
+
+    [Fact]
+    public async Task Export_keeps_only_recent_entries_and_masks_secrets_with_A1_writer()
+    {
+        var dir = Directory.CreateTempSubdirectory("flight-mask-");
+        try
+        {
+            var flight = new FlightRecorder(3, new(), new StationSetup(), dir.FullName, "run", new { });
+            flight.Record(new(DateTimeOffset.Now, "note", null, null, 0, "oldest"));
+            flight.Record(new(DateTimeOffset.Now, "note", null, null, 0, "recent"));
+            flight.Record(new(DateTimeOffset.Now, "variable", null, null, 0,
+                new VariableTraceValue("root", "Password", "String", "secret-old", "secret-new", null)));
+            Assert.NotNull(flight.Capture("ERROR", new { }));
+            flight.Close();
+            var json = await WaitForFile(dir.FullName);
+            Assert.DoesNotContain("oldest", json);
+            Assert.Contains("recent", json);
+            Assert.DoesNotContain("secret-old", json);
+            Assert.DoesNotContain("secret-new", json);
+            Assert.Contains("***", json);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
     private static TestDefinition Dut(ResultRating rating)
     {
         var dut = Group("dut").Var("Kennung", VarType.String, "SN").Add(Steps.Rate("check", rating));
@@ -242,8 +288,10 @@ public sealed class FlightRecorderTests
         // Warm both paths; measure actual engine runs without physical hardware or diagnostic writes.
         await Measure(1000, false);
         await Measure(1000, true);
-        var baseline = await Measure(100_000, false);
-        var enabled = await Measure(100_000, true);
+        var samples = new List<(TimeSpan Baseline, TimeSpan Enabled)>();
+        for (var i = 0; i < 5; i++) samples.Add((await Measure(100_000, false), await Measure(100_000, true)));
+        var baseline = samples.Select(sample => sample.Baseline).Order().ElementAt(2);
+        var enabled = samples.Select(sample => sample.Enabled).Order().ElementAt(2);
         BenchmarkOutput($"Flugschreiber-Messung 100000 Variablenänderungen: aus={baseline.TotalMilliseconds:F3} ms; an={enabled.TotalMilliseconds:F3} ms; Differenz={(enabled - baseline).TotalMilliseconds:F3} ms");
         Assert.True(enabled > TimeSpan.Zero);
         Assert.True(baseline > TimeSpan.Zero);
@@ -254,8 +302,10 @@ public sealed class FlightRecorderTests
     {
         await MeasureExample(false);
         await MeasureExample(true);
-        var baseline = await MeasureExample(false);
-        var enabled = await MeasureExample(true);
+        var samples = new List<((TimeSpan Elapsed, RunStatus Status) Baseline, (TimeSpan Elapsed, RunStatus Status) Enabled)>();
+        for (var i = 0; i < 5; i++) samples.Add((await MeasureExample(false), await MeasureExample(true)));
+        var baseline = samples.Select(sample => sample.Baseline).OrderBy(sample => sample.Elapsed).ElementAt(2);
+        var enabled = samples.Select(sample => sample.Enabled).OrderBy(sample => sample.Elapsed).ElementAt(2);
         Assert.Equal(baseline.Status, enabled.Status);
         Assert.NotEqual(ResultRating.Error, enabled.Status.Rating);
         BenchmarkOutput($"Flugschreiber-Messung AC-Beispiel: aus={baseline.Elapsed.TotalMilliseconds:F3} ms; an={enabled.Elapsed.TotalMilliseconds:F3} ms; Differenz={(enabled.Elapsed - baseline.Elapsed).TotalMilliseconds:F3} ms");
