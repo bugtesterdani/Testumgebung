@@ -64,6 +64,7 @@ public static class ScenarioRunner
         op.Run = run;
         using var views = new ScenarioViews(scenario, run, problems);
         run.EventRaised += views.Handle;
+        run.OperatorViewWaiting += views.Schedule;
 
         var starts = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
         run.EventRaised += engineEvent =>
@@ -102,6 +103,7 @@ public static class ScenarioRunner
         }
         await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
         run.EventRaised -= views.Handle;
+        run.OperatorViewWaiting -= views.Schedule;
         await views.FinishAsync().ConfigureAwait(false);
 
         string output;
