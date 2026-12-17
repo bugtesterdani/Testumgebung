@@ -5,13 +5,15 @@ using System.Windows.Controls;
 using Microsoft.Win32;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine;
+using Testumgebung.Presentation.ViewModels;
 
 namespace Testumgebung.Desktop.Views;
 
 /// <summary>Developer-only renderer with synthetic data; no station, devices or run are attached.</summary>
 public sealed class OperatorViewPreviewWindow : Window
 {
-    private readonly WebViewOperatorHost _host;
+    private readonly IOperatorViewHost _host;
+    private readonly Queue<long> _messages = new();
     private readonly TextBox _input = new() { Text = "{\"auftrag\":\"DEMO\"}", MinWidth = 250 };
     private readonly TextBox _log = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = 110 };
     private readonly OperatorViewDefinition _definition;
@@ -23,7 +25,7 @@ public sealed class OperatorViewPreviewWindow : Window
     private bool _ready;
     private bool _handlesPrompts;
 
-    public OperatorViewPreviewWindow(OperatorViewDefinition definition)
+    public OperatorViewPreviewWindow(OperatorViewDefinition definition, Func<ContentControl, IOperatorViewHost>? createHost = null)
     {
         _definition = definition;
         Title = $"Entwickler-Vorschau · {definition.Name}";
@@ -40,7 +42,7 @@ public sealed class OperatorViewPreviewWindow : Window
         DockPanel.SetDock(_log, Dock.Bottom); panel.Children.Add(_log);
         var surface = new ContentControl();
         panel.Children.Add(surface); Content = panel;
-        _host = new WebViewOperatorHost(surface);
+        _host = createHost?.Invoke(surface) ?? new WebViewOperatorHost(surface);
         _host.MessageReceived += (_, e) => Receive(e.Json);
         _host.Failed += (_, e) => Log("Rendererfehler: " + e);
         Loaded += async (_, _) => await OpenAsync();
@@ -100,7 +102,7 @@ public sealed class OperatorViewPreviewWindow : Window
 
     private void Receive(string json)
     {
-        if (System.Text.Encoding.UTF8.GetByteCount(json) > OperatorViewInbox.MaximumBytes) { Log("Nachricht zu groß."); return; }
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > OperatorViewInbox.MaximumBytes || !AcceptRate()) { Log("Nachrichtengröße oder Rate überschritten."); return; }
         Log(json);
         try
         {
@@ -113,9 +115,19 @@ public sealed class OperatorViewPreviewWindow : Window
         catch (InvalidOperationException ex) { Log(ex.Message); }
     }
 
+    private bool AcceptRate()
+    {
+        var now = Environment.TickCount64;
+        while (_messages.TryPeek(out var oldest) && now - oldest >= 1000) _messages.Dequeue();
+        if (_messages.Count >= OperatorViewInbox.MaximumPerSecond) return false;
+        _messages.Enqueue(now);
+        return true;
+    }
+
     private void Handle(JsonElement root)
     {
-        switch (root.GetProperty("kind").GetString())
+        if (!root.TryGetProperty("kind", out var kind) || kind.ValueKind != JsonValueKind.String) return;
+        switch (kind.GetString())
         {
             case "ready":
                 _ready = true;
@@ -134,18 +146,20 @@ public sealed class OperatorViewPreviewWindow : Window
 
     private void Answer(JsonElement root)
     {
-        var ok = _handlesPrompts && _prompts.GetArrayLength() > 0 &&
-            root.TryGetProperty("promptId", out var id) && id.GetString() == "preview" &&
-            root.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString());
+        var ok = _handlesPrompts && _prompts.GetArrayLength() > 0 && ValidAnswer(root);
         Reply(root, new { ok, fehler = ok ? null : "Offener Dialog und Text erforderlich." });
         if (!ok) return;
         _prompts = JsonSerializer.SerializeToElement(Array.Empty<object>());
         Send("prompt", _prompts);
     }
 
+    private static bool ValidAnswer(JsonElement root)
+        => root.TryGetProperty("promptId", out var id) && id.ValueKind == JsonValueKind.String && id.GetString() == "preview" &&
+           root.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString());
+
     private void Reply(JsonElement root, object data)
     {
-        if (root.TryGetProperty("id", out var id))
+        if (root.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String)
             _host.SendJson(JsonSerializer.Serialize(new { v = 1, kind = "reply", id = id.GetString(), data }));
     }
 
