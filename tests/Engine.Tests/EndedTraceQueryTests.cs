@@ -4,6 +4,8 @@ using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Persistence;
 using Testumgebung.Persistence.Releases;
+using Testumgebung.Persistence.Results;
+using System.Text;
 using static Testumgebung.Engine.Tests.Kit;
 
 namespace Testumgebung.Engine.Tests;
@@ -22,8 +24,17 @@ public sealed class EndedTraceQueryTests
             Start("start", (TraceBlocks.TargetEnabledParameter, "true"), ("ZielbandMin", "8"), ("ZielbandMax", "9")),
             Point("seed"), repeat, Steps.Rate("dut-tail", ResultRating.Pass));
         dut.ExitGroup = Group("exit").Add(Block(TraceBlocks.Stop, "cleanup"));
-        var run = new TestRun(Test(Group("loop").Add(dut)), new TestRunOptions { Clock = new VirtualClock() });
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => stream, new { Program = "Messpunkt ergänzen" });
+        var run = new TestRun(Test(Group("loop").Add(dut)), new TestRunOptions { Clock = new VirtualClock(), Trace = recorder });
+        recorder.Attach(run);
         var result = await run.RunAsync().Within();
+        recorder.Complete(result);
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        var trace = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Contains("GroupIterationStarted", trace);
+        Assert.Contains("stabiles Zielband wurde nicht erreicht", trace);
+        Assert.Contains("Wiederholung", trace);
         Assert.Equal(ResultRating.Error, result.Rating);
         Assert.False(result.OperatorAbort);
         Assert.Equal(new[] { ResultRating.NResult, ResultRating.Error, ResultRating.Error }, run.Steps("point").Select(s => s.Rating));

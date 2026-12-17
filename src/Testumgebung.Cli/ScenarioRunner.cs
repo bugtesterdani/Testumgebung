@@ -20,7 +20,7 @@ namespace Testumgebung.Cli;
 public static class ScenarioRunner
 {
     /// <summary>Simuliert das Szenario mit dem (bereits geprüften) Projekt und trägt die Prüfpunkte in den Bericht ein.</summary>
-    public static async Task RunAsync(Scenario scenario, TestProject project, ICodeRuntime runtime, Report report, bool printTrace)
+    public static async Task RunAsync(Scenario scenario, TestProject project, ICodeRuntime runtime, Report report, bool printTrace, string? recording = null)
     {
         var suite = $"{ProjectChecks.SuiteName(scenario.SourcePath)} ({scenario.Name})";
         var viewErrors = ScenarioViews.CheckProject(scenario, project.Definition).ToArray();
@@ -52,15 +52,19 @@ public static class ScenarioRunner
 
         var op = new ScenarioOperator(scenario, problems, trace);
         var emergencyStations = new StationCoordinator(StationSetup.Default(project, ["Simulation"]), new Testumgebung.Hardware.ResourceManager());
+        var runId = Guid.NewGuid().ToString("N");
+        using var recorder = CreateRecorder(recording, scenario, project, runId);
         var run = new TestRun(project.Definition, new TestRunOptions
         {
+            Trace = recorder,
             Hardware = registry,
             Operator = op,
             CodeRuntime = runtime,
             StationName = "Simulation",
             Clock = scenario.RealTime ? SystemClock.Instance : new VirtualClock(),
             EmergencyRegistry = emergencyStations.EmergencyRuns, ProcessCatalog = emergencyStations.Processes,
-        }, runId: "Szenario");
+        }, runId: runId);
+        recorder?.Attach(run);
         op.Run = run;
         using var views = new ScenarioViews(scenario, run, problems);
         run.EventRaised += views.Handle;
@@ -78,14 +82,61 @@ public static class ScenarioRunner
             }
         };
 
-        RunStatus? status = null;
+        var status = await RunScenarioWithEmergencyAsync(run, scenario, emergencyStations, runtime, trace, problems).ConfigureAwait(false);
+        run.EventRaised -= views.Handle;
+        run.OperatorViewWaiting -= views.Schedule;
+        await views.FinishAsync().ConfigureAwait(false);
+
+        ReportRun(report, suite, trace, problems, status, printTrace);
+        FinishRecording(recorder, status, recording, Console.Error, TimeSpan.FromSeconds(2));
+        Compare(scenario, suite, run.Events, status, report);
+        views.Compare(suite, report);
+    }
+
+    /// <summary>Nur nach Abschluss der Simulation und Notabschaltung: bounded wait, ohne den CLI-Exitcode zu ändern.</summary>
+    internal static void FinishRecording(Testumgebung.Persistence.Results.RunTraceRecorder? recorder, RunStatus? status,
+        string? recording, TextWriter warnings, TimeSpan timeout)
+    {
+        if (recorder is null) return;
+        recorder.Complete(status);
+        if (!recorder.WaitForClose(timeout))
+            warnings.WriteLine($"Warnung: Ablaufaufzeichnung „{recording}“ konnte innerhalb des Zeitlimits nicht vollständig geschlossen werden. Beim Beenden der CLI kann die Datei unvollständig sein (fehlende Einträge oder Fußzeile). Das Szenarioergebnis bleibt unverändert.");
+    }
+
+    private static async Task<RunStatus?> RunScenarioWithEmergencyAsync(TestRun run, Scenario scenario, StationCoordinator emergencyStations,
+        ICodeRuntime runtime, StringBuilder trace, ConcurrentQueue<string> problems)
+    {
         using var emergencyTimer = new ManualResetEventSlim();
         var emergency = StartEmergencyScenario(scenario, emergencyStations, runtime, trace, emergencyTimer, out var timerThread);
+        var status = await RunWithTimeoutAsync(run, scenario.TimeoutSeconds, problems).ConfigureAwait(false);
+        await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
+        return status;
+    }
+
+    private static void ReportRun(Report report, string suite, StringBuilder trace, ConcurrentQueue<string> problems, RunStatus? status, bool printTrace)
+    {
+        string output;
+        lock (trace) output = trace.ToString();
+        if (printTrace) Console.Write(output);
+        if (problems.IsEmpty && status is not null) report.Pass(suite, "Lauf", status.ToString(), output);
+        else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
+    }
+
+    private static Testumgebung.Persistence.Results.RunTraceRecorder? CreateRecorder(string? recording, Scenario scenario, TestProject project, string runId)
+        => recording is null ? null : new Testumgebung.Persistence.Results.RunTraceRecorder(() =>
+        {
+            var full = Path.GetFullPath(recording);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            return new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read);
+        }, new { AppVersion = typeof(ScenarioRunner).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName, Station = "Simulation", Program = scenario.ProjectPath, Version = project.Definition.Version, ReleaseId = (string?)null, Hash = (string?)null, RunId = runId, User = Environment.UserName, Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
+
+    private static async Task<RunStatus?> RunWithTimeoutAsync(TestRun run, double timeoutSeconds, ConcurrentQueue<string> problems)
+    {
         var task = Task.Run(run.RunAsync);
-        var finished = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(scenario.TimeoutSeconds))).ConfigureAwait(false);
+        var finished = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds))).ConfigureAwait(false);
         if (finished != task)
         {
-            problems.Enqueue($"Lauf nach {scenario.TimeoutSeconds} s nicht beendet – Werkerabbruch ausgelöst.");
+            problems.Enqueue($"Lauf nach {timeoutSeconds} s nicht beendet – Werkerabbruch ausgelöst.");
             run.RequestAbort();
             if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false) != task)
             {
@@ -95,25 +146,13 @@ public static class ScenarioRunner
         }
         if (task.IsCompletedSuccessfully)
         {
-            status = task.Result;
+            return task.Result;
         }
-        else if (task.IsFaulted)
+        if (task.IsFaulted)
         {
             problems.Enqueue("Lauf abgebrochen: " + task.Exception!.GetBaseException().Message);
         }
-        await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
-        run.EventRaised -= views.Handle;
-        run.OperatorViewWaiting -= views.Schedule;
-        await views.FinishAsync().ConfigureAwait(false);
-
-        string output;
-        lock (trace) output = trace.ToString();
-        if (printTrace) Console.Write(output);
-        if (problems.IsEmpty && status is not null) report.Pass(suite, "Lauf", status.ToString(), output);
-        else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
-
-        Compare(scenario, suite, run.Events, status, report);
-        views.Compare(suite, report);
+        return null;
     }
 
     private static async Task FinishEmergencyScenarioAsync(EmergencyStop? emergency, ManualResetEventSlim timer, Thread? timerThread, ConcurrentQueue<string> problems)

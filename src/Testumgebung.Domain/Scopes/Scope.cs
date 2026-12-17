@@ -51,7 +51,19 @@ public sealed class Variable
     {
         if (IsReadOnly) throw new InvalidOperationException($"Systemvariable '{Name}' ist schreibgeschützt.");
         var coerced = TypedValue.Coerce(value, Type);
-        lock (Owner.SyncRoot) _value = coerced;
+        if (Owner.Trace is not { } trace)
+        {
+            lock (Owner.SyncRoot) _value = coerced;
+            return;
+        }
+        object previous;
+        lock (Owner.SyncRoot)
+        {
+            previous = _value;
+            _value = coerced;
+        }
+        if (!Equals(previous, coerced))
+            RunTrace.Record(trace, "variable", new VariableTraceValue(Owner.GroupName, Name, Type.ToString(), previous, coerced, RunTrace.User));
     }
 }
 
@@ -87,9 +99,11 @@ public sealed class Scope : IValueResolver
         GroupName = groupName;
         GroupId = groupId;
         Parent = parent;
+        Trace = parent?.Trace ?? RunTrace.Current;
         IsInterfaceBoundary = isInterfaceBoundary;
     }
 
+    public IRunTraceSink? Trace { get; set; }
     public string Id { get; }
     public string GroupName { get; }
     public string? GroupId { get; }

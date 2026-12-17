@@ -131,10 +131,17 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
     /// <summary>Letzte Befehle und Antworten (Treiberprotokoll für die Diagnose).</summary>
     public IReadOnlyList<string> Log => _log.ToArray();
 
+    private void RecordBlock(string direction, ReadOnlySpan<byte> data, int length)
+    {
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace)
+            Testumgebung.Contracts.RunTrace.Record(trace, "deviceBinary", new { Resource = Testumgebung.Contracts.RunTrace.Resource ?? Resource, Device = Testumgebung.Contracts.RunTrace.Device ?? Resource, Direction = direction, Hex = Convert.ToHexString(data[..Math.Min(256, data.Length)]), Length = length });
+    }
+
     public event Action<string>? Logged;
 
     private void Note(string line)
     {
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace) Testumgebung.Contracts.RunTrace.Record(trace, "device", new { Resource = Testumgebung.Contracts.RunTrace.Resource ?? Resource, Device = Testumgebung.Contracts.RunTrace.Device ?? Resource, Direction = line.Length > 0 ? line[..1] : "", Text = line });
         _log.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {line}");
         while (_log.Count > 300) _log.TryDequeue(out _);
         Logged?.Invoke(line);
@@ -196,6 +203,7 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
         {
             await PrepareAsync(ct).ConfigureAwait(false);
             Note($"→ {prefix}#{digits.Length}{digits}<{block.Length} Bytes>");
+            RecordBlock("→", block, block.Length);
             await Guard(() => Io.WriteAsync(message, Timeout, ct)).ConfigureAwait(false);
             if (CheckErrors) await ThrowOnErrorsAsync(prefix + "<Block>", ct).ConfigureAwait(false);
         }
@@ -301,6 +309,7 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
             var reply = await ReceiveAsync(timeout ?? Timeout, ct).ConfigureAwait(false);
             var (offset, length) = BlockBounds(reply) ?? throw new InstrumentException($"{command}: kein IEEE-Block in der Antwort.");
             Note($"← #<{length} Bytes>");
+            RecordBlock("←", reply.AsSpan(offset, length), length);
             return reply[offset..(offset + length)];
         }
         finally
@@ -322,6 +331,7 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
             var header = new List<byte>(11);
             int? length = null;
             var remaining = 0;
+            var prefix = Testumgebung.Contracts.RunTrace.Current is null ? null : new List<byte>(256);
             while (true)
             {
                 var chunk = await Io.ReadAsync(timeout ?? Timeout, ct).ConfigureAwait(false);
@@ -331,11 +341,13 @@ public sealed class ScpiSession : IDisposable, Testumgebung.Contracts.IPreemptib
                 if (length is not null)
                 {
                     var count = Math.Min(remaining, chunk.Data.Length - offset);
+                    if (prefix is not null && prefix.Count < 256)
+                        prefix.AddRange(chunk.Data.AsSpan(offset, Math.Min(count, 256 - prefix.Count)).ToArray());
                     if (count > 0) append(chunk.Data.AsMemory(offset, count));
                     remaining -= count;
                     offset += count;
                     if (remaining == 0 && (chunk.End || (offset < chunk.Data.Length && chunk.Data[^1] == '\n')))
-                    { Note($"← #<{length} Bytes, blockweise>"); return; }
+                    { Note($"← #<{length} Bytes, blockweise>"); if (prefix is not null) RecordBlock("←", prefix.ToArray(), length.Value); return; }
                 }
                 if (chunk.End) throw new InstrumentException("IEEE-Block abgeschnitten.");
             }

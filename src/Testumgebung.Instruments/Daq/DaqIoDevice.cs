@@ -58,6 +58,7 @@ public sealed class DaqIoDevice : IInstrumentDriver, IPreemptibleAdapter, IChann
 
     private void Note(string message)
     {
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace) Testumgebung.Contracts.RunTrace.Record(trace, "device", new { Resource, Device = Name, Text = message });
         lock (_logGate)
         {
             if (_log.Count == LogCapacity) _log.Dequeue();

@@ -359,6 +359,7 @@ public sealed class DaqmxDevice : IInstrumentDriver, IWaveformAdapter, IWaveform
 
     private void Note(string text)
     {
+        if (Testumgebung.Contracts.RunTrace.Current is { } trace) Testumgebung.Contracts.RunTrace.Record(trace, "device", new { Resource, Device = Name, Text = text });
         lock (_log)
         {
             _log.Add($"{DateTime.Now:HH:mm:ss.fff} {text}");

@@ -16,6 +16,7 @@ namespace Testumgebung.Engine;
 
 public sealed class TestRunOptions
 {
+    public IRunTraceSink? Trace { get; init; }
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
     public StepLimitOptions StepLimit { get; init; } = new();
     public EmergencyStopOptions EmergencyStop { get; init; } = new();
@@ -182,6 +183,7 @@ public sealed partial class TestRun
 
     private async Task<RunStatus> RunCoreAsync()
     {
+        using var trace = Options.Trace is { } sink ? RunTrace.Enter(sink, () => Clock.Now) : null;
         var diagnostics = Definition.Validate();
         if (diagnostics.Count > 0)
             throw new InvalidOperationException("Ablauf ungültig: " + string.Join(" ", diagnostics));
@@ -231,8 +233,10 @@ public sealed partial class TestRun
 
     private async Task<TargetedExecutionResult> ExecuteStepTargetedCoreAsync(string stepId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        using var trace = Options.Trace is { } sink ? RunTrace.Enter(sink, () => Clock.Now) : null;
         CheckEmergencyAccess();
         if (Definition.Find(stepId) is not StepDefinition step) throw new KeyNotFoundException($"Schritt '{stepId}' nicht gefunden.");
+        using var traceNode = Options.Trace is null ? null : RunTrace.EnterNode(stepId, PathOf(stepId), 1);
         if (Definition.IsDisabled(stepId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var scope = BuildDebugContext(stepId, context);
         MarkDevelopmentRun();
@@ -249,8 +253,10 @@ public sealed partial class TestRun
 
     private async Task<TargetedExecutionResult> ExecuteGroupTargetedCoreAsync(string groupId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        using var trace = Options.Trace is { } sink ? RunTrace.Enter(sink, () => Clock.Now) : null;
         CheckEmergencyAccess();
         if (Definition.Find(groupId) is not GroupDefinition group) throw new KeyNotFoundException($"Gruppe '{groupId}' nicht gefunden.");
+        using var traceNode = Options.Trace is null ? null : RunTrace.EnterNode(groupId, PathOf(groupId), 1);
         if (Definition.IsDisabled(groupId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var parentScope = BuildDebugContext(groupId, context);
         if (group.ParsedEntryCondition is { } condition)
@@ -391,6 +397,7 @@ public sealed partial class TestRun
         string parentPath, int parentIteration, bool forceEnter, bool isExit = false)
     {
         if (IsEmergencyStopped || DutExitPending(phase)) return;
+        using var traceNode = RunTrace.EnterNode(node.Id, Combine(parentPath, node.Name), parentIteration);
         if (node.Disabled)
         {
             Emit(new NodeSkipped("Deaktiviert") { Time = Clock.Now, RunId = RunId, NodeId = node.Id, Path = Combine(parentPath, node.Name), Iteration = parentIteration });
@@ -650,7 +657,7 @@ public sealed partial class TestRun
                 bool enter;
                 try
                 {
-                    enter = condition.EvaluateBool(scope);
+                    enter = EvaluateTracedCondition(condition, scope, "Eintritt");
                 }
                 catch (Exception ex) when (ex is ExpressionException or VariableNotFoundException or TypeMismatchException)
                 {
@@ -878,6 +885,7 @@ public sealed partial class TestRun
         {
             if (!CanRepeat()) break;
 
+            using var traceIteration = RunTrace.EnterNode(group.Id, path, iteration + 1);
             if (repetition.Mode == RepeatMode.While)
             {
                 if (!TryEvaluate(repeatExpression!, scope, group, accumulator, out var whileValue) || !whileValue) break;
@@ -904,6 +912,7 @@ public sealed partial class TestRun
 
     private async Task<bool> ApplyWatchdogAsync(LoopWatchdog? watchdog, WatchdogDecision decision, GroupDefinition group, ExecutionPhase phase, ResultAccumulator accumulator)
     {
+        if (Options.Trace is { } trace) RunTrace.Record(trace, "watchdog", new { Group = group.Id, Decision = decision });
         if (decision is WatchdogDecision.Error or WatchdogDecision.Warn)
         {
             ReportSafetyIncident("schleifenwaechter", group.Id, watchdog!.Message);
@@ -937,7 +946,7 @@ public sealed partial class TestRun
     {
         try
         {
-            value = expression.EvaluateBool(scope);
+            value = EvaluateTracedCondition(expression, scope, "Wiederholung");
             return true;
         }
         catch (Exception ex) when (ex is ExpressionException or VariableNotFoundException or TypeMismatchException)
@@ -946,6 +955,43 @@ public sealed partial class TestRun
             accumulator.Merge(ResultRating.Error);
             Emit(new Diagnostic(group.Id, $"Wiederholungsausdruck '{expression.Source}': {ex.Message}") { Time = Clock.Now, RunId = RunId });
             return false;
+        }
+    }
+
+    private bool EvaluateTracedCondition(Expression expression, Scope scope, string kind)
+    {
+        if (Options.Trace is not { } trace) return expression.EvaluateBool(scope);
+        var resolver = new TraceConditionResolver(scope, expression.ReferencedNames);
+        bool? result = null;
+        try
+        {
+            result = expression.EvaluateBool(resolver);
+            return result.Value;
+        }
+        finally
+        {
+            RunTrace.Record(trace, "condition", new { Kind = kind, Expression = expression.Source, Result = result, Values = resolver.Values });
+        }
+    }
+
+    private sealed class TraceConditionResolver : IValueResolver
+    {
+        private readonly Scope _scope;
+        public Dictionary<string, object?> Values { get; } = new(StringComparer.Ordinal);
+
+        public TraceConditionResolver(Scope scope, IReadOnlyList<string> names)
+        {
+            _scope = scope;
+            // Supplement short-circuited names; actual reads below replace these initial values.
+            foreach (var name in names)
+                if (scope.TryLookup(name, out var variable, out _)) Values[name] = variable.Value;
+        }
+
+        public object Resolve(string name)
+        {
+            var value = _scope.Get(name);
+            Values[name] = value;
+            return value;
         }
     }
 
@@ -966,6 +1012,8 @@ public sealed partial class TestRun
                 { Time = Clock.Now, RunId = RunId, NodeId = group.Id, Path = path, Iteration = iteration, GroupScopeId = scopeId });
         }
     }
+    public void ReportTraceFailure(string message) => Emit(new Diagnostic(null, message) { Time = Clock.Now, RunId = RunId });
+
     internal void Emit(EngineEvent e) => EmitCore(e, false);
 
     private void EmitCore(EngineEvent e, bool emergency)

@@ -21,8 +21,8 @@ namespace Testumgebung.Cli
 
               check    <Pfad>                     Projekte (*.tproj.json) laden und prüfen (Struktur, Bausteine, Rundreise)
               build    <Pfad> [--junit <Datei>]   prüfen und alle CodeBlocks/Bibliotheksbausteine übersetzen
-              test     <Pfad> [--junit <Datei>]   prüfen, bauen und alle Szenarien (*.tsim.json) simulieren
-              simulate <Szenario.tsim.json> [--junit <Datei>] ein Szenario simulieren, mit Ablaufprotokoll
+              test     <Pfad> [--junit <Datei>] [--aufzeichnung <Ordner>]   prüfen, bauen und alle Szenarien (*.tsim.json) simulieren
+              simulate <Szenario.tsim.json> [--junit <Datei>] [--aufzeichnung <Datei>] ein Szenario simulieren, mit Ablaufprotokoll
               werkeransicht export --projekt <datei> --ansicht <name> --ziel <ordner> [--mit-vorschau]
               werkeransicht import --projekt <datei> --ansicht <name> --quelle <ordner>
               katalog  [Suchtext|Bausteintyp]     Bausteinübersicht bzw. Parameter passender Bausteine
@@ -71,8 +71,8 @@ namespace Testumgebung.Cli
             {
                 "check" => await CheckAsync(Single(args), build: false, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
                 "build" => await CheckAsync(Single(args), build: true, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
-                "test" => await CheckAsync(Single(args), build: true, scenarios: true, Option(args, "--junit")).ConfigureAwait(false),
-                "simulate" => await SimulateAsync(Single(args), Option(args, "--junit")).ConfigureAwait(false),
+                "test" => await CheckAsync(Single(args), build: true, scenarios: true, Option(args, "--junit"), Option(args, "--aufzeichnung")).ConfigureAwait(false),
+                "simulate" => await SimulateAsync(Single(args), Option(args, "--junit"), Option(args, "--aufzeichnung")).ConfigureAwait(false),
                 "katalog" => Catalog(args.Skip(1).FirstOrDefault()),
                 "anleitung" => Guide(args.Skip(1).FirstOrDefault()),
                 _ => throw new ArgumentException($"Unbekannter Befehl „{args[0]}“."),
@@ -94,27 +94,41 @@ namespace Testumgebung.Cli
         private static void ValidatePathArguments(string[] args)
         {
             var positional = 0;
-            var junitSeen = false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             for (var index = 1; index < args.Length; index++)
             {
-                if (args[index] == "--junit" && !junitSeen)
+                var argument = args[index];
+                if (!argument.StartsWith("--", StringComparison.Ordinal))
                 {
-                    junitSeen = true;
-                    if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
-                        throw new ArgumentException("--junit braucht einen Dateipfad.");
+                    positional++;
+                    continue;
                 }
-                else if (args[index].StartsWith("--", StringComparison.Ordinal))
-                    throw new ArgumentException($"Unbekannte oder doppelte Option „{args[index]}“.");
-                else positional++;
+
+                ValidatePathOption(args[0], argument, seen);
+                ValidateOptionValue(args, ++index, argument);
             }
             if (positional != 1) throw new ArgumentException("Genau einen Projekt-, Szenario- oder Ordnerpfad angeben.");
+        }
+
+        private static void ValidatePathOption(string command, string option, HashSet<string> seen)
+        {
+            var allowed = option == "--junit" || (option == "--aufzeichnung" && command is "test" or "simulate");
+            if (!allowed || !seen.Add(option))
+                throw new ArgumentException($"Unbekannte oder doppelte Option „{option}“.");
+        }
+
+        private static void ValidateOptionValue(string[] args, int index, string option)
+        {
+            if (index < args.Length && !string.IsNullOrWhiteSpace(args[index]) && !args[index].StartsWith("--", StringComparison.Ordinal))
+                return;
+            throw new ArgumentException(option == "--junit" ? "--junit braucht einen Dateipfad." : "--aufzeichnung braucht einen Pfad.");
         }
 
         private static string Single(string[] args)
         {
             for (var index = 1; index < args.Length; index++)
             {
-                if (args[index] == "--junit") { index++; continue; }
+                if (args[index] is "--junit" or "--aufzeichnung") { index++; continue; }
                 if (!File.Exists(args[index]) && !Directory.Exists(args[index])) throw new IOException($"Nicht gefunden: {args[index]}");
                 return Path.GetFullPath(args[index]);
             }
@@ -147,7 +161,7 @@ namespace Testumgebung.Cli
             throw new ArgumentException($"Erwartet einen Ordner, eine *.tproj.json oder eine *.tsim.json: {path}");
         }
 
-        private static async Task<int> CheckAsync(string path, bool build, bool scenarios, string? junit)
+        private static async Task<int> CheckAsync(string path, bool build, bool scenarios, string? junit, string? recording = null)
         {
             var (projects, scenarioFiles) = Collect(path, scenarios);
             var report = new Report();
@@ -166,7 +180,7 @@ namespace Testumgebung.Cli
                     valid[project] = ok && report.Failed == before;
                 }
             }
-            if (scenarios) await RunScenariosAsync(path, projects, scenarioFiles, valid, runtime!, report).ConfigureAwait(false);
+            if (scenarios) await RunScenariosAsync(path, projects, scenarioFiles, valid, runtime!, report, recording).ConfigureAwait(false);
             report.WriteSummary();
             if (junit is not null) report.WriteJUnit(junit);
             return report.Failed == 0 ? 0 : 1;
@@ -180,7 +194,7 @@ namespace Testumgebung.Cli
         }
 
         private static async Task RunScenariosAsync(string path, List<string> projects, List<string> scenarioFiles,
-            Dictionary<string, bool> valid, CodeRuntime runtime, Report report)
+            Dictionary<string, bool> valid, CodeRuntime runtime, Report report, string? recording)
         {
             var covered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in scenarioFiles)
@@ -207,14 +221,14 @@ namespace Testumgebung.Cli
                     continue;
                 }
                 var fresh = new ProjectSerializer().Load(scenario.ProjectPath); // jeder Lauf mit unveränderter Projektdatei
-                await ScenarioRunner.RunAsync(scenario, fresh, runtime!, report, printTrace: false).ConfigureAwait(false);
+                await ScenarioRunner.RunAsync(scenario, fresh, runtime!, report, printTrace: false, recording is null ? null : Path.Combine(recording, $"{Path.GetFileNameWithoutExtension(file)}-{Guid.NewGuid():N}.jsonl")).ConfigureAwait(false);
             }
             foreach (var project in projects.Where(project => valid[project] && !covered.Contains(project)))
                 report.Skip(ProjectChecks.SuiteName(project), "Szenarien",
                     "keine *.tsim.json für dieses Projekt – Ablauf wurde nur geprüft und gebaut, nicht simuliert (Format: testumgebung-cli anleitung szenario).");
         }
 
-        private static async Task<int> SimulateAsync(string path, string? junit)
+        private static async Task<int> SimulateAsync(string path, string? junit, string? recording)
         {
             if (!path.EndsWith(".tsim.json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("simulate erwartet eine *.tsim.json.");
             var scenario = Scenario.Load(path);
@@ -228,7 +242,7 @@ namespace Testumgebung.Cli
                 if (ok && report.Failed == before)
                 {
                     Console.WriteLine($"--- Ablauf „{scenario.Name}“ ---");
-                    await ScenarioRunner.RunAsync(scenario, new ProjectSerializer().Load(scenario.ProjectPath), runtime, report, printTrace: true).ConfigureAwait(false);
+                    await ScenarioRunner.RunAsync(scenario, new ProjectSerializer().Load(scenario.ProjectPath), runtime, report, printTrace: true, recording).ConfigureAwait(false);
                 }
             }
             report.WriteSummary();

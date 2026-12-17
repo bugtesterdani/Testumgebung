@@ -49,7 +49,7 @@ internal sealed class StepContext(
     }
     public Testumgebung.Domain.Curves.EnvelopeRecordings Recordings => run.Recordings;
     public bool IsOperatorAborted => run.OperatorAborted;
-    public void ReportTrace(WaveformSet data) => run.Emit(new TraceUpdated(data) { Time = run.Clock.Now, RunId = run.RunId });
+    public void ReportTrace(WaveformSet data) => run.Emit(new TraceUpdated(data) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
     public string RunId => run.RunId;
     public IReadOnlyList<Testumgebung.Domain.Code.ManagedAssembly> ManagedAssemblies => run.Definition.Assemblies;
     public string StepId => step.Id;
@@ -107,7 +107,9 @@ internal sealed class StepContext(
         run.CheckEmergencyAccess();
         ReportProgress();
         run.Options.OnDeviceAccess?.Invoke(binding);
-        return run.Options.AccessJournal?.Begin(run.RunId, run.Options.StationName, binding, operation);
+        var journal = run.Options.AccessJournal?.Begin(run.RunId, run.Options.StationName, binding, operation);
+        if (run.Options.Trace is not { } trace) return journal;
+        return new TraceAccess(trace, binding, operation, journal);
     }
 
     public Testumgebung.Domain.Curves.CurveDefinition? FindCurve(string id, string? version) => run.Definition.Curves.Find(id, version);
@@ -166,6 +168,34 @@ internal sealed class StepContext(
         return await CaptureMapped(wave, bindings, sampleRate, samples).ConfigureAwait(false);
     }
 
+    private sealed class TraceAccess : IDisposable
+    {
+        private readonly IRunTraceSink _sink;
+        private readonly ResourceBinding _binding;
+        private readonly string _operation;
+        private readonly IDisposable? _journal;
+        private readonly IDisposable? _context;
+        private readonly long _start = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        public TraceAccess(IRunTraceSink sink, ResourceBinding binding, string operation, IDisposable? journal)
+        {
+            _sink = sink; _binding = binding; _operation = operation; _journal = journal;
+            _context = RunTrace.EnterDevice(binding.Name, binding.Adapter.Name);
+            RunTrace.Record(sink, "deviceStart", new { Resource = binding.Name, Device = binding.Adapter.Name, Operation = operation });
+        }
+
+        public void Dispose()
+        {
+            try { _journal?.Dispose(); }
+            finally
+            {
+                RunTrace.Record(_sink, "deviceEnd", new { Resource = _binding.Name, Device = _binding.Adapter.Name, Operation = _operation,
+                    DurationMs = System.Diagnostics.Stopwatch.GetElapsedTime(_start).TotalMilliseconds });
+                _context?.Dispose();
+            }
+        }
+    }
+
     private async Task<WaveformSet> CaptureMapped(IWaveformAdapter wave, List<ResourceBinding> bindings, double sampleRate, int samples)
     {
         var tracked = bindings.Select(binding => Track(binding, "Kurvenaufnahme")).ToList();
@@ -176,7 +206,7 @@ internal sealed class StepContext(
         }
         finally
         {
-            foreach (var iDisposable in tracked) iDisposable?.Dispose();
+            for (var index = tracked.Count - 1; index >= 0; index--) tracked[index]?.Dispose();
         }
         // Gerätekanal → abstrakter Name (Tests und Ergebnisse verwenden nur abstrakte Namen).
         return new WaveformSet(set.Channels.Select((waveform, index) => waveform with { Channel = bindings[index].Name }).ToList());
@@ -190,7 +220,7 @@ internal sealed class StepContext(
             GroupScopeId = scope.Id,
             StepName = step.Name,
         };
-        run.Emit(new OperatorContentShown(shown) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path });
+        run.Emit(new OperatorContentShown(shown) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
 
         // „Ablauf fortsetzen“: Inhalt anzeigen, nicht auf Antwort warten.
         if (!shown.WaitForAnswer) return shown.ExpectsValue ? shown.DefaultValue : null;
@@ -204,7 +234,7 @@ internal sealed class StepContext(
 
         var (value, error) = shown.Validate(answer);
         if (error is not null) throw new InvalidOperationException($"Werkereingabe ungültig: {error}");
-        run.Emit(new OperatorAnswered(shown.DisplayId, value) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path });
+        run.Emit(new OperatorAnswered(shown.DisplayId, value) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
         return shown.ExpectsValue ? value : null;
     }
 
@@ -265,11 +295,11 @@ internal sealed class StepContext(
     {
         token.ThrowIfCancellationRequested();
         update.Validate();
-        run.Emit(new LiveOutputReported(update) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path });
+        run.Emit(new LiveOutputReported(update) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
     }
 
     public void Log(string message)
-        => run.Emit(new Diagnostic(step.Id, message) { Time = run.Clock.Now, RunId = run.RunId });
+        => run.Emit(new Diagnostic(step.Id, message) { Time = run.Clock.Now, RunId = run.RunId, Path = path, Iteration = iteration });
 
     private async Task<ResourceBinding> CheckAccessAsync(string resource)
     {
