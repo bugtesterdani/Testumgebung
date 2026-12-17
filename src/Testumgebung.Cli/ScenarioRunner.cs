@@ -23,6 +23,12 @@ public static class ScenarioRunner
     public static async Task RunAsync(Scenario scenario, TestProject project, ICodeRuntime runtime, Report report, bool printTrace)
     {
         var suite = $"{ProjectChecks.SuiteName(scenario.SourcePath)} ({scenario.Name})";
+        var viewErrors = ScenarioViews.CheckProject(scenario, project.Definition).ToArray();
+        if (viewErrors.Length != 0)
+        {
+            report.Fail(suite, "Werkeransichten", string.Join(Environment.NewLine, viewErrors));
+            return;
+        }
         var trace = new StringBuilder();
         var problems = new ConcurrentQueue<string>();
 
@@ -56,6 +62,9 @@ public static class ScenarioRunner
             EmergencyRegistry = emergencyStations.EmergencyRuns, ProcessCatalog = emergencyStations.Processes,
         }, runId: "Szenario");
         op.Run = run;
+        using var views = new ScenarioViews(scenario, run, problems);
+        run.EventRaised += views.Handle;
+        run.OperatorViewWaiting += views.Schedule;
 
         var starts = new ConcurrentDictionary<string, int>(StringComparer.Ordinal);
         run.EventRaised += engineEvent =>
@@ -93,6 +102,9 @@ public static class ScenarioRunner
             problems.Enqueue("Lauf abgebrochen: " + task.Exception!.GetBaseException().Message);
         }
         await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
+        run.EventRaised -= views.Handle;
+        run.OperatorViewWaiting -= views.Schedule;
+        await views.FinishAsync().ConfigureAwait(false);
 
         string output;
         lock (trace) output = trace.ToString();
@@ -101,6 +113,7 @@ public static class ScenarioRunner
         else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
 
         Compare(scenario, suite, run.Events, status, report);
+        views.Compare(suite, report);
     }
 
     private static async Task FinishEmergencyScenarioAsync(EmergencyStop? emergency, ManualResetEventSlim timer, Thread? timerThread, ConcurrentQueue<string> problems)

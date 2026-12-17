@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Prüfplatz – Werkeransicht</title><link rel="stylesheet" href="style.css"></head>
+<body><header><div><small>PRÜFPLATZ · HTML-ANSICHT</small><h1 id="dut">Prüfling —</h1></div><strong id="rating" class="rating">—</strong></header>
+<main><section class="step"><small>AKTUELLER SCHRITT</small><h2 id="step">Bereit</h2><p id="path"></p><p id="status"></p></section>
+<section><h2>Messwerte</h2><table><thead><tr><th>Messgröße</th><th>Wert</th><th>Einheit</th><th>Grenzen</th><th>Bewertung</th></tr></thead><tbody id="measurements"></tbody></table></section>
+<section><h2>Prüfprogramm-Daten</h2><pre id="data">{}</pre><div class="actions"><button id="confirm">Bestätigen</button><button id="repeat">Wiederholen anfragen</button><button id="abort">Abbruch anfragen</button></div></section>
+<section id="prompts" aria-live="polite"></section><section><h2>Kurvendaten</h2><p id="traces">Keine Kurve</p></section></main>
+<footer>Native Abbruch-Leiste und Sicherheitsanzeigen haben immer Vorrang.</footer><!-- testumgebung-preview --><script src="testumgebung-mock.js"></script><!-- /testumgebung-preview --><script src="app.js" defer></script></body></html>

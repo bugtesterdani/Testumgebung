@@ -5,15 +5,25 @@ namespace Testumgebung.Persistence;
 /// <summary>Folder import/export never follows reparse points or overwrites existing files.</summary>
 public static class OperatorViewFolders
 {
+    // Reserved root files are development tooling, never project resources.
+    public const string MockFile = "testumgebung-mock.js";
+    public const string LiveExampleFile = "testumgebung-live-example.json";
+    public const string PreviewMarker = "<!-- testumgebung-preview --><script src=\"testumgebung-mock.js\"></script><!-- /testumgebung-preview -->";
+
+    public static bool IsPreviewFile(string relative) =>
+        relative.Equals(MockFile, StringComparison.OrdinalIgnoreCase) || relative.Equals(LiveExampleFile, StringComparison.OrdinalIgnoreCase);
+
     public static OperatorViewDefinition Import(string name, string directory)
     {
         var root = Path.GetFullPath(directory);
         RejectLink(root);
+        var hasPreview = File.Exists(Path.Combine(root, MockFile));
         var files = new List<OperatorViewFile>();
         long total = 0;
         foreach (var path in Enumerate(root))
         {
             var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+            if (IsPreviewFile(relative)) continue;
             using var input = File.OpenRead(path);
             if (input.Length > OperatorViewValidation.MaximumFileBytes) throw new ProjectFormatException($"{relative}: Datei überschreitet 5 MB.");
             total += input.Length;
@@ -21,11 +31,20 @@ public static class OperatorViewFolders
             var bytes = new byte[(int)input.Length];
             input.ReadExactly(bytes);
             if (input.ReadByte() != -1) throw new IOException($"{relative}: Datei wurde während des Imports geändert.");
+            if (hasPreview && relative == "index.html") bytes = RemovePreviewMarker(bytes);
             files.Add(new(relative, bytes));
         }
         var view = new OperatorViewDefinition(name, files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray());
         RequireValid(view);
         return view;
+    }
+
+    private static byte[] RemovePreviewMarker(byte[] bytes)
+    {
+        var marker = System.Text.Encoding.UTF8.GetBytes(PreviewMarker);
+        var index = bytes.AsSpan().IndexOf(marker);
+        if (index < 0) return bytes;
+        return [.. bytes.AsSpan(0, index), .. bytes.AsSpan(index + marker.Length)];
     }
 
     private static IEnumerable<string> Enumerate(string root)

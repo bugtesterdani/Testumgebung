@@ -75,7 +75,7 @@ public static class ProjectChecks
 
     private static void ReportOperatorViewWarnings(TestProject project, Report report, string suite)
     {
-        foreach (var warning in OperatorViewValidation.Warnings(project.Definition)) report.Pass(suite, "Werkeransicht – Warnung", warning);
+        foreach (var warning in OperatorViewValidation.Warnings(project.Definition)) report.Pass(suite, "Werkeransicht – Warnung", warning, warning);
     }
 
     private static bool CheckCabLabels(TestProject project, Report report, string suite)

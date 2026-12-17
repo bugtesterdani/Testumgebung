@@ -113,3 +113,7 @@ Oben im Hauptfenster zwischen **Deutsch** und **English** wechseln. Die Auswahl
 gilt für das aktuelle Fenster. Bedienelemente der Werkeransicht und die Start-
 und Abbruchleiste ändern ihre Sprache direkt. Prüfprogrammtexte und
 Laufmeldungen werden in ihrer vorhandenen Sprache angezeigt.
+
+## Eigene HTML-Werkeransichten
+
+Die Oberfläche kann je Prüfprogramm oder Prüfschritt anders aussehen. Die native Abbruch-Leiste bleibt stets sichtbar. ESC löst wie gewohnt den Werkerabbruch aus; Sicherheitsbanner und Quittierung bleiben nativ. Nach einer Notabschaltung wird die HTML-Ansicht ausgeblendet. Wenn eine Seite ausfällt, erscheint eine native Ersatzansicht. Die Seite steuert keine Geräte direkt; das Prüfprogramm entscheidet, wie Eingaben verarbeitet werden.

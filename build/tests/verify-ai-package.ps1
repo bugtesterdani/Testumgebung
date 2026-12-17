@@ -12,7 +12,7 @@ try {
     & (Join-Path $root 'build/create-ai-package.ps1') -Layout $layout -Output $out -Version '1.0.16.23'
     $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $out 'Testumgebung_1.0.16.23_KI-Paket.zip'))
     try {
-        foreach ($name in @('LICENSE','docs/ki-testprogramme.md','docs/html-werkeransichten.md','docs/parallele-gruppen.md','docs/live-log-und-fortschritt.md','docs/aktivierung-und-haltepunkte.md','docs/live-gruppenergebnis.md','docs/visuelle-blockprogrammierung.md', 'docs/knotenansicht.md','docs/beispiele/blockprogrammierung/bloecke.tproj.json','docs/beispiele/parallele-gruppen/parallel.tproj.json','docs/kommandozeile.md','docs/beispiele/kommandozeile/normal.tsim.json','docs/ki/bausteinkatalog.json','docs/ki/konvertierungsbeispiel.tproj.json')) {
+        foreach ($name in @('LICENSE','docs/ki-testprogramme.md','docs/html-werkeransichten.md','docs/parallele-gruppen.md','docs/live-log-und-fortschritt.md','docs/aktivierung-und-haltepunkte.md','docs/live-gruppenergebnis.md','docs/visuelle-blockprogrammierung.md', 'docs/knotenansicht.md','docs/beispiele/blockprogrammierung/bloecke.tproj.json','docs/beispiele/parallele-gruppen/parallel.tproj.json','docs/kommandozeile.md','docs/beispiele/kommandozeile/normal.tsim.json','docs/ki/bausteinkatalog.json','docs/ki/konvertierungsbeispiel.tproj.json','docs/beispiele/werkeransicht/standard/index.html','docs/beispiele/werkeransicht/standard/style.css','docs/beispiele/werkeransicht/standard/app.js','docs/beispiele/werkeransicht/standard/testumgebung-mock.js','docs/beispiele/werkeransicht/standard/testumgebung-live-example.json','docs/beispiele/werkeransicht-demo.tproj.json','docs/beispiele/werkeransicht-demo.tsim.json')) {
             $entry = $zip.GetEntry($name)
             if (-not $entry) { throw "Pflichtdatei fehlt im ZIP: $name" }
             $reader = [IO.StreamReader]::new($entry.Open())
@@ -28,6 +28,10 @@ try {
     try { & (Join-Path $root 'build/create-ai-package.ps1') -Layout $layout -Output $out -Version '1.0.16.24' }
     catch { if ($_.Exception.Message -notlike '*Datei fehlt*') { throw }; $rejected = $true }
     if (-not $rejected -or (Test-Path -LiteralPath (Join-Path $out 'Testumgebung_1.0.16.24_KI-Paket.zip'))) { throw 'Unvollständiges KI-Paket wurde nicht sicher abgewiesen.' }
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        & node (Join-Path $PSScriptRoot 'verify-html-preview.mjs')
+        if ($LASTEXITCODE) { throw 'HTML-Browser-Mock-Test fehlgeschlagen.' }
+    } else { Write-Host 'Node fehlt: manuellen Browser-Prüfschritt aus docs/kommandozeile.md ausführen.' }
     Write-Host 'KI-Paket: Inhalte, Version und fehlender Pflichtbestandteil geprüft.'
 } finally {
     $allowed = [IO.Path]::GetFullPath((Join-Path $root 'artifacts/tests')) + [IO.Path]::DirectorySeparatorChar

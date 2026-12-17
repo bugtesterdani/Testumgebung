@@ -205,7 +205,7 @@
                 <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Leer: bisherige Auswahl. bundled: mitgeliefert. id:…: feste portable Umgebung; fehlende IDs verhindern den Start." Margin="0,0,0,10" />
                 <GroupBox Header="Werkeransichten (HTML)" Margin="0,8" DataContext="{Binding OperatorViews}">
                     <StackPanel Margin="6">
-                        <TextBlock Text="Eingebettete HTML-Ansichten (index.html, Bilder, CSS, JavaScript); Vorschau und Laufzeit folgen separat." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
+                        <TextBlock Text="Eingebettete HTML-Ansichten (index.html, Bilder, CSS, JavaScript); Offline-Vorschau ohne Gerätezugriff verfügbar." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
                         <ListBox ItemsSource="{Binding Views}" SelectedItem="{Binding Selected}" DisplayMemberPath="Name" MaxHeight="120" AutomationProperties.Name="HTML-Werkeransichten"/>
                         <TextBlock Text="Name"/>
                         <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Name der HTML-Werkeransicht"/>
@@ -213,6 +213,7 @@
                             <Button Content="Ordner importieren" Command="{Binding ImportCommand}"/>
                             <Button Content="Durch Ordner ersetzen" Command="{Binding ReplaceCommand}"/>
                             <Button Content="Als Ordner exportieren" Command="{Binding ExportCommand}"/>
+                            <Button Content="Vorschau" Click="OnOperatorViewPreview"/>
                             <Button Content="Umbenennen" Command="{Binding RenameCommand}"/>
                             <Button Content="Löschen" Command="{Binding DeleteCommand}"/>
                         </WrapPanel>

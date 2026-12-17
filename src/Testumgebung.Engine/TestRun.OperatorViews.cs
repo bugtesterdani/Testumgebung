@@ -167,11 +167,15 @@ public sealed partial class TestRun
             Emit(new Diagnostic(null, $"Werkeransicht {session.Name}: Nachricht verworfen ({result}).") { Time = Clock.Now, RunId = RunId });
     }
 
-    internal async Task<OperatorViewMessage?> WaitViewMessageAsync(OperatorViewTarget target, IReadOnlySet<string> types,
+    /// <summary>Raised synchronously after resolving the actual wait session, before polling its inbox.</summary>
+    public event Action<string, string>? OperatorViewWaiting;
+
+    internal async Task<OperatorViewMessage?> WaitViewMessageAsync(string stepId, OperatorViewTarget target, IReadOnlySet<string> types,
         TimeSpan timeout, CancellationToken token)
     {
         CheckEmergencyAccess();
         var session = ViewFor(target) ?? throw new InvalidOperationException("Keine Werkeransicht geöffnet.");
+        OperatorViewWaiting?.Invoke(stepId, session.Id);
         var message = await session.Inbox.WaitAsync(types, timeout, token).ConfigureAwait(false);
         CheckEmergencyAccess();
         if (message is not null)

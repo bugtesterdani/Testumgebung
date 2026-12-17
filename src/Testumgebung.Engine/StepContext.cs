@@ -227,7 +227,7 @@ internal sealed class StepContext(
         OperatorViewMessage? message;
         using (TestRun.PauseCallingSteps(_callingDeadlines, deadline))
         using (run.EnterTransientState(EngineState.AwaitingOperator))
-            message = await run.WaitViewMessageAsync(OperatorViewTarget.Current, types, timeout, token).ConfigureAwait(false);
+            message = await run.WaitViewMessageAsync(step.Id, OperatorViewTarget.Current, types, timeout, token).ConfigureAwait(false);
         if (message is not null) ReportProgress();
         return message;
     }

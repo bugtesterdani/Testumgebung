@@ -1,0 +1,47 @@
+{
+  "format": "testumgebung.szenario",
+  "formatVersion": 1,
+  "name": "HTML-Ansicht und Nachrichten",
+  "project": "werkeransicht-demo.tproj.json",
+  "duts": 1,
+  "answers": [
+    {
+      "step": "serial",
+      "value": "DEMO-001"
+    }
+  ],
+  "viewMessages": {
+    "receive": [
+      {
+        "type": "bestaetigt",
+        "payload": {
+          "ok": true
+        },
+        "afterSeconds": 0
+      }
+    ]
+  },
+  "expect": {
+    "status": "PASS",
+    "steps": [
+      {
+        "step": "receive",
+        "count": 1
+      },
+      {
+        "step": "rate",
+        "rating": "PASS"
+      }
+    ],
+    "viewData": {
+      "Programm": {
+        "phase": "fertig"
+      },
+      "Schritt": {
+        "phase": "test",
+        "accepted": true,
+        "received": true
+      }
+    }
+  }
+}

@@ -1,0 +1,46 @@
+[
+  {
+    "dutId": "DEMO-001",
+    "dutNumber": 1,
+    "step": "Sichtprüfung",
+    "path": "Loop > Sichtprüfung",
+    "rating": "NRESULT",
+    "status": "Simulation",
+    "measurements": [
+      {
+        "name": "Spannung",
+        "value": "12,0",
+        "unit": "V",
+        "limits": "11–13",
+        "rating": "PASS"
+      }
+    ]
+  },
+  {
+    "dutId": "DEMO-001",
+    "dutNumber": 1,
+    "step": "Fertig",
+    "rating": "PASS",
+    "measurements": [],
+    "traces": [
+      {
+        "channel": "CH1",
+        "totalSamples": 3,
+        "points": [
+          {
+            "time": 0,
+            "value": 1
+          },
+          {
+            "time": 1,
+            "value": 2
+          },
+          {
+            "time": 2,
+            "value": 1
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -13,6 +13,8 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Formatanleitung und Bausteinkatalog für Befehl „anleitung“ und Hinweise bei Fehlern. -->
+    <None Include="..\..\docs\beispiele\werkeransicht\standard\testumgebung-mock.js" Link="preview\testumgebung-mock.js" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\beispiele\werkeransicht\standard\testumgebung-live-example.json" Link="preview\testumgebung-live-example.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\html-werkeransichten.md" Link="ki\html-werkeransichten.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\ki-testprogramme.md" Link="ki\ki-testprogramme.md" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\ki\bausteinkatalog.json" Link="ki\bausteinkatalog.json" CopyToOutputDirectory="PreserveNewest" />

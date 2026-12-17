@@ -135,6 +135,27 @@ public sealed partial class DevelopmentWorkspaceTests
             typeof(Button).GetMethod("OnClick", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.Invoke(button, []);
             Assert.Null(failure);
         }
-        finally { host.Close(); hub.DisposeAsync().AsTask().GetAwaiter().GetResult(); Directory.Delete(directory, true); }
+        finally
+        {
+            host.Close();
+            hub.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            DeleteSourceFixture(dispatcher, directory);
+        }
+    }
+
+    private static void DeleteSourceFixture(Dispatcher dispatcher, string directory)
+    {
+        // A final asynchronous catalogue refresh may still hold a short-lived
+        // file handle after closing the dialog. Pump the dispatcher and retry
+        // cleanup within a strict deadline; persistent locks still fail the test.
+        for (var attempt = 0; ; attempt++)
+        {
+            try { Directory.Delete(directory, true); return; }
+            catch (IOException) when (attempt < 20)
+            {
+                Sta.Flush(dispatcher);
+                Thread.Sleep(100);
+            }
+        }
     }
 }

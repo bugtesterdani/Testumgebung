@@ -19,6 +19,32 @@ namespace Testumgebung.Desktop.Views;
 /// </summary>
 public partial class EditorView : UserControl
 {
+    private void OnOperatorViewPreview(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement source) return;
+        var definition = SelectedPreviewView(source);
+        if (definition is null) return;
+        var owner = Window.GetWindow(source);
+        if (owner?.DataContext is ShellViewModel { IsDeveloper: true } shell)
+            ShowOperatorPreview(owner, shell, definition);
+    }
+
+    private static Testumgebung.Domain.Definitions.OperatorViewDefinition? SelectedPreviewView(FrameworkElement source)
+        => (source.DataContext as OperatorViewsViewModel)?.Selected;
+
+    private static void ShowOperatorPreview(Window owner, ShellViewModel shell,
+        Testumgebung.Domain.Definitions.OperatorViewDefinition definition)
+    {
+        var preview = new OperatorViewPreviewWindow(definition) { Owner = owner };
+        void OnRightsChanged(object? _, PropertyChangedEventArgs args)
+        {
+            if (!shell.IsDeveloper) preview.Close();
+        }
+        shell.PropertyChanged += OnRightsChanged;
+        try { preview.ShowDialog(); }
+        finally { shell.PropertyChanged -= OnRightsChanged; }
+    }
+
     private void OnLabelDesigner(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: ParameterRowViewModel row } source)

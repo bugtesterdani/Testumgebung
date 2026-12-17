@@ -124,3 +124,45 @@ KI-Agenten können `check`, `build` und `test` samt JUnit-Ausgabe als Rückmeldu
 Die Formatbeschreibung ist über `anleitung format`, die Szenariobeschreibung über
 `anleitung szenario` verfügbar. Für CI sollte ein Projekt mindestens ein Szenario mit
 fachlich begründeten Erwartungen enthalten.
+
+## HTML-Werkeransichten
+
+```powershell
+testumgebung-cli werkeransicht export --projekt demo.tproj.json --ansicht Programm --ziel export --mit-vorschau
+testumgebung-cli werkeransicht import --projekt demo.tproj.json --ansicht Programm --quelle export
+testumgebung-cli check demo.tproj.json
+testumgebung-cli simulate werkeransicht-demo.tsim.json --junit bericht.xml
+```
+
+Der Export benötigt einen leeren Ordner. Mit Vorschau enthält er zusätzlich
+testumgebung-mock.js, testumgebung-live-example.json und eine markierte
+Script-Einbindung, die beim Import entfernt wird. Die reservierten Hilfsdateien
+werden ignoriert. Import ersetzt die gleichnamige Ansicht ausdrücklich,
+validiert Dateipfade, Inhalt, Größe und index.html; Warnungen externe Quellen
+werden ausgegeben. Dateifehler: Exitcode 2, Projektprüfung: Exitcode 1.
+
+```json
+{
+  "viewMessages": {"receive":[{"type":"bestaetigt","payload":{"ok":true},"afterSeconds":0}]},
+  "expect":{"status":"PASS","viewData":{"Programm":{"phase":"fertig"}}}
+}
+```
+
+Das ist ein Ausschnitt eines Szenarios; vollständiges Beispiel:
+[werkeransicht-demo.tsim.json](beispiele/werkeransicht-demo.tsim.json).
+Nachrichten werden je Ausführung des Warte-Schritts gesendet; afterSeconds
+in Echtzeit ab Eintritt in die Nachrichten-Wartefunktion (nach Öffnen der konfigurierten Ansicht), 0 synchron vor dem Abholen. viewData prüft den letzten JSON-Objektstand je Ansicht.
+check prüft fehlende Ansichten, erreichbare Zuordnungen und externe Verweise.
+
+### Manueller Browser-/Editor-Prüfschritt
+
+Im Browser den Vorschau-Export direkt öffnen, Entwicklerfeld aufklappen, die
+Datei testumgebung-live-example.json auswählen und „Live-Beispiel abspielen“.
+Daten aktualisieren, einen Dialog auslösen und beantworten, Bestätigen und
+Abbruch anfragen; das Nachrichtenprotokoll kontrollieren. Entwicklerkonsole
+auf Fehler prüfen, auch bei 1920 × 1080 und 1366 × 768. Der Node-Test
+`node build/tests/verify-html-preview.mjs` prüft die Brücke und Seitenlogik
+zusätzlich ohne Browser; echte Darstellung und Fokus bleiben ein UI-Prüfschritt.
+Im Desktop-Editor als Entwickler „Vorschau“ wählen, eine JSON-Liste mit
+Live-Ständen laden, „Nächster Live-Stand“ benutzen, Daten und Dialoge senden.
+Die Vorschau ist nicht mit einem realen Prüflauf verbunden.
