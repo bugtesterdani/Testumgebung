@@ -133,14 +133,18 @@ public sealed class FlightRecorderTests
         var dir = Directory.CreateTempSubdirectory("flight-dut-");
         try
         {
-            var flight = new FlightRecorder(100, new(), new StationSetup(), dir.FullName, "run", new { Program = "Test" });
+            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var flight = new FlightRecorder(100, new(), new StationSetup(), dir.FullName, "run", new { Program = "Test" },
+                completed: () => completed.TrySetResult());
             var run = ExecuteWith(Dut(rating), flight);
             Assert.Equal(rating, (await run.RunAsync().Within()).Rating);
             if (rating != ResultRating.Error)
             {
                 Assert.Empty(Directory.GetFiles(dir.FullName));
+                Assert.False(completed.Task.IsCompleted);
                 return;
             }
+            await completed.Task.Within();
             var json = await WaitForFile(dir.FullName);
             Assert.Contains("Flugschreiber", json);
             Assert.Contains("DutRunStarted", json);
