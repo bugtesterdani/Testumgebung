@@ -22,7 +22,9 @@ namespace Testumgebung.Cli
               check    <Pfad>                     Projekte (*.tproj.json) laden und prüfen (Struktur, Bausteine, Rundreise)
               build    <Pfad> [--junit <Datei>]   prüfen und alle CodeBlocks/Bibliotheksbausteine übersetzen
               test     <Pfad> [--junit <Datei>]   prüfen, bauen und alle Szenarien (*.tsim.json) simulieren
-              simulate <Szenario.tsim.json>       ein Szenario simulieren, mit Ablaufprotokoll
+              simulate <Szenario.tsim.json> [--junit <Datei>] ein Szenario simulieren, mit Ablaufprotokoll
+              werkeransicht export --projekt <datei> --ansicht <name> --ziel <ordner> [--mit-vorschau]
+              werkeransicht import --projekt <datei> --ansicht <name> --quelle <ordner>
               katalog  [Suchtext|Bausteintyp]     Bausteinübersicht bzw. Parameter passender Bausteine
               anleitung [format|szenario|beispiel] Projektformat, Szenarioformat bzw. geprüftes Beispielprojekt
               --version
@@ -46,13 +48,14 @@ namespace Testumgebung.Cli
             }
             try
             {
+                if (args[0] == "werkeransicht") return OperatorViewCommand.Execute(args);
                 ValidateArguments(args);
                 return args[0] switch
                 {
                     "check" => await CheckAsync(Single(args), build: false, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
                     "build" => await CheckAsync(Single(args), build: true, scenarios: false, Option(args, "--junit")).ConfigureAwait(false),
                     "test" => await CheckAsync(Single(args), build: true, scenarios: true, Option(args, "--junit")).ConfigureAwait(false),
-                    "simulate" => await SimulateAsync(Single(args)).ConfigureAwait(false),
+                    "simulate" => await SimulateAsync(Single(args), Option(args, "--junit")).ConfigureAwait(false),
                     "katalog" => Catalog(args.Skip(1).FirstOrDefault()),
                     "anleitung" => Guide(args.Skip(1).FirstOrDefault()),
                     _ => throw new ArgumentException($"Unbekannter Befehl „{args[0]}“."),
@@ -89,7 +92,7 @@ namespace Testumgebung.Cli
             var junitSeen = false;
             for (var index = 1; index < args.Length; index++)
             {
-                if (args[index] == "--junit" && args[0] != "simulate" && !junitSeen)
+                if (args[index] == "--junit" && !junitSeen)
                 {
                     junitSeen = true;
                     if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
@@ -206,7 +209,7 @@ namespace Testumgebung.Cli
                     "keine *.tsim.json für dieses Projekt – Ablauf wurde nur geprüft und gebaut, nicht simuliert (Format: testumgebung-cli anleitung szenario).");
         }
 
-        private static async Task<int> SimulateAsync(string path)
+        private static async Task<int> SimulateAsync(string path, string? junit)
         {
             if (!path.EndsWith(".tsim.json", StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("simulate erwartet eine *.tsim.json.");
             var scenario = Scenario.Load(path);
@@ -224,6 +227,7 @@ namespace Testumgebung.Cli
                 }
             }
             report.WriteSummary();
+            if (junit is not null) report.WriteJUnit(junit);
             return report.Failed == 0 ? 0 : 1;
         }
 
