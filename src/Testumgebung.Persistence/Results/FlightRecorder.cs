@@ -13,12 +13,13 @@ public sealed class FlightRecorder : IFlightRecorder
     private readonly string _directory, _runId;
     private readonly object _header;
     private readonly Action<Exception> _log;
+    private readonly Action? _completed;
     private readonly Action<string, object, object[]> _write;
     private readonly object _captureGate = new();
     private bool _closed;
 
     public FlightRecorder(int capacity, FlightRecorderRateLimit rate, StationSetup setup, string directory,
-        string runId, object header, Action<Exception>? log = null, Action<string, object, object[]>? write = null)
+        string runId, object header, Action<Exception>? log = null, Action<string, object, object[]>? write = null, Action? completed = null)
     {
         _buffer = new(capacity);
         _rate = rate;
@@ -28,6 +29,7 @@ public sealed class FlightRecorder : IFlightRecorder
         _header = header;
         _log = log ?? (_ => { });
         _write = write ?? WriteSnapshot;
+        _completed = completed;
     }
 
     public void Record(RunTraceEntry entry) => _buffer.Add(entry);
@@ -59,7 +61,7 @@ public sealed class FlightRecorder : IFlightRecorder
     private void WriteSnapshot(string path, object header, object[] entries)
     {
         var recorder = RunTraceFiles.CreateAtPath(_setup, path, header,
-            error: message => TryLog(new IOException(message)), capacity: Math.Max(1, entries.Length));
+            afterClose: _completed, error: message => TryLog(new IOException(message)), capacity: Math.Max(1, entries.Length));
         recorder.RecordSnapshot(entries);
         recorder.Complete(null);
     }
