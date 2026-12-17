@@ -2,6 +2,10 @@ using System.Text;
 using System.Text.Json;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Scopes;
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+using Testumgebung.Hardware;
+using static Testumgebung.Engine.Tests.Kit;
 using Testumgebung.Persistence.Results;
 
 namespace Testumgebung.Engine.Tests;
@@ -120,6 +124,79 @@ public class RunTraceTests
             Assert.Single(Directory.GetFiles(folder, "*.jsonl"));
         }
         finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task While_entry_and_variable_events_survive_blocked_writer()
+    {
+        using var gate = new ManualResetEventSlim();
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => { gate.Wait(); return stream; }, new { Program = "loop" });
+        var group = Group("counter").Var("i", VarType.Int, 0).Add(Steps.Code("increment", "increment", ctx =>
+        {
+            ctx.Set("i", (long)ctx.Get("i") + 1);
+            return StepOutcome.Pass();
+        }));
+        group.EntryCondition = "i == 0";
+        group.Repetition = new(RepeatMode.While, Expression: "i < 3");
+        var run = new TestRun(Test(Group("loop").Add(group)), new TestRunOptions { Clock = new VirtualClock(), Trace = recorder });
+        recorder.Attach(run);
+        try
+        {
+            var result = await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(2));
+            recorder.Complete(result);
+            Assert.Equal(ResultRating.Pass, result.Rating);
+        }
+        finally { gate.Set(); }
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        var lines = Encoding.UTF8.GetString(stream.ToArray()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, lines.Count(line => line.Contains("\"k\":\"variable\"", StringComparison.Ordinal)));
+        Assert.Equal(5, lines.Count(line => line.Contains("\"k\":\"condition\"", StringComparison.Ordinal)));
+        Assert.Contains(lines, line => line.Contains("\"k\":\"condition\"", StringComparison.Ordinal) && line.Contains("\"i\":3", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Emergency_finishes_before_blocked_trace_stream_and_records_cause()
+    {
+        using var gate = new ManualResetEventSlim();
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => { gate.Wait(); return stream; }, new { Program = "emergency" });
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var step = new StepDefinition("wait", "wait", new DelegateAction(async ctx =>
+        {
+            entered.SetResult();
+            await Task.Delay(System.Threading.Timeout.Infinite, ctx.CancellationToken);
+            return StepOutcome.Pass();
+        }));
+        var run = new TestRun(Test(Group("loop").Add(step)), new() { Trace = recorder });
+        recorder.Attach(run);
+        try
+        {
+            var running = run.RunAsync();
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            run.EmergencyStop(new(EmergencyTrigger.Test, DateTimeOffset.UtcNow, "A", "Trace blocked"));
+            var result = await running.WaitAsync(TimeSpan.FromSeconds(2));
+            recorder.Complete(result);
+            Assert.Equal(ResultRating.Error, result.Rating);
+        }
+        finally { gate.Set(); }
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        Assert.Contains("Trace blocked", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public async Task Concurrent_runs_have_separate_contexts()
+    {
+        var first = new CollectingSink();
+        var second = new CollectingSink();
+        static TestRun Create(string name, IRunTraceSink sink) => new(Test(Group("loop").Var("value", VarType.String, "").Add(
+            Steps.Code("set", "set", ctx => { ctx.Set("value", name); return StepOutcome.Pass(); }))), new TestRunOptions { Trace = sink });
+        var a = Create("A", first);
+        var b = Create("B", second);
+        await Task.WhenAll(a.RunAsync(), b.RunAsync()).WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal("A", Assert.IsType<VariableTraceValue>(Assert.Single(first.Entries.Where(entry => entry.Kind == "variable")).Payload).New);
+        Assert.Equal("B", Assert.IsType<VariableTraceValue>(Assert.Single(second.Entries.Where(entry => entry.Kind == "variable")).Payload).New);
+        Assert.Null(RunTrace.Current);
     }
 
     private sealed class CollectingSink : IRunTraceSink

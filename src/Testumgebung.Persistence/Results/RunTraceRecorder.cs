@@ -27,6 +27,8 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     private object? _result;
     private int _closed;
     private TestRun? _run;
+    private string? _failure;
+    private int _failureReported;
     private readonly Dictionary<string, DateTimeOffset> _stepStarts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _suppressed = new(StringComparer.Ordinal);
     private readonly Action? _afterClose;
@@ -53,6 +55,8 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     {
         _run = run;
         run.EventRaised += OnEvent;
+        if (Volatile.Read(ref _closed) != 0) run.EventRaised -= OnEvent;
+        ReportFailureToRun();
     }
 
     private void OnEvent(EngineEvent value) => Enqueue(value);
@@ -111,7 +115,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         {
             Interlocked.Exchange(ref _closed, 1);
             _queue.Writer.TryComplete();
-            try { var message = "Ablaufaufzeichnung abgebrochen: " + ex.Message; _run?.ReportTraceFailure(message); _error?.Invoke(message); }
+            try { var message = "Ablaufaufzeichnung abgebrochen: " + ex.Message; Volatile.Write(ref _failure, message); ReportFailureToRun(); _error?.Invoke(message); }
             catch (Exception) { }
         }
         finally
@@ -120,6 +124,12 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
             while (_queue.Reader.TryRead(out _)) { }
             try { _afterClose?.Invoke(); } catch (Exception) { }
         }
+    }
+
+    private void ReportFailureToRun()
+    {
+        if (Volatile.Read(ref _failure) is { } message && _run is { } run && Interlocked.Exchange(ref _failureReported, 1) == 0)
+            run.ReportTraceFailure(message);
     }
 
     private void ReportDrops(Stream stream)
