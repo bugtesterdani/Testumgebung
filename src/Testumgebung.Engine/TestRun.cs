@@ -233,8 +233,10 @@ public sealed partial class TestRun
 
     private async Task<TargetedExecutionResult> ExecuteStepTargetedCoreAsync(string stepId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        using var trace = Options.Trace is { } sink ? RunTrace.Enter(sink, () => Clock.Now) : null;
         CheckEmergencyAccess();
         if (Definition.Find(stepId) is not StepDefinition step) throw new KeyNotFoundException($"Schritt '{stepId}' nicht gefunden.");
+        using var traceNode = Options.Trace is null ? null : RunTrace.EnterNode(stepId, PathOf(stepId), 1);
         if (Definition.IsDisabled(stepId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var scope = BuildDebugContext(stepId, context);
         MarkDevelopmentRun();
@@ -251,8 +253,10 @@ public sealed partial class TestRun
 
     private async Task<TargetedExecutionResult> ExecuteGroupTargetedCoreAsync(string groupId, IReadOnlyDictionary<string, object>? context, string user)
     {
+        using var trace = Options.Trace is { } sink ? RunTrace.Enter(sink, () => Clock.Now) : null;
         CheckEmergencyAccess();
         if (Definition.Find(groupId) is not GroupDefinition group) throw new KeyNotFoundException($"Gruppe '{groupId}' nicht gefunden.");
+        using var traceNode = Options.Trace is null ? null : RunTrace.EnterNode(groupId, PathOf(groupId), 1);
         if (Definition.IsDisabled(groupId)) return new(false, ResultRating.NResult, "Element oder übergeordnete Gruppe ist deaktiviert.");
         var parentScope = BuildDebugContext(groupId, context);
         if (group.ParsedEntryCondition is { } condition)
@@ -653,8 +657,7 @@ public sealed partial class TestRun
                 bool enter;
                 try
                 {
-                    enter = condition.EvaluateBool(scope);
-                    TraceCondition(condition, scope, enter, "Eintritt");
+                    enter = EvaluateTracedCondition(condition, scope, "Eintritt");
                 }
                 catch (Exception ex) when (ex is ExpressionException or VariableNotFoundException or TypeMismatchException)
                 {
@@ -943,8 +946,7 @@ public sealed partial class TestRun
     {
         try
         {
-            value = expression.EvaluateBool(scope);
-            TraceCondition(expression, scope, value, "Wiederholung");
+            value = EvaluateTracedCondition(expression, scope, "Wiederholung");
             return true;
         }
         catch (Exception ex) when (ex is ExpressionException or VariableNotFoundException or TypeMismatchException)
@@ -956,13 +958,41 @@ public sealed partial class TestRun
         }
     }
 
-    private void TraceCondition(Expression expression, Scope scope, bool result, string kind)
+    private bool EvaluateTracedCondition(Expression expression, Scope scope, string kind)
     {
-        if (Options.Trace is not { } trace) return;
-        var values = new Dictionary<string, object?>();
-        foreach (var name in expression.ReferencedNames)
-            if (scope.TryLookup(name, out var variable, out _)) values[name] = variable.Value;
-        RunTrace.Record(trace, "condition", new { Kind = kind, Expression = expression.Source, Result = result, Values = values });
+        if (Options.Trace is not { } trace) return expression.EvaluateBool(scope);
+        var resolver = new TraceConditionResolver(scope, expression.ReferencedNames);
+        bool? result = null;
+        try
+        {
+            result = expression.EvaluateBool(resolver);
+            return result.Value;
+        }
+        finally
+        {
+            RunTrace.Record(trace, "condition", new { Kind = kind, Expression = expression.Source, Result = result, Values = resolver.Values });
+        }
+    }
+
+    private sealed class TraceConditionResolver : IValueResolver
+    {
+        private readonly Scope _scope;
+        public Dictionary<string, object?> Values { get; } = new(StringComparer.Ordinal);
+
+        public TraceConditionResolver(Scope scope, IReadOnlyList<string> names)
+        {
+            _scope = scope;
+            // Supplement short-circuited names; actual reads below replace these initial values.
+            foreach (var name in names)
+                if (scope.TryLookup(name, out var variable, out _)) Values[name] = variable.Value;
+        }
+
+        public object Resolve(string name)
+        {
+            var value = _scope.Get(name);
+            Values[name] = value;
+            return value;
+        }
     }
 
     private static string Combine(string parentPath, string name) => string.IsNullOrEmpty(parentPath) ? name : $"{parentPath} > {name}";

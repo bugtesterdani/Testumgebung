@@ -332,6 +332,33 @@ public class RunTraceTests
         Assert.DoesNotContain("hidden-secret", text);
     }
 
+    [Fact]
+    public async Task Failed_file_is_one_diagnostic_and_does_not_change_run_rating()
+    {
+        using var recorder = new RunTraceRecorder(() => throw new IOException("disk full"), new { Program = "demo" });
+        var run = new TestRun(Test(Group("loop").Add(Steps.Rate("pass", ResultRating.Pass))), new() { Trace = recorder });
+        recorder.Attach(run);
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        Assert.Equal(ResultRating.Pass, (await run.RunAsync().WaitAsync(TimeSpan.FromSeconds(2))).Rating);
+        Assert.Single(run.Events.OfType<Diagnostic>(), item => item.Message.Contains("Ablaufaufzeichnung abgebrochen", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Device_configured_password_is_masked_in_plain_and_binary_traffic()
+    {
+        var setup = new Testumgebung.Persistence.Stations.StationSetup();
+        setup.Devices.Add(new() { Name = "remote", Options = new() { ["Passwort"] = "value-xyz", ["Port"] = "5025" } });
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => stream, new { Program = "demo" }, secrets: RunTraceFiles.Secrets(setup));
+        RunTrace.Record(recorder, "device", new { Text = "value-xyz 5025", Hex = Convert.ToHexString(Encoding.UTF8.GetBytes("value-xyz")) });
+        recorder.Complete("PASS");
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        var text = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.DoesNotContain("value-xyz", text);
+        Assert.DoesNotContain(Convert.ToHexString(Encoding.UTF8.GetBytes("value-xyz")), text);
+        Assert.Contains("5025", text);
+    }
+
     private sealed class SimulatedWire : Testumgebung.Instruments.IInstrumentIo
     {
         public string Resource => "shared";

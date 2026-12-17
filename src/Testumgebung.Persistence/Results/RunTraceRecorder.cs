@@ -33,7 +33,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     private readonly Dictionary<string, int> _suppressed = new(StringComparer.Ordinal);
     private readonly Action? _afterClose;
     private readonly Dictionary<string, DateTimeOffset> _last = new(StringComparer.Ordinal);
-    private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
+    private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals, Converters = { new JsonStringEnumConverter() } };
     private static readonly string[] Sensitive = ["passwort", "password", "kennwort", "token", "secret", "apikey", "pin"];
 
     public RunTraceRecorder(Func<Stream> open, object header, long maxBytes = 500L * 1024 * 1024,
