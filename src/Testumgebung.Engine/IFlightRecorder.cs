@@ -12,6 +12,32 @@ public interface IFlightRecorder : IRunTraceSink
 
 public sealed partial class TestRun
 {
+    private int _pendingAbortPublications;
+    private int _flightCloseRequested;
+
+    private void BeginAbortPublication() => Interlocked.Increment(ref _pendingAbortPublications);
+
+    private void EndAbortPublication()
+    {
+        if (Interlocked.Decrement(ref _pendingAbortPublications) == 0) TryCloseFlightAfterAbortPublication();
+    }
+
+    private void RequestFlightClose()
+    {
+        if (Options.FlightRecorder is null) return;
+        Volatile.Write(ref _flightCloseRequested, 1);
+        TryCloseFlightAfterAbortPublication();
+    }
+
+    // Cancellation may finish the execution before the abort event reaches the recorder.
+    // The run itself never waits for the requesting thread or an output writer.
+    private void TryCloseFlightAfterAbortPublication()
+    {
+        if (Volatile.Read(ref _pendingAbortPublications) != 0 || IsEmergencyStopped) return;
+        if (Interlocked.Exchange(ref _flightCloseRequested, 0) != 0 && !IsEmergencyStopped)
+            CloseFlightRecorder();
+    }
+
     private void RecordFlightEvent(EngineEvent entry)
     {
         if (Options.FlightRecorder is not { } flight) return;
@@ -49,7 +75,7 @@ public sealed partial class TestRun
         }
         finally
         {
-            if (!IsEmergencyStopped) CloseFlightRecorder();
+            if (!IsEmergencyStopped) RequestFlightClose();
         }
     }
 }
