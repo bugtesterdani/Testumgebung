@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw 'KI-Paket benötigt die vierstellige Buildversion.' }
 $base = (Resolve-Path -LiteralPath $Layout).Path
 $out = (Resolve-Path -LiteralPath $Output).Path
-$required = @('LICENSE', 'docs/ki-testprogramme.md', 'docs/html-werkeransichten.md', 'docs/ki/bausteinkatalog.json', 'docs/ki/konvertierungsbeispiel.tproj.json')
+$required = @('LICENSE', 'docs/ki-testprogramme.md', 'docs/html-werkeransichten.md', 'docs/ki/bausteinkatalog.json', 'docs/ki/konvertierungsbeispiel.tproj.json', 'docs/beispiele/werkeransicht/standard/index.html', 'docs/beispiele/werkeransicht/standard/style.css', 'docs/beispiele/werkeransicht/standard/app.js', 'docs/beispiele/werkeransicht/standard/testumgebung-mock.js', 'docs/beispiele/werkeransicht/standard/testumgebung-live-example.json', 'docs/beispiele/werkeransicht-demo.tproj.json', 'docs/beispiele/werkeransicht-demo.tsim.json')
 foreach ($name in $required) {
     if (-not (Test-Path -LiteralPath (Join-Path $base $name) -PathType Leaf)) { throw "KI-Paket: Datei fehlt im Publish-Layout: $name" }
 }
