@@ -49,8 +49,38 @@ public sealed partial class DevelopmentWorkspaceTests
         {
             station.RequestAbort();
             WaitTraceUi(dispatcher, () => started.IsCompleted && !station.IsRecording);
-            directory.Delete(recursive: true);
         }
+        try
+        {
+            var panel = new RunTraceStatusPanel { DataContext = station };
+            var owner = Sta.ShowHost(panel);
+            owner.DataContext = shell;
+            try
+            {
+                RunTraceViewerWindow.Open(null, station.LastTraceFile);
+                RunTraceViewerWindow.Open(owner, Path.Combine(directory.FullName, "missing.jsonl"));
+                Assert.True(station.CanOpenLastTrace);
+                var button = Assert.Single(Assert.IsType<StackPanel>(panel.Content).Children.OfType<Button>());
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                WaitTraceUi(dispatcher, () => owner.OwnedWindows.OfType<RunTraceViewerWindow>().Any());
+                var viewer = Assert.Single(owner.OwnedWindows.OfType<RunTraceViewerWindow>());
+                WaitTraceUi(dispatcher, () => viewer.DataContext is RunTraceViewerViewModel { Busy: false, Rows: not null });
+                Assert.NotNull(Assert.IsType<RunTraceViewerViewModel>(viewer.DataContext).Rows);
+                var copy = Descendants(viewer).OfType<Button>().First(item => Equals(item.Content, "Auswahl kopieren"));
+                copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // empty selection: no clipboard write
+                shell.Logout();
+                WaitTraceUi(dispatcher, () => !viewer.IsVisible);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                RunTraceViewerWindow.Open(owner, station.LastTraceFile);
+                Assert.Empty(owner.OwnedWindows.OfType<RunTraceViewerWindow>());
+                var resultView = new ResultsView { DataContext = shell };
+                var resultButton = new Button { DataContext = new ResultDocumentViewModel(new Testumgebung.Persistence.Results.ResultRun { RunId = "no-trace" }) };
+                typeof(ResultsView).GetMethod("OpenTrace_Click", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                    .Invoke(resultView, [resultButton, new RoutedEventArgs(Button.ClickEvent)]);
+            }
+            finally { owner.Close(); }
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     private static void WaitTraceUi(Dispatcher dispatcher, Func<bool> condition)

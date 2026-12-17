@@ -1,15 +1,16 @@
 using System.Collections;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 
 namespace Testumgebung.Persistence.Results;
 
 public sealed record TraceFilter(IReadOnlySet<string>? Kinds = null, string? Text = null, string? Path = null,
-    string? Variable = null, string? Resource = null, string? Node = null, bool VariableHistory = false);
+    string? Variable = null, string? Resource = null, string? Node = null, bool VariableHistory = false, string? VariableGroup = null);
 
 public sealed record TraceRow(int Index, string Time, string Delta, string Kind, string Node, string Path, string Text, string Json,
-    string Variable, string Resource, bool IsProblem);
+    string Variable, string Resource, bool IsProblem, string VariableGroup = "");
 
 /// <summary>Index of complete UTF-8 lines; row objects are created only when requested.</summary>
 public sealed class RunTraceIndex
@@ -77,6 +78,16 @@ public sealed class RunTraceIndex
         }
     }
 
+    public static void ExportZip(string source, string destination)
+    {
+        if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Die Quelldatei darf nicht überschrieben werden.", nameof(destination));
+        using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Create);
+        using var entry = zip.CreateEntry(Path.GetFileName(source)).Open();
+        CopyCompletePrefix(source, entry);
+    }
+
     private static long LastCompleteOffset(FileStream source, byte[] buffer)
     {
         var offset = source.Length;
@@ -136,11 +147,15 @@ public sealed class RunTraceIndex
     private static bool VariableMatches(JsonElement data, TraceFilter filter)
     {
         if (string.IsNullOrWhiteSpace(filter.Variable)) return true;
-        if (filter.VariableHistory) return string.Equals(Field(data, "Name"), filter.Variable, StringComparison.OrdinalIgnoreCase);
+        if (filter.VariableHistory) return SameVariable(data, filter);
         if (Contains(Field(data, "Name"), filter.Variable)) return true;
         return data.ValueKind == JsonValueKind.Object && data.TryGetProperty("Values", out var values) &&
             values.ValueKind == JsonValueKind.Object && values.EnumerateObject().Any(property => Contains(property.Name, filter.Variable));
     }
+
+    private static bool SameVariable(JsonElement data, TraceFilter filter)
+        => string.Equals(Field(data, "Name"), filter.Variable, StringComparison.OrdinalIgnoreCase) &&
+            (string.IsNullOrEmpty(filter.VariableGroup) || string.Equals(Field(data, "Group"), filter.VariableGroup, StringComparison.Ordinal));
 
     public TraceRows Filter(TraceFilter filter, CancellationToken token = default, IProgress<double>? progress = null)
     {
@@ -192,7 +207,7 @@ public sealed class RunTraceIndex
         if (summary.Length == 0) summary = JsonSerializer.Serialize(data);
         if (summary.Length > 500) summary = summary[..500] + "…";
         return new(index, Field(root, "t"), delta, kind, Field(root, "node"), Field(root, "path"), summary, json,
-            Field(data, "Name"), Field(data, "Resource"), IsProblem(kind, data, summary));
+            Field(data, "Name"), Field(data, "Resource"), IsProblem(kind, data, summary), Field(data, "Group"));
     }
 
     private static bool IsProblem(string kind, JsonElement data, string text)

@@ -14,7 +14,7 @@ public partial class ResultsView : UserControl
     public ResultsView() => InitializeComponent();
     private void OpenTrace_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: ResultDocumentViewModel { TraceFile: { } path } })
-            RunTraceViewerWindow.Open(Window.GetWindow(this), path);
+        if (sender is Button button && button.DataContext is ResultDocumentViewModel document)
+            RunTraceViewerWindow.Open(Window.GetWindow(this), document.TraceFile);
     }
 }

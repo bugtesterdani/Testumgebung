@@ -22,6 +22,7 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
     private double _progress;
     private string _text = "", _path = "", _variable = "", _resource = "", _node = "";
     private bool _history;
+    private string? _historyGroup;
 
     public RunTraceViewerViewModel(string filePath) => FilePath = filePath;
     public string FilePath { get; }
@@ -33,7 +34,7 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
     public string? Error { get => _error; private set => SetProperty(ref _error, value); }
     public string TextFilter { get => _text; set => SetProperty(ref _text, value); }
     public string PathFilter { get => _path; set => SetProperty(ref _path, value); }
-    public string VariableFilter { get => _variable; set { if (SetProperty(ref _variable, value)) _history = false; } }
+    public string VariableFilter { get => _variable; set { if (SetProperty(ref _variable, value)) { _history = false; _historyGroup = null; } } }
     public string ResourceFilter { get => _resource; set => SetProperty(ref _resource, value); }
     public string NodeFilter { get => _node; set => SetProperty(ref _node, value); }
 
@@ -41,7 +42,7 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
     {
         var kinds = Kinds.Where(kind => kind.Selected).Select(kind => kind.Name).ToHashSet(StringComparer.Ordinal);
         return new(kinds.Count == 0 ? null : kinds, Empty(TextFilter), Empty(PathFilter), Empty(VariableFilter),
-            Empty(ResourceFilter), Empty(NodeFilter), _history);
+            Empty(ResourceFilter), Empty(NodeFilter), _history, _historyGroup);
     }
 
     private static string? Empty(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
@@ -88,6 +89,7 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
             foreach (var kind in Kinds) kind.Selected = false;
             VariableFilter = selected.Variable;
             _history = true;
+            _historyGroup = selected.VariableGroup;
         }
         return ApplyFilterAsync();
     }
@@ -98,6 +100,12 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
         var next = -1;
         await WorkAsync(async (token, _) => next = await Task.Run(() => rows.NextProblem(after, token), token));
         return next;
+    }
+
+    public async Task ExportZipAsync(string destination)
+    {
+        if (Busy) return;
+        await WorkAsync(async (token, _) => await Task.Run(() => RunTraceIndex.ExportZip(FilePath, destination), token));
     }
 
     private async Task WorkAsync(Func<CancellationToken, IProgress<double>, Task> work)

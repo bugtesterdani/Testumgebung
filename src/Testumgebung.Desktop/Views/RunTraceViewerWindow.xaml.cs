@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.IO.Compression;
 using System.Windows;
 using Microsoft.Win32;
 using Testumgebung.Persistence.Results;
@@ -24,10 +23,14 @@ public partial class RunTraceViewerWindow : Window
         Closed += (_, _) => { _shell.PropertyChanged -= RightsChanged; _model.Dispose(); };
     }
 
-    internal static void Open(Window? owner, string path)
+    internal static ShellViewModel? DeveloperShell(Window? owner)
+        => owner?.DataContext is ShellViewModel shell && shell.IsDeveloper ? shell : null;
+
+    internal static void Open(Window? owner, string? path)
     {
-        if (owner?.DataContext is not ShellViewModel { IsDeveloper: true } shell || !File.Exists(path)) return;
-        new RunTraceViewerWindow(path, shell) { Owner = owner }.Show();
+        var shell = DeveloperShell(owner);
+        if (shell is null || !File.Exists(path)) return;
+        new RunTraceViewerWindow(path!, shell) { Owner = owner }.Show();
     }
 
     private void RightsChanged(object? sender, PropertyChangedEventArgs e)
@@ -76,26 +79,15 @@ public partial class RunTraceViewerWindow : Window
         catch (Win32Exception ex) { MessageBox.Show(this, ex.Message, "Ordner öffnen"); }
     }
 
-    private async void Zip_Click(object sender, RoutedEventArgs e)
+    private void Zip_Click(object sender, RoutedEventArgs e)
+    {
+        var destination = SelectZipDestination();
+        if (destination is not null) _ = _model.ExportZipAsync(destination);
+    }
+
+    private string? SelectZipDestination()
     {
         var dialog = new SaveFileDialog { Filter = "ZIP (*.zip)|*.zip", FileName = Path.GetFileNameWithoutExtension(_model.FilePath) + ".zip" };
-        if (dialog.ShowDialog(this) != true) return;
-        if (string.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(_model.FilePath), StringComparison.OrdinalIgnoreCase))
-        {
-            MessageBox.Show(this, "Die Quelldatei darf nicht überschrieben werden.", "ZIP-Export");
-            return;
-        }
-        try
-        {
-            await Task.Run(() =>
-            {
-                using var output = new FileStream(dialog.FileName, FileMode.Create, FileAccess.Write, FileShare.None);
-                using var zip = new ZipArchive(output, ZipArchiveMode.Create);
-                using var target = zip.CreateEntry(Path.GetFileName(_model.FilePath)).Open();
-                RunTraceIndex.CopyCompletePrefix(_model.FilePath, target);
-            });
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { MessageBox.Show(this, ex.Message, "ZIP-Export", MessageBoxButton.OK, MessageBoxImage.Error); }
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
 }

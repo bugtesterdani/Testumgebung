@@ -231,6 +231,14 @@ public sealed class StationRunTraceTests
             Assert.Equal(5, viewer.Rows!.Count);
             Assert.Equal(3, await viewer.NextProblemAsync(0));
             Assert.Equal(-1, await viewer.NextProblemAsync(3));
+            viewer.TextFilter = "Fehler";
+            await viewer.ApplyFilterAsync();
+            Assert.Single(viewer.Rows!);
+            viewer.TextFilter = "";
+            viewer.PathFilter = "Messung";
+            await viewer.ApplyFilterAsync();
+            Assert.Equal(2, viewer.Rows!.Count);
+            viewer.PathFilter = "";
             viewer.Kinds.Single(kind => kind.Name == "device").Selected = true;
             await viewer.ApplyFilterAsync();
             Assert.Single(viewer.Rows!);
@@ -260,6 +268,38 @@ public sealed class StationRunTraceTests
     }
 
     [Fact]
+    public async Task Variable_history_keeps_same_named_variables_in_other_groups_separate()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-variable-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "trace.jsonl");
+            await File.WriteAllLinesAsync(path,
+            [
+                """{"k":"variable","data":{"Group":"first","Name":"x","Old":0,"New":1}}""",
+                """{"k":"variable","data":{"Group":"second","Name":"x","Old":3,"New":4}}""",
+                """{"k":"variable","data":{"Group":"first","Name":"x","Old":1,"New":2}}""",
+                """{"k":"condition","data":{"Values":{"x":2}}}"""
+            ]);
+            using var viewer = new RunTraceViewerViewModel(path);
+            await viewer.LoadAsync();
+            viewer.VariableFilter = "x";
+            await viewer.ApplyFilterAsync();
+            Assert.Equal(4, viewer.Rows!.Count);
+            viewer.VariableFilter = "unbekannt";
+            await viewer.ApplyFilterAsync();
+            Assert.Empty(viewer.Rows!);
+            viewer.VariableFilter = "";
+            await viewer.ApplyFilterAsync();
+            viewer.Selected = Assert.IsType<TraceRow>(viewer.Rows![0]);
+            await viewer.VariableHistoryAsync();
+            Assert.Equal(2, viewer.Rows!.Count);
+            Assert.All(viewer.Rows!.Cast<TraceRow>(), row => Assert.Equal("first", row.VariableGroup));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task Viewer_reports_unavailable_file_and_can_cancel_indexing()
     {
         var directory = Directory.CreateTempSubdirectory("a2-view-errors-");
@@ -283,7 +323,7 @@ public sealed class StationRunTraceTests
     }
 
     [Fact]
-    public void Export_snapshot_contains_only_complete_lines()
+    public async Task Export_snapshot_contains_only_complete_lines()
     {
         var directory = Directory.CreateTempSubdirectory("a2-export-");
         try
@@ -293,6 +333,15 @@ public sealed class StationRunTraceTests
             using var output = new MemoryStream();
             RunTraceIndex.CopyCompletePrefix(path, output);
             Assert.Equal("{\"k\":\"header\"}\n", Encoding.UTF8.GetString(output.ToArray()));
+            var zipPath = Path.Combine(directory.FullName, "trace.zip");
+            using var viewer = new RunTraceViewerViewModel(path);
+            await viewer.ExportZipAsync(zipPath);
+            Assert.Null(viewer.Error);
+            using var zip = System.IO.Compression.ZipFile.OpenRead(zipPath);
+            using var reader = new StreamReader(Assert.Single(zip.Entries).Open());
+            Assert.Equal("{\"k\":\"header\"}\n", await reader.ReadToEndAsync());
+            await viewer.ExportZipAsync(path);
+            Assert.Contains("Quelldatei", viewer.Error);
         }
         finally { directory.Delete(recursive: true); }
     }
@@ -314,6 +363,8 @@ public sealed class StationRunTraceTests
             var rows = index.Filter(new());
             Assert.Equal(1_000_000, rows.Count);
             Assert.Equal("sample", Assert.IsType<TraceRow>(rows[999_999]).Text);
+            Assert.Equal(999_999, rows.IndexOf(rows[999_999]));
+            Assert.Equal(-1, rows.IndexOf(null));
         }
         finally { directory.Delete(recursive: true); }
     }

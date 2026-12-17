@@ -10,7 +10,7 @@ public partial class RunTraceStatusPanel : UserControl
 
     private void Open_Click(object sender, RoutedEventArgs e)
     {
-        if (DataContext is StationViewModel { CanOpenLastTrace: true, LastTraceFile: { } path })
-            RunTraceViewerWindow.Open(Window.GetWindow(this), path);
+        if (DataContext is StationViewModel station && station.CanOpenLastTrace)
+            RunTraceViewerWindow.Open(Window.GetWindow(this), station.LastTraceFile);
     }
 }
