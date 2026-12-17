@@ -7,6 +7,7 @@ using Testumgebung.Hardware;
 using Testumgebung.Persistence;
 using Testumgebung.Persistence.Results;
 using Testumgebung.Persistence.Releases;
+using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation.ViewModels;
 using static Testumgebung.Engine.Tests.Kit;
 
@@ -21,9 +22,9 @@ public sealed class StationRunTraceTests
         return new TestProject(Test(Group("loop").Add(dut)));
     }
 
-    private static Task Start(StationViewModel station, TestProject project, ReleaseInfo? release = null)
+    private static Task Start(StationViewModel station, TestProject project, ReleaseInfo? release = null, int? dutLimit = null, bool orderSession = false)
         => (Task)typeof(StationViewModel).GetMethod("RunProjectAsync", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(station, [project, release, null, null, null, false, false, null])!;
+            .Invoke(station, [project, release, null, dutLimit, null, false, orderSession, null])!;
 
     [Fact]
     public async Task Developer_arms_only_one_production_run_and_audit_and_result_diagnostic_are_independent()
@@ -70,6 +71,68 @@ public sealed class StationRunTraceTests
             Assert.Null(station.Run!.Options.Trace);
             Assert.Single(Directory.GetFiles(directory.FullName, "*.jsonl"));
             Assert.Single(audit);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Size_limit_stops_trace_links_for_subsequent_duts_in_same_order()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-size-limit-");
+        try
+        {
+            var project = Project();
+            var dut = (GroupDefinition)project.Definition.Loop.Children[0];
+            dut.Children[0] = BlockCatalog.Default.Create(BlockCatalog.SetRating, "pass", parameters: new Dictionary<string, string> { ["Bewertung"] = "PASS" });
+            dut.Children.Insert(0, BlockCatalog.Default.Create(BlockCatalog.Operator, "wait", "Weiter",
+                new Dictionary<string, string> { ["Art"] = "Anweisung", ["Text"] = "Weiter", ["Warten"] = "true" }));
+            var setup = StationSetup.Default(project, ["P1"]);
+            setup.Diagnose.Ablaufaufzeichnung.MaxDateiMB = 1;
+            var resources = new ResourceManager();
+            var ui = new QueueDispatcher();
+            var station = new StationViewModel("P1", () => project, resources, ui, clock: new VirtualClock(),
+                coordinator: new StationCoordinator(setup, resources), canRecordTrace: () => true) { TraceDirectory = directory.FullName };
+            var results = new List<ResultRun>();
+            station.TraceStarted += _ =>
+            {
+                var recorder = new ResultRecorder(station.Run!);
+                recorder.RunRecorded += results.Add;
+            };
+            station.RecordNextRun = true;
+            var task = Start(station, project, dutLimit: 2, orderSession: true);
+            try
+            {
+                await ui.Until(() => station.ActiveContent?.IsAwaiting == true, "erster Prüfling wartet");
+                var first = station.ActiveContent!;
+                var options = station.Run!.Options;
+                Assert.True(options.TraceIsAvailable!());
+                var payload = new string('x', 2000);
+                for (var i = 0; i < 1000; i++) RunTrace.Record(options.Trace!, "note", payload);
+                await ui.Until(() => !station.IsRecording && station.LastTraceFile is not null, "Dateigrenze erreicht");
+                Assert.Contains("Grenze erreicht", File.ReadAllText(station.LastTraceFile!));
+                Assert.False(options.TraceIsAvailable!());
+                first.ConfirmCommand.Execute(null);
+                await ui.Until(() => station.ActiveContent is { IsAwaiting: true } next && !ReferenceEquals(next, first),
+                    "zweiter Prüfling wartet");
+                station.ActiveContent!.ConfirmCommand.Execute(null);
+                await ui.Until(() => task.IsCompleted && station.LastStatus is not null, "Auftrag abgeschlossen");
+                await task;
+                Assert.Equal(2, results.Count);
+                Assert.Equal(station.LastTraceFile, RunTraceFiles.FindLocalResultTrace(results[0], directory.FullName));
+                Assert.Null(RunTraceFiles.FindLocalResultTrace(results[1], directory.FullName));
+                Assert.DoesNotContain(results[1].Events, e => e.Kind == ResultEventKind.Diagnostic &&
+                    e.Message?.StartsWith("Ablaufaufzeichnung aktiv:", StringComparison.Ordinal) == true);
+                Assert.Equal(ResultRating.Pass, station.LastStatus!.Value.Rating);
+            }
+            finally
+            {
+                if (!task.IsCompleted)
+                {
+                    station.RequestAbort();
+                    await ui.Until(() => task.IsCompleted, "Auftrag abgebrochen");
+                    await task;
+                }
+            }
         }
         finally { directory.Delete(recursive: true); }
     }
