@@ -7,19 +7,25 @@ public sealed partial class ShellViewModel
     private SafetyWatchdog? _watchdog;
     private SafetyDiagnosis? _watchdogDiagnosis;
     private StationViewModel[] _watchdogStations = [];
+    private string? _flightDiagnosisDirectory;
 
     /// <summary>Desktop starts exactly one monitor after constructing the application shell.</summary>
     public void StartSafetyWatchdog(string? diagnosisDirectory = null, IEscapeKeySource? escape = null)
     {
         if (_watchdog is not null) throw new InvalidOperationException("Watchdog läuft bereits.");
-        var writer = new SafetyDiagnosisWriter(diagnosisDirectory ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "diagnose"), Emergency.LogSafetyError);
+        _flightDiagnosisDirectory = diagnosisDirectory ?? Testumgebung.Persistence.Results.RunTraceFiles.DiagnosisDirectory;
+        foreach (var station in Stations) station.FlightRecorderDirectory = _flightDiagnosisDirectory;
+        var writer = new SafetyDiagnosisWriter(_flightDiagnosisDirectory, Emergency.LogSafetyError);
         Coordinator.EmergencyRuns.SafetyIncident += writer.ScheduleIncident;
         Volatile.Write(ref _watchdogStations, Stations.ToArray());
         Emergency.AfterShutdown = cause =>
         {
             var diagnosis = Volatile.Read(ref _watchdogDiagnosis);
-            if (diagnosis is not null && ReferenceEquals(diagnosis.Cause, cause)) writer.Write(diagnosis);
+            if (diagnosis is not null && ReferenceEquals(diagnosis.Cause, cause))
+                writer.Write(diagnosis with { FlightRecorderFiles = Emergency.FlightRecorderFiles });
+            else if (Emergency.FlightRecorderFiles.Count > 0)
+                writer.Write(new SafetyDiagnosis(cause, TimeSpan.Zero, typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "unbekannt",
+                    [], Coordinator.Journal.Open) { FlightRecorderFiles = Emergency.FlightRecorderFiles });
         };
         _watchdog = new SafetyWatchdog(_ui,
             () => Coordinator.EmergencyRuns.Snapshot().Where(run => run.IsExecuting).Select(SafetyRunSnapshot.FromRun).ToArray(),
