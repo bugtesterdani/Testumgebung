@@ -497,7 +497,7 @@ public sealed partial class StationViewModel
 
     internal void RaiseRunState()
     {
-        OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint), nameof(CurrentHtmlOperatorView), nameof(CanArmTrace));
+        OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint), nameof(CurrentHtmlOperatorView), nameof(CanArmTrace), nameof(CanOpenLastTrace));
         Selection.RaiseRunning();
         StartCommand.RaiseCanExecuteChanged();
         AbortCommand.RaiseCanExecuteChanged();

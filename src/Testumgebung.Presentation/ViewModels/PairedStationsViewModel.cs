@@ -43,6 +43,7 @@ public sealed class PairedStationsViewModel : ObservableObject
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public bool IsBusy => _busy;
     public bool CanConfigure => !_busy;
+    public string TraceToggleText => First?.IsRecording == true || Second?.IsRecording == true ? "wird aufgezeichnet" : "Nächsten Lauf aufzeichnen (beide Seiten)";
     public bool CanArmTrace => !_busy && _canRecord() && First?.IsRecording != true && Second?.IsRecording != true;
     public bool RecordNextRun
     {
@@ -57,7 +58,7 @@ public sealed class PairedStationsViewModel : ObservableObject
     internal void RefreshTraceRights(bool accountChanged)
     {
         if (accountChanged || !_canRecord()) RecordNextRun = false;
-        OnPropertiesChanged(nameof(CanArmTrace), nameof(RecordNextRun));
+        OnPropertiesChanged(nameof(CanArmTrace), nameof(RecordNextRun), nameof(TraceToggleText));
     }
     public bool CanStart => Enabled && !_busy && Order.Trim().Length > 0 && First is not null && Second is not null
         && !ReferenceEquals(First, Second) && Stations.Contains(First) && Stations.Contains(Second)
@@ -209,7 +210,7 @@ public sealed class PairedStationsViewModel : ObservableObject
 
     private void Refresh()
     {
-        OnPropertiesChanged(nameof(CanConfigure), nameof(CanStart), nameof(IsBusy), nameof(CanArmTrace));
+        OnPropertiesChanged(nameof(CanConfigure), nameof(CanStart), nameof(IsBusy), nameof(CanArmTrace), nameof(TraceToggleText));
         StartCommand.RaiseCanExecuteChanged(); AbortCommand.RaiseCanExecuteChanged();
     }
 }

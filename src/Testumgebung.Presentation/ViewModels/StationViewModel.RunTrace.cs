@@ -34,7 +34,7 @@ public sealed partial class StationViewModel
     public string? ActiveTraceFile => _activeTraceFile;
     public string? LastTraceFile => _lastTraceFile;
     public string TraceToggleText => IsRecording ? "wird aufgezeichnet" : "Nächsten Lauf aufzeichnen";
-    public bool CanOpenLastTrace => CanRecordTrace && LastTraceFile is not null;
+    public bool CanOpenLastTrace => CanRecordTrace && !IsRunning && LastTraceFile is not null;
 
     internal void RefreshTraceRights()
     {

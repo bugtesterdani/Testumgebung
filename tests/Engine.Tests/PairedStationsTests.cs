@@ -173,6 +173,8 @@ public sealed class PairedStationsTests
             var run = pair.StartAsync();
             await ui.Until(() => stations.All(station => station.IsRecording && station.ActiveContent?.IsAwaiting == true), "beide Aufzeichnungen aktiv");
             Assert.False(pair.RecordNextRun);
+            Assert.False(pair.CanArmTrace);
+            Assert.Equal("wird aufgezeichnet", pair.TraceToggleText);
             pair.Abort();
             await ui.Until(() => run.IsCompleted && stations.All(station => station.LastTraceFile is not null), "beide Dateien gespeichert");
             await run;

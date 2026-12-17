@@ -127,6 +127,27 @@ public sealed class StationRunTraceTests
     }
 
     [Fact]
+    public void Changing_developer_identity_invalidates_a_pending_arm()
+    {
+        var user = "Dani";
+        var project = Project();
+        var station = new StationViewModel("P1", () => project, new ResourceManager(), currentUser: () => user, canRecordTrace: () => true);
+        var pair = new PairedStationsViewModel(new System.Collections.ObjectModel.ObservableCollection<StationViewModel> { station },
+            () => true, () => user);
+        station.RecordNextRun = pair.RecordNextRun = true;
+        Assert.True(station.RecordNextRun);
+        Assert.True(pair.RecordNextRun);
+        user = "Other developer";
+        Assert.False(station.RecordNextRun);
+        Assert.False(pair.RecordNextRun);
+        typeof(StationViewModel).GetMethod("RefreshTraceRights", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(station, null);
+        typeof(PairedStationsViewModel).GetMethod("RefreshTraceRights", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(pair, [true]);
+        user = "Dani";
+        Assert.False(station.RecordNextRun);
+        Assert.False(pair.RecordNextRun);
+    }
+
+    [Fact]
     public async Task Logoff_removes_single_station_and_pair_arms()
     {
         var ui = new QueueDispatcher();
