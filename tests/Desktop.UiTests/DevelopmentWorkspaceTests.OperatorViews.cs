@@ -27,11 +27,14 @@ public sealed partial class DevelopmentWorkspaceTests
         combo.SelectedItem = "Fixture";
         Sta.Flush(dispatcher);
         Assert.Equal("Fixture", definition.ProgramOperatorView);
+        var previewButton = Descendants(page).OfType<Button>().First(control => Equals(control.Content, "Vorschau"));
+        previewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // No selected view / authenticated shell owner.
         var viewList = Descendants(page).OfType<ListBox>().First(control => AutomationProperties.GetName(control) == "HTML-Werkeransichten");
         viewList.SelectedIndex = 0;
         Sta.Flush(dispatcher);
         var model = Assert.IsType<OperatorViewsViewModel>(viewList.DataContext);
         Assert.Equal("index.html", Assert.Single(model.Files).Path);
+        previewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // Selected view, but no developer window: remain in editor.
         var folder = Path.Combine(Path.GetTempPath(), "operator-view-ui-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
