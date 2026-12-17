@@ -18,15 +18,7 @@ public sealed partial class ShellViewModel
         var writer = new SafetyDiagnosisWriter(_flightDiagnosisDirectory, Emergency.LogSafetyError);
         Coordinator.EmergencyRuns.SafetyIncident += writer.ScheduleIncident;
         Volatile.Write(ref _watchdogStations, Stations.ToArray());
-        Emergency.AfterShutdown = cause =>
-        {
-            var diagnosis = Volatile.Read(ref _watchdogDiagnosis);
-            if (diagnosis is not null && ReferenceEquals(diagnosis.Cause, cause))
-                writer.Write(diagnosis with { FlightRecorderFiles = Emergency.FlightRecorderFiles });
-            else if (Emergency.FlightRecorderFiles.Count > 0)
-                writer.Write(new SafetyDiagnosis(cause, TimeSpan.Zero, typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "unbekannt",
-                    [], Coordinator.Journal.Open) { FlightRecorderFiles = Emergency.FlightRecorderFiles });
-        };
+        Emergency.AfterShutdown = cause => WriteEmergencyDiagnosis(writer, cause);
         _watchdog = new SafetyWatchdog(_ui,
             () => Coordinator.EmergencyRuns.Snapshot().Where(run => run.IsExecuting).Select(SafetyRunSnapshot.FromRun).ToArray(),
             trip =>
@@ -45,6 +37,16 @@ public sealed partial class ShellViewModel
                 _ui.PostBackground(() => Stations.FirstOrDefault(station => station.Name == notice.Station)?.ReportOutputWarning(notice)))], log: Emergency.LogSafetyError, escape: escape is null ? null : new EmergencyEscapeSource(escape, () => Emergency.IsActive), emergencyActive: () => Emergency.IsActive, monitorIdle: () => Coordinator.HardwareWatchdogEnabled);
         ConnectHardwareWatchdog();
         _watchdog.Start();
+    }
+
+    private void WriteEmergencyDiagnosis(SafetyDiagnosisWriter writer, Testumgebung.Contracts.EmergencyCause cause)
+    {
+        var diagnosis = Volatile.Read(ref _watchdogDiagnosis);
+        if (diagnosis is not null && ReferenceEquals(diagnosis.Cause, cause))
+            writer.Write(diagnosis with { FlightRecorderFiles = Emergency.FlightRecorderFiles });
+        else if (Emergency.FlightRecorderFiles.Count > 0)
+            writer.Write(new SafetyDiagnosis(cause, TimeSpan.Zero, typeof(ShellViewModel).Assembly.GetName().Version?.ToString() ?? "unbekannt",
+                [], Coordinator.Journal.Open) { FlightRecorderFiles = Emergency.FlightRecorderFiles });
     }
 
     private static SafetyStationDiagnosis Diagnose(TestRun run, IReadOnlyList<StationViewModel> stations)
