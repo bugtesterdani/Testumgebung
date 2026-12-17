@@ -291,7 +291,7 @@ public sealed partial class StationViewModel
         };
 
     private static Func<bool>? TraceAvailability(TracePlan? trace)
-        => trace is null ? null : () => trace.Recorder is not null && trace.Error is null;
+        => trace is null ? null : () => trace.Recorder is { IsClosed: false } && trace.Error is null;
 
     private IVersionSource? RunVersionSource()
         => _referenceRun is null && PairContext is null ? this : null;
