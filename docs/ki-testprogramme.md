@@ -460,3 +460,10 @@ einer Liste von Nachrichten zu; `afterSeconds` zählt Echtzeit ab Eintritt in di
 und zusammengeführte JSON je Ansicht (auch nach Schließen). Normale Dialoge
 werden über answers beantwortet. Die vier HTML-Bausteine sind im
 generierten Bausteinkatalog enthalten.
+
+
+### Ablaufaufzeichnung (Diagnose)
+
+`simulate <Szenario> --aufzeichnung <Datei>` schreibt zusätzlich eine JSONL-Datei.
+`test <Pfad> --aufzeichnung <Ordner>` schreibt je simuliertem Szenario eine separate Datei.
+Die Exitcodes bleiben unverändert. KI-Agenten können die JSONL-Datei verwenden, um Variablenänderungen, Bedingungen, Gerätezugriffe und die Ereignisfolge eines fehlgeschlagenen Szenarios nachzuvollziehen. Die Aufzeichnung ist kein freigegebenes Ergebnis. Siehe [Ablaufaufzeichnung](ablaufaufzeichnung.md).

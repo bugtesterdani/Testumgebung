@@ -107,7 +107,9 @@ internal sealed class StepContext(
         run.CheckEmergencyAccess();
         ReportProgress();
         run.Options.OnDeviceAccess?.Invoke(binding);
-        return run.Options.AccessJournal?.Begin(run.RunId, run.Options.StationName, binding, operation);
+        var journal = run.Options.AccessJournal?.Begin(run.RunId, run.Options.StationName, binding, operation);
+        if (run.Options.Trace is not { } trace) return journal;
+        return new TraceAccess(trace, binding, operation, journal);
     }
 
     public Testumgebung.Domain.Curves.CurveDefinition? FindCurve(string id, string? version) => run.Definition.Curves.Find(id, version);
@@ -164,6 +166,31 @@ internal sealed class StepContext(
             throw new InvalidOperationException($"Gerät '{adapter.Name}' unterstützt keine Kurvenaufnahme.");
         if (_parallelAccess is not null) await _parallelAccess.AcquireAsync(bindings.Select(binding => binding.Key)).ConfigureAwait(false);
         return await CaptureMapped(wave, bindings, sampleRate, samples).ConfigureAwait(false);
+    }
+
+    private sealed class TraceAccess : IDisposable
+    {
+        private readonly IRunTraceSink _sink;
+        private readonly ResourceBinding _binding;
+        private readonly string _operation;
+        private readonly IDisposable? _journal;
+        private readonly long _start = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        public TraceAccess(IRunTraceSink sink, ResourceBinding binding, string operation, IDisposable? journal)
+        {
+            _sink = sink; _binding = binding; _operation = operation; _journal = journal;
+            RunTrace.Record(sink, "deviceStart", new { Resource = binding.Key.ToString(), Device = binding.Adapter.Name, Operation = operation });
+        }
+
+        public void Dispose()
+        {
+            try { _journal?.Dispose(); }
+            finally
+            {
+                RunTrace.Record(_sink, "deviceEnd", new { Resource = _binding.Key.ToString(), Device = _binding.Adapter.Name, Operation = _operation,
+                    DurationMs = System.Diagnostics.Stopwatch.GetElapsedTime(_start).TotalMilliseconds });
+            }
+        }
     }
 
     private async Task<WaveformSet> CaptureMapped(IWaveformAdapter wave, List<ResourceBinding> bindings, double sampleRate, int samples)

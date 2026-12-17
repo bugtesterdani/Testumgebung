@@ -22,6 +22,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     private readonly string[] _secrets;
     private long _drops;
     private long _sequence;
+    private long _reportedDrops;
     private long _bytes;
     private object? _result;
     private int _closed;
@@ -83,6 +84,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
                 if (_queue.Reader.TryRead(out var entry))
                 {
                     if (_bytes >= _limit) { reason = "Grenze erreicht"; break; }
+                    ReportDrops(stream);
                     WriteEntry(stream, entry);
                 }
                 else if (_queue.Reader.Completion.IsCompleted) break;
@@ -95,6 +97,8 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
             }
             Interlocked.Exchange(ref _closed, 1);
             _queue.Writer.TryComplete();
+            while (_queue.Reader.TryRead(out _)) Interlocked.Increment(ref _drops);
+            ReportDrops(stream);
             Write(stream, new { k = "footer", t = DateTimeOffset.Now, result = Clean(_result), entries = _sequence, discarded = Interlocked.Read(ref _drops), reason });
             stream.Flush();
         }
@@ -112,12 +116,20 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         }
     }
 
+    private void ReportDrops(Stream stream)
+    {
+        var total = Interlocked.Read(ref _drops);
+        if (total == _reportedDrops) return;
+        Write(stream, new { t = DateTimeOffset.Now, seq = ++_sequence, k = "discarded", count = total - _reportedDrops });
+        _reportedDrops = total;
+    }
+
     private void WriteEntry(Stream stream, object entry)
     {
         if (entry is EngineEvent ev)
         {
             var node = ev as NodeEvent;
-            if (ev is TraceUpdated && !Allow("curve", ev.Time, 1000)) return;
+            if (ev is TraceUpdated curve && !Allow("curve:" + string.Join(",", curve.Data.Channels.Select(channel => channel.Channel)), ev.Time, 1000)) return;
             if (ev is LiveOutputReported && !Allow("live:" + node?.NodeId, ev.Time, 100)) return;
             Write(stream, new { t = ev.Time, seq = ++_sequence, k = ev.GetType().Name, node = node?.NodeId, path = node?.Path, it = node?.Iteration, data = Clean(ev) });
         }
@@ -139,7 +151,7 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         _bytes += bytes.Length;
     }
 
-    private static bool IsSecret(string name) => Sensitive.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));
+    internal static bool IsSecret(string name) => Sensitive.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));
 
     private object CleanString(string text)
     {

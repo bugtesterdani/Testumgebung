@@ -166,3 +166,10 @@ zusätzlich ohne Browser; echte Darstellung und Fokus bleiben ein UI-Prüfschrit
 Im Desktop-Editor als Entwickler „Vorschau“ wählen, eine JSON-Liste mit
 Live-Ständen laden, „Nächster Live-Stand“ benutzen, Daten und Dialoge senden.
 Die Vorschau ist nicht mit einem realen Prüflauf verbunden.
+
+
+### Ablaufaufzeichnung (Diagnose)
+
+`simulate <Szenario> --aufzeichnung <Datei>` schreibt zusätzlich eine JSONL-Datei.
+`test <Pfad> --aufzeichnung <Ordner>` schreibt je simuliertem Szenario eine separate Datei.
+Die Exitcodes bleiben unverändert. KI-Agenten können die JSONL-Datei verwenden, um Variablenänderungen, Bedingungen, Gerätezugriffe und die Ereignisfolge eines fehlgeschlagenen Szenarios nachzuvollziehen. Die Aufzeichnung ist kein freigegebenes Ergebnis. Siehe [Ablaufaufzeichnung](ablaufaufzeichnung.md).

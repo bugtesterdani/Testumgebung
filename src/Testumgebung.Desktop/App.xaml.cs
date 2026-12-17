@@ -19,6 +19,16 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         if (!LicenseTermsConsent()) { Shutdown(); return; }
         base.OnStartup(e);
+        new Thread(() =>
+        {
+            try
+            {
+                var setup = new Testumgebung.Persistence.Stations.StationSetupStore(Testumgebung.Persistence.Stations.StationSetupStore.DefaultPath).Load();
+                Testumgebung.Persistence.Results.RunTraceFiles.Cleanup(Testumgebung.Persistence.Results.RunTraceFiles.DefaultDirectory,
+                    setup?.Diagnose?.Ablaufaufzeichnung ?? new());
+            }
+            catch (Exception) { /* Diagnose darf den Start nicht verhindern. */ }
+        }) { IsBackground = true, Name = "Ablaufaufzeichnung aufräumen" }.Start();
         DispatcherUnhandledException += OnUnhandled;
         AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandled;
         TaskScheduler.UnobservedTaskException += OnUnobservedTask;

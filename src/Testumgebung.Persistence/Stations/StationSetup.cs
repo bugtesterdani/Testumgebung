@@ -108,6 +108,7 @@ public sealed class SafetySettings
 /// <summary>Prüfplätze, Gerätezuordnungen und Sicherheit in %ProgramData%/Testumgebung/pruefplaetze.json.</summary>
 public sealed class StationSetup
 {
+    public DiagnosisSettings Diagnose { get; set; } = new();
     public SafetySettings Sicherheit { get; set; } = new();
     public void ValidateSafety()
     {
