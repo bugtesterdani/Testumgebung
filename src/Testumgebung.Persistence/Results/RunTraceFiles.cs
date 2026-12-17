@@ -12,6 +12,11 @@ public static class RunTraceFiles
     public static string FileName(string station, string program, string runId, DateTimeOffset start)
         => $"{start:yyyyMMdd-HHmmss}_{Safe(station)}_{Safe(program)}_{Safe(runId[^Math.Min(8, runId.Length)..])}.jsonl";
 
+    public static string DiagnosisDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Testumgebung", "diagnose");
+
+    public static string FlightFileName(string runId, DateTimeOffset time)
+        => $"flugschreiber-{Safe(runId)}-{time:yyyyMMdd-HHmmss-fffffff}-{Guid.NewGuid():N}.jsonl";
+
     private static string Safe(string name)
         => string.Concat(name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
 
@@ -24,7 +29,7 @@ public static class RunTraceFiles
         return CreateAtPath(setup, path, header);
     }
 
-    public static RunTraceRecorder CreateAtPath(StationSetup setup, string path, object header, Action? afterClose = null, Action<string>? error = null)
+    public static RunTraceRecorder CreateAtPath(StationSetup setup, string path, object header, Action? afterClose = null, Action<string>? error = null, int capacity = 100_000)
     {
         var settings = setup.Diagnose.Ablaufaufzeichnung;
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
@@ -33,7 +38,7 @@ public static class RunTraceFiles
         {
             Directory.CreateDirectory(directory);
             return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-        }, header, Math.Max(1L, settings.MaxDateiMB) * 1024 * 1024, secrets: Secrets(setup), error: error, afterClose: () =>
+        }, header, Math.Max(1L, settings.MaxDateiMB) * 1024 * 1024, capacity: capacity, secrets: Secrets(setup), error: error, afterClose: () =>
         {
             Active.TryRemove(path, out _);
             Cleanup(directory, settings);
@@ -42,7 +47,23 @@ public static class RunTraceFiles
     }
 
     /// <summary>Only resolve local trace files inside the configured recording directory.</summary>
-    public static string? FindLocalResultTrace(ResultRun run, string? directory = null)
+    public static string? FindLocalResultTrace(ResultRun run, string? directory = null, string? flightDirectory = null)
+        => FindFullTrace(run, directory) ?? FindFlightTrace(run.StationRunId, flightDirectory ?? DiagnosisDirectory);
+
+    private static string? FindFlightTrace(string runId, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(runId)) return null;
+        try
+        {
+            var prefix = "flugschreiber-" + Safe(runId) + "-";
+            return Directory.EnumerateFiles(directory, "flugschreiber-*.jsonl")
+                .Where(path => Path.GetFileName(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(path => path, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    private static string? FindFullTrace(ResultRun run, string? directory)
     {
         const string prefix = "Ablaufaufzeichnung aktiv: ";
         var message = run.Events.FirstOrDefault(e => e.Kind == ResultEventKind.Diagnostic &&
