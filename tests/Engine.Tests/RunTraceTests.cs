@@ -194,8 +194,8 @@ public class RunTraceTests
         var a = Create("A", first);
         var b = Create("B", second);
         await Task.WhenAll(a.RunAsync(), b.RunAsync()).WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Equal("A", Assert.IsType<VariableTraceValue>(Assert.Single(first.Entries.Where(entry => entry.Kind == "variable")).Payload).New);
-        Assert.Equal("B", Assert.IsType<VariableTraceValue>(Assert.Single(second.Entries.Where(entry => entry.Kind == "variable")).Payload).New);
+        Assert.Equal("A", Assert.IsType<VariableTraceValue>(Assert.Single(first.Entries, entry => entry.Kind == "variable").Payload).New);
+        Assert.Equal("B", Assert.IsType<VariableTraceValue>(Assert.Single(second.Entries, entry => entry.Kind == "variable").Payload).New);
         Assert.Null(RunTrace.Current);
     }
 
