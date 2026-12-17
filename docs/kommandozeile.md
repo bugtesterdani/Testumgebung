@@ -124,3 +124,32 @@ KI-Agenten können `check`, `build` und `test` samt JUnit-Ausgabe als Rückmeldu
 Die Formatbeschreibung ist über `anleitung format`, die Szenariobeschreibung über
 `anleitung szenario` verfügbar. Für CI sollte ein Projekt mindestens ein Szenario mit
 fachlich begründeten Erwartungen enthalten.
+
+## HTML-Werkeransichten
+
+```powershell
+testumgebung-cli werkeransicht export --projekt demo.tproj.json --ansicht Programm --ziel export --mit-vorschau
+testumgebung-cli werkeransicht import --projekt demo.tproj.json --ansicht Programm --quelle export
+testumgebung-cli check demo.tproj.json
+testumgebung-cli simulate werkeransicht-demo.tsim.json --junit bericht.xml
+```
+
+Der Export benötigt einen leeren Ordner. Mit Vorschau enthält er zusätzlich
+testumgebung-mock.js, testumgebung-live-example.json und eine markierte
+Script-Einbindung, die beim Import entfernt wird. Die reservierten Hilfsdateien
+werden ignoriert. Import ersetzt die gleichnamige Ansicht ausdrücklich,
+validiert Dateipfade, Inhalt, Größe und index.html; Warnungen externe Quellen
+werden ausgegeben. Dateifehler: Exitcode 2, Projektprüfung: Exitcode 1.
+
+```json
+{
+  "viewMessages": {"receive":[{"type":"bestaetigt","payload":{"ok":true},"afterSeconds":0}]},
+  "expect":{"status":"PASS","viewData":{"Programm":{"phase":"fertig"}}}
+}
+```
+
+Das ist ein Ausschnitt eines Szenarios; vollständiges Beispiel:
+[werkeransicht-demo.tsim.json](beispiele/werkeransicht-demo.tsim.json).
+Nachrichten werden je Ausführung des Warte-Schritts gesendet; afterSeconds
+in Echtzeit, 0 synchron. viewData prüft den letzten JSON-Objektstand je Ansicht.
+check prüft fehlende Ansichten, erreichbare Zuordnungen und externe Verweise.
