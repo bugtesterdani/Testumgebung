@@ -73,6 +73,7 @@
     "resultBeforeRepeat": "Keep",
     "children": [
       {
+        "art": "gruppe",
         "id": "dut",
         "name": "dut",
         "variables": [
@@ -163,7 +164,6 @@
             }
           }
         ],
-        "art": "gruppe",
         "dutRun": true,
         "dutIdVariable": "Kennung"
       }
