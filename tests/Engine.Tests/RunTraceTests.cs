@@ -359,6 +359,22 @@ public class RunTraceTests
         Assert.Contains("5025", text);
     }
 
+    [Fact]
+    public async Task Cli_rejects_missing_duplicate_or_unsupported_recording_options()
+    {
+        foreach (var args in new string[][]
+        {
+            ["simulate", "scenario.tsim.json", "--aufzeichnung"],
+            ["simulate", "scenario.tsim.json", "--aufzeichnung", ""],
+            ["test", "project", "--aufzeichnung", "--junit"],
+            ["test", "project", "--aufzeichnung", "logs", "--aufzeichnung", "other"],
+            ["check", "project", "--aufzeichnung", "logs"],
+            ["build", "project", "--aufzeichnung", "logs"],
+            ["test", "project", "--junit", "report.xml", "--junit", "other.xml"],
+        })
+            Assert.Equal(2, await Testumgebung.Cli.Cli.MainAsync(args));
+    }
+
     private sealed class SimulatedWire : Testumgebung.Instruments.IInstrumentIo
     {
         public string Resource => "shared";

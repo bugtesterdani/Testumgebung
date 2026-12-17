@@ -53,12 +53,7 @@ public static class ScenarioRunner
         var op = new ScenarioOperator(scenario, problems, trace);
         var emergencyStations = new StationCoordinator(StationSetup.Default(project, ["Simulation"]), new Testumgebung.Hardware.ResourceManager());
         var runId = Guid.NewGuid().ToString("N");
-        using var recorder = recording is null ? null : new Testumgebung.Persistence.Results.RunTraceRecorder(() =>
-        {
-            var full = Path.GetFullPath(recording);
-            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            return new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read);
-        }, new { AppVersion = typeof(ScenarioRunner).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName, Station = "Simulation", Program = scenario.ProjectPath, Version = project.Definition.Version, ReleaseId = (string?)null, Hash = (string?)null, RunId = runId, User = Environment.UserName, Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
+        using var recorder = CreateRecorder(recording, scenario, project, runId);
         var run = new TestRun(project.Definition, new TestRunOptions
         {
             Trace = recorder,
@@ -87,29 +82,9 @@ public static class ScenarioRunner
             }
         };
 
-        RunStatus? status = null;
         using var emergencyTimer = new ManualResetEventSlim();
         var emergency = StartEmergencyScenario(scenario, emergencyStations, runtime, trace, emergencyTimer, out var timerThread);
-        var task = Task.Run(run.RunAsync);
-        var finished = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(scenario.TimeoutSeconds))).ConfigureAwait(false);
-        if (finished != task)
-        {
-            problems.Enqueue($"Lauf nach {scenario.TimeoutSeconds} s nicht beendet – Werkerabbruch ausgelöst.");
-            run.RequestAbort();
-            if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false) != task)
-            {
-                run.RequestAbort(); // zweiter Abbruch beendet auch laufende Exit-Gruppen
-                await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
-            }
-        }
-        if (task.IsCompletedSuccessfully)
-        {
-            status = task.Result;
-        }
-        else if (task.IsFaulted)
-        {
-            problems.Enqueue("Lauf abgebrochen: " + task.Exception!.GetBaseException().Message);
-        }
+        var status = await RunWithTimeoutAsync(run, scenario.TimeoutSeconds, problems).ConfigureAwait(false);
         await FinishEmergencyScenarioAsync(emergency, emergencyTimer, timerThread, problems).ConfigureAwait(false);
         run.EventRaised -= views.Handle;
         run.OperatorViewWaiting -= views.Schedule;
@@ -125,6 +100,39 @@ public static class ScenarioRunner
         recorder?.WaitForClose(TimeSpan.FromSeconds(2));
         Compare(scenario, suite, run.Events, status, report);
         views.Compare(suite, report);
+    }
+
+    private static Testumgebung.Persistence.Results.RunTraceRecorder? CreateRecorder(string? recording, Scenario scenario, TestProject project, string runId)
+        => recording is null ? null : new Testumgebung.Persistence.Results.RunTraceRecorder(() =>
+        {
+            var full = Path.GetFullPath(recording);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            return new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read);
+        }, new { AppVersion = typeof(ScenarioRunner).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName, Station = "Simulation", Program = scenario.ProjectPath, Version = project.Definition.Version, ReleaseId = (string?)null, Hash = (string?)null, RunId = runId, User = Environment.UserName, Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
+
+    private static async Task<RunStatus?> RunWithTimeoutAsync(TestRun run, double timeoutSeconds, ConcurrentQueue<string> problems)
+    {
+        var task = Task.Run(run.RunAsync);
+        var finished = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds))).ConfigureAwait(false);
+        if (finished != task)
+        {
+            problems.Enqueue($"Lauf nach {timeoutSeconds} s nicht beendet – Werkerabbruch ausgelöst.");
+            run.RequestAbort();
+            if (await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false) != task)
+            {
+                run.RequestAbort(); // zweiter Abbruch beendet auch laufende Exit-Gruppen
+                await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
+            }
+        }
+        if (task.IsCompletedSuccessfully)
+        {
+            return task.Result;
+        }
+        if (task.IsFaulted)
+        {
+            problems.Enqueue("Lauf abgebrochen: " + task.Exception!.GetBaseException().Message);
+        }
+        return null;
     }
 
     private static async Task FinishEmergencyScenarioAsync(EmergencyStop? emergency, ManualResetEventSlim timer, Thread? timerThread, ConcurrentQueue<string> problems)

@@ -94,27 +94,34 @@ namespace Testumgebung.Cli
         private static void ValidatePathArguments(string[] args)
         {
             var positional = 0;
-            var junitSeen = false;
-            var traceSeen = false;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             for (var index = 1; index < args.Length; index++)
             {
-                if (args[index] == "--junit" && !junitSeen)
+                var argument = args[index];
+                if (!argument.StartsWith("--", StringComparison.Ordinal))
                 {
-                    junitSeen = true;
-                    if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
-                        throw new ArgumentException("--junit braucht einen Dateipfad.");
+                    positional++;
+                    continue;
                 }
-                else if (args[index] == "--aufzeichnung" && !traceSeen && args[0] is "test" or "simulate")
-                {
-                    traceSeen = true;
-                    if (++index == args.Length || string.IsNullOrWhiteSpace(args[index]) || args[index].StartsWith("--", StringComparison.Ordinal))
-                        throw new ArgumentException("--aufzeichnung braucht einen Pfad.");
-                }
-                else if (args[index].StartsWith("--", StringComparison.Ordinal))
-                    throw new ArgumentException($"Unbekannte oder doppelte Option „{args[index]}“.");
-                else positional++;
+
+                ValidatePathOption(args[0], argument, seen);
+                ValidateOptionValue(args, ++index, argument);
             }
             if (positional != 1) throw new ArgumentException("Genau einen Projekt-, Szenario- oder Ordnerpfad angeben.");
+        }
+
+        private static void ValidatePathOption(string command, string option, HashSet<string> seen)
+        {
+            var allowed = option == "--junit" || (option == "--aufzeichnung" && command is "test" or "simulate");
+            if (!allowed || !seen.Add(option))
+                throw new ArgumentException($"Unbekannte oder doppelte Option „{option}“.");
+        }
+
+        private static void ValidateOptionValue(string[] args, int index, string option)
+        {
+            if (index < args.Length && !string.IsNullOrWhiteSpace(args[index]) && !args[index].StartsWith("--", StringComparison.Ordinal))
+                return;
+            throw new ArgumentException(option == "--junit" ? "--junit braucht einen Dateipfad." : "--aufzeichnung braucht einen Pfad.");
         }
 
         private static string Single(string[] args)
