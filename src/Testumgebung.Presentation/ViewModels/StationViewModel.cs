@@ -214,8 +214,9 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         ReleaseHub? releases = null,
         StationCoordinator? coordinator = null,
         IOperatorAudioPlayer? operatorAudio = null,
-        Func<bool>? operatorViewRuntimeAvailable = null)
+        Func<bool>? operatorViewRuntimeAvailable = null, Func<bool>? canRecordTrace = null)
     {
+        _canRecordTrace = canRecordTrace ?? (() => false);
         _operatorViewRuntimeAvailable = operatorViewRuntimeAvailable ?? OperatorViewRuntime.IsAvailable;
         _coordinator = coordinator;
         _operatorAudio = operatorAudio;

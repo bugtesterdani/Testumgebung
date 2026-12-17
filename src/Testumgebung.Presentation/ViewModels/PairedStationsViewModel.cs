@@ -18,9 +18,12 @@ public sealed class PairedStationsViewModel : ObservableObject
     private bool _enabled, _busy, _stopRequested;
     private string _order = "", _status = "Zwei Prüfplätze wählen und gemeinsamen Fertigungsauftrag scannen.";
     private StationViewModel? _first, _second;
+    private readonly Func<bool> _canRecord;
+    private bool _recordNextRun;
 
-    public PairedStationsViewModel(ObservableCollection<StationViewModel> stations)
+    public PairedStationsViewModel(ObservableCollection<StationViewModel> stations, Func<bool>? canRecord = null)
     {
+        _canRecord = canRecord ?? (() => false);
         Stations = stations;
         _first = stations.FirstOrDefault(); _second = stations.Skip(1).FirstOrDefault();
         StartCommand = new RelayCommand(() => _ = StartAsync(), () => CanStart);
@@ -37,6 +40,17 @@ public sealed class PairedStationsViewModel : ObservableObject
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public bool IsBusy => _busy;
     public bool CanConfigure => !_busy;
+    public bool CanArmTrace => !_busy && _canRecord();
+    public bool RecordNextRun
+    {
+        get => _recordNextRun && _canRecord();
+        set { if (!value || CanArmTrace) SetProperty(ref _recordNextRun, value); }
+    }
+    internal void RefreshTraceRights()
+    {
+        RecordNextRun = false;
+        OnPropertiesChanged(nameof(CanArmTrace), nameof(RecordNextRun));
+    }
     public bool CanStart => Enabled && !_busy && Order.Trim().Length > 0 && First is not null && Second is not null
         && !ReferenceEquals(First, Second) && Stations.Contains(First) && Stations.Contains(Second)
         && First.CanBeginRun && Second.CanBeginRun && !First.Selection.IsActive && !Second.Selection.IsActive;
@@ -70,6 +84,12 @@ public sealed class PairedStationsViewModel : ObservableObject
             if (_stopRequested) return;
             second.Selection.AdoptSharedOrder(outcome);
             Status = $"Auftrag {outcome.Order} · {test.Title} · eigene Seriennummer je Seite.";
+            if (RecordNextRun)
+            {
+                first.RecordNextRun = true;
+                second.RecordNextRun = true;
+                RecordNextRun = false;
+            }
             var firstRun = first.Selection.StartSelectedAsync();
             var secondRun = second.Selection.StartSelectedAsync();
             await Task.WhenAny(firstRun, secondRun).ConfigureAwait(true);
@@ -154,7 +174,7 @@ public sealed class PairedStationsViewModel : ObservableObject
 
     private void Refresh()
     {
-        OnPropertiesChanged(nameof(CanConfigure), nameof(CanStart), nameof(IsBusy));
+        OnPropertiesChanged(nameof(CanConfigure), nameof(CanStart), nameof(IsBusy), nameof(CanArmTrace));
         StartCommand.RaiseCanExecuteChanged(); AbortCommand.RaiseCanExecuteChanged();
     }
 }

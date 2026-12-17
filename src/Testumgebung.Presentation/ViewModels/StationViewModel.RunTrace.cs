@@ -1,0 +1,98 @@
+using Testumgebung.Contracts;
+using Testumgebung.Engine;
+using Testumgebung.Persistence;
+using Testumgebung.Persistence.Results;
+using Testumgebung.Persistence.Stations;
+
+namespace Testumgebung.Presentation.ViewModels;
+
+public sealed record TraceStartedInfo(string User, string Path);
+
+public sealed partial class StationViewModel
+{
+    private readonly Func<bool> _canRecordTrace;
+    private string? _recordRequestedBy, _activeTraceFile, _lastTraceFile;
+    private TracePlan? _tracePlan;
+
+    public event Action<TraceStartedInfo>? TraceStarted;
+    public string TraceDirectory { get; set; } = RunTraceFiles.DefaultDirectory;
+    public bool CanRecordTrace => _canRecordTrace();
+    public bool CanArmTrace => CanRecordTrace && !IsRunning && !IsRecording;
+    public bool RecordNextRun
+    {
+        get => CanRecordTrace && _recordRequestedBy is not null;
+        set
+        {
+            if (value && !CanArmTrace) return;
+            _recordRequestedBy = value ? _startupUser() : null;
+            OnPropertyChanged(nameof(RecordNextRun));
+        }
+    }
+
+    public bool IsRecording => ActiveTraceFile is not null;
+    public string? ActiveTraceFile => _activeTraceFile;
+    public string? LastTraceFile => _lastTraceFile;
+    public string TraceToggleText => IsRecording ? "wird aufgezeichnet" : "Nächsten Lauf aufzeichnen";
+    public bool CanOpenLastTrace => CanRecordTrace && LastTraceFile is not null;
+
+    internal void RefreshTraceRights()
+    {
+        if (!CanRecordTrace || (_recordRequestedBy is not null && _recordRequestedBy != _startupUser()))
+            RecordNextRun = false;
+        RaiseTraceState();
+    }
+
+    private void RaiseTraceState() => OnPropertiesChanged(nameof(CanRecordTrace), nameof(CanArmTrace), nameof(RecordNextRun),
+        nameof(IsRecording), nameof(ActiveTraceFile), nameof(LastTraceFile), nameof(TraceToggleText), nameof(CanOpenLastTrace));
+
+    private sealed class TracePlan(string path, string user, object header) : IRunTraceSink
+    {
+        public string Path { get; } = path;
+        public string User { get; } = user;
+        public object Header { get; } = header;
+        public RunTraceRecorder? Recorder { get; set; }
+        public string? Error { get; set; }
+        public void Record(RunTraceEntry entry) => Recorder?.Record(entry);
+    }
+
+    private TracePlan? PrepareTrace(TestProject project, string runId, IReadOnlyDictionary<string, object?>? presets)
+    {
+        if (!RecordNextRun || _recordRequestedBy is not { } user) return null;
+        var started = DateTimeOffset.Now;
+        var order = presets?.GetValueOrDefault("Auftrag") as string;
+        var program = PairContext is not null && !string.IsNullOrWhiteSpace(order) ? project.Definition.Name + "_" + order : project.Definition.Name;
+        var path = Path.Combine(TraceDirectory, RunTraceFiles.FileName(Name, program, runId, started));
+        var header = new { AppVersion = typeof(StationViewModel).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName,
+            Station = Name, Program = project.Definition.Name, Version = project.Definition.Version, ReleaseId = ActiveRelease?.ReleaseId,
+            Hash = ActiveRelease?.PackageSha256, RunId = runId, User = user, Start = started, Order = order };
+        return new TracePlan(path, user, header);
+    }
+
+    private void StartTrace(TracePlan? plan, TestRun run)
+    {
+        _tracePlan = plan;
+        if (plan is null) return;
+        RecordNextRun = false;
+        _activeTraceFile = plan.Path;
+        _lastTraceFile = null;
+        RaiseTraceState();
+        plan.Recorder = RunTraceFiles.CreateAtPath(_coordinator?.Setup ?? new StationSetup(), plan.Path, plan.Header,
+            afterClose: () => _ui.Post(() => TraceClosed(plan)),
+            error: message => plan.Error = message);
+        plan.Recorder.Attach(run);
+        TraceStarted?.Invoke(new(plan.User, plan.Path));
+    }
+
+    private void TraceClosed(TracePlan plan)
+    {
+        if (!ReferenceEquals(_tracePlan, plan)) return;
+        _activeTraceFile = null;
+        if (plan.Error is null) _lastTraceFile = plan.Path;
+        RaiseTraceState();
+    }
+
+    private static void FinishTrace(TracePlan? plan, Task<RunStatus> runTask)
+    {
+        plan?.Recorder?.Complete(runTask.IsCompletedSuccessfully ? runTask.Result : null);
+    }
+}

@@ -91,7 +91,7 @@ public sealed partial class ShellViewModel : ObservableObject
         InitializeStations();
         _selectedStation = Stations[0];
         Emergency = CreateEmergencyStop(emergencyLog);
-        PairedStations = new PairedStationsViewModel(Stations);
+        PairedStations = new PairedStationsViewModel(Stations, () => Session.CanDevelop);
         Results = CreateResults();
         Results.Incomplete.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IncompleteRunsHint));
         ReportsPage = CreateReportsPage();
@@ -308,7 +308,8 @@ public sealed partial class ShellViewModel : ObservableObject
     private StationViewModel AddStation(string name)
     {
         var station = new StationViewModel(name, () => Editor.Project, Resources, _ui, _serializer, _clockForStations,
-            () => Session.User?.Upn ?? "Werker", _codeRuntime, _results, Releases, Coordinator, _operatorAudio);
+            () => Session.User?.Upn ?? "Werker", _codeRuntime, _results, Releases, Coordinator, _operatorAudio, canRecordTrace: () => Session.CanDevelop);
+        station.TraceStarted += entry => Audit(entry.User, "Ablaufaufzeichnung eingeschaltet", $"{station.Name} · {entry.Path}");
         station.DevelopmentRecorded += developmentEvent => Audit(developmentEvent.User, "Entwicklungseingriff: " + developmentEvent.Kind, $"{station.Name} · {developmentEvent.Details}");
         station.Debug.MarkNode = (id, marker) =>
         {
@@ -610,7 +611,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public async Task LogoutAsync()
     {
-        foreach (var station in Stations) station.UseDraft = false;
+        foreach (var station in Stations) { station.UseDraft = false; station.RecordNextRun = false; }
+        PairedStations.RecordNextRun = false;
         await Session.SignOutAsync().ConfigureAwait(true);
         if (!Allowed(Page)) Page = ShellPage.Operator;
     }
@@ -678,6 +680,8 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void RaiseUser()
     {
+        foreach (var station in Stations) station.RefreshTraceRights();
+        PairedStations.RefreshTraceRights();
         AccessPage.RefreshSession();
         SystemPage.RefreshBackupRights();
         StationsPage.SaveCommand.RaiseCanExecuteChanged();
