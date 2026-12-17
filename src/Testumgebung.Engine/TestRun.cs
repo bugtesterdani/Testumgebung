@@ -221,9 +221,14 @@ public sealed partial class TestRun
     /// <summary>Werkerabbruch (nummeriertes Ereignis). Wirkung siehe <see cref="AbortCoordinator"/>.</summary>
     public void RequestAbort()
     {
-        ReportOperatorAbort();
-        var (number, effect, _) = _abort.RequestAbort();
-        Emit(new OperatorAbortRequested(number, effect) { Time = Clock.Now, RunId = RunId });
+        BeginAbortPublication();
+        try
+        {
+            ReportOperatorAbort();
+            var (number, effect, _) = _abort.RequestAbort();
+            Emit(new OperatorAbortRequested(number, effect) { Time = Clock.Now, RunId = RunId });
+        }
+        finally { EndAbortPublication(); }
     }
 
     // ------------------------------------------------------------------ gezielte Ausführung (Abschnitt 6.3)
