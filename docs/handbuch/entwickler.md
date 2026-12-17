@@ -431,3 +431,10 @@ Format 2 verwendet vorhandene WAVE-/SQL-Felder: `SyncGroup=TraceRaw:1:<event>`, 
 `WaveformPlotViewModel` bildet je Einheit einen Unterbereich mit synchronisiertem Zeitbereich/Cursor. Nur die Anzeige interpoliert auf ein gemeinsames Raster; diese Werte werden nie zurückgeschrieben. Ergebnisse und Prüfplatzansichten verwenden dieselbe WPF-Komponente und Inhaltsfilter.
 
 Bei **Ergebnis vor Wiederholung → NRESULT** setzt die Werkeranzeige vor der nächsten Runde auch eine vorherige FAIL-/ERROR-Bewertung aus Code-Bausteinen zurück. Variablen, das Protokoll und Fehler außerhalb der wiederholten Gruppe bleiben erhalten. Mit **Beibehalten** bleibt ein vorheriges FAIL wirksam.
+
+
+### Ablaufaufzeichnung
+
+Mit **Nächsten Lauf aufzeichnen** in der Entwicklerleiste wird ausschließlich der nächste tatsächlich gestartete Lauf am gewählten Platz aufgezeichnet. Der Haken ist unabhängig von Entwurf testen; auch freigegebene Prüfprogramme können aufgezeichnet werden, ohne zu Entwicklungsläufen zu werden. Startfehler verbrauchen den Haken nicht. Abmelden oder Benutzerwechsel löscht ihn. Im Doppelplatz aktiviert der gemeinsame Haken beide Seiten für den nächsten Auftrag.
+
+Die native Anzeige **● Aufzeichnung** zeigt den laufenden Recorder und im Tooltip den Dateipfad. Nach dem Schließen lässt sich die Datei aus dem Status, Entwicklerbereich oder einem Ergebnis mit lokal verfügbarer Datei öffnen. Der Betrachter lädt einen Zeilenindex im Hintergrund, erlaubt Filter, Fehlernavigation, Variablenverlauf, JSON-Details, Aktualisieren, Kopieren und ZIP-Export. Eine Datei ohne Fußzeile ist möglicherweise noch nicht vollständig.

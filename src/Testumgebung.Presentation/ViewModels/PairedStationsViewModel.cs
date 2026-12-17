@@ -46,9 +46,9 @@ public sealed class PairedStationsViewModel : ObservableObject
         get => _recordNextRun && _canRecord();
         set { if (!value || CanArmTrace) SetProperty(ref _recordNextRun, value); }
     }
-    internal void RefreshTraceRights()
+    internal void RefreshTraceRights(bool accountChanged)
     {
-        RecordNextRun = false;
+        if (accountChanged || !_canRecord()) RecordNextRun = false;
         OnPropertiesChanged(nameof(CanArmTrace), nameof(RecordNextRun));
     }
     public bool CanStart => Enabled && !_busy && Order.Trim().Length > 0 && First is not null && Second is not null
@@ -61,6 +61,7 @@ public sealed class PairedStationsViewModel : ObservableObject
         var first = First!; var second = Second!;
         if (BlockPairStart(first, second)) return;
         _busy = true; _stopRequested = false; Refresh();
+        var pairRecording = false;
         var handover = new StationHandover();
         first.PairContext = new PairedStationContext(handover, 1);
         second.PairContext = new PairedStationContext(handover, 2);
@@ -84,7 +85,8 @@ public sealed class PairedStationsViewModel : ObservableObject
             if (_stopRequested) return;
             second.Selection.AdoptSharedOrder(outcome);
             Status = $"Auftrag {outcome.Order} · {test.Title} · eigene Seriennummer je Seite.";
-            if (RecordNextRun)
+            pairRecording = RecordNextRun;
+            if (pairRecording)
             {
                 first.RecordNextRun = true;
                 second.RecordNextRun = true;
@@ -105,6 +107,13 @@ public sealed class PairedStationsViewModel : ObservableObject
             StopPartner(first); StopPartner(second);
             first.Selection.End("Gemeinsamer Auftrag beendet."); second.Selection.End("Gemeinsamer Auftrag beendet.");
             await Task.WhenAll(first.WaitForCompletionAsync(), second.WaitForCompletionAsync()).ConfigureAwait(true);
+            if (pairRecording)
+            {
+                var neitherStarted = first.RecordNextRun && second.RecordNextRun;
+                first.RecordNextRun = false; second.RecordNextRun = false;
+                if (neitherStarted && _canRecord()) _recordNextRun = true;
+                OnPropertyChanged(nameof(RecordNextRun));
+            }
             first.PairContext = null; second.PairContext = null;
             _busy = false; Refresh();
         }

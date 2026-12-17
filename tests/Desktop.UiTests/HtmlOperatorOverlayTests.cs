@@ -36,6 +36,49 @@ public sealed class HtmlOperatorOverlayTests
     }
 
     [Fact]
+    public void Trace_status_is_native_and_visible_in_html_overlay()
+    {
+        Sta.Run(dispatcher =>
+        {
+            var directory = System.IO.Directory.CreateTempSubdirectory("a2-html-");
+            var wait = BlockCatalog.Default.Create(BlockCatalog.Wait, "wait", parameters: new Dictionary<string, string> { ["Dauer"] = "60000" });
+            var definition = new TestDefinition("HTML", "1", new("init", "Init"),
+                new GroupDefinition("loop", "Loop").Add(wait), new("fin", "Ende"));
+            definition.OperatorViews.Add(new("view", [new("index.html", [])]));
+            definition.ProgramOperatorView = "view";
+            var project = new TestProject(definition);
+            var station = new StationViewModel("P1", () => project, new ResourceManager(),
+                new WpfUiDispatcher(dispatcher), clock: SystemClock.Instance, operatorViewRuntimeAvailable: () => true,
+                canRecordTrace: () => true) { TraceDirectory = directory.FullName };
+            station.RecordNextRun = true;
+            var overlay = new HtmlOperatorOverlay(surface => new FakeHost(surface)) { DataContext = station };
+            var grid = new Grid();
+            grid.Children.Add(overlay);
+            var window = Sta.ShowHost(grid);
+            var run = station.StartSimulationAsync();
+            try
+            {
+                Until(dispatcher, () => overlay.Visibility == Visibility.Visible && station.IsRecording);
+                var bar = Assert.IsType<DockPanel>(overlay.Children[0]);
+                var state = Assert.Single(bar.Children.OfType<StackPanel>());
+                var status = Assert.Single(state.Children.OfType<RunTraceStatusPanel>());
+                var content = Assert.IsType<StackPanel>(status.Content);
+                var label = Assert.Single(content.Children.OfType<TextBlock>());
+                Assert.Equal("● Aufzeichnung", label.Text);
+                Assert.Equal(Visibility.Visible, label.Visibility);
+                Assert.Equal(station.ActiveTraceFile, label.ToolTip);
+            }
+            finally
+            {
+                station.RequestAbort();
+                Until(dispatcher, () => run.IsCompleted && !station.IsRecording);
+                window.Close();
+                directory.Delete(recursive: true);
+            }
+        });
+    }
+
+    [Fact]
     public void Native_fallback_and_reload_do_not_stop_simulated_run()
     {
         Sta.Run(dispatcher =>

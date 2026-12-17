@@ -317,8 +317,9 @@ public sealed partial class StationViewModel
         var reference = _referenceRun;
         var runTask = StartPreparedRun(project, registry, presets, rootPresets, dutLimit, selectionNote, orderSession, pythonVenv, devices, today);
         var recording = _tracePlan;
-        try { await CompletePreparedRunAsync(runTask, _run!, _eventPump!, reference).ConfigureAwait(false); }
-        finally { FinishTrace(recording, runTask); }
+        var activeRun = _run!;
+        try { await CompletePreparedRunAsync(runTask, activeRun, _eventPump!, reference).ConfigureAwait(false); }
+        finally { FinishTrace(recording, runTask, activeRun); }
     }
 
     private async Task CompletePreparedRunAsync(Task<RunStatus> runTask, TestRun activeRun, EngineEventPump eventPump, ReferenceRunRequest? reference)

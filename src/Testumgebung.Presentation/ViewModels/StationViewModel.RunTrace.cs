@@ -20,7 +20,7 @@ public sealed partial class StationViewModel
     public bool CanArmTrace => CanRecordTrace && !IsRunning && !IsRecording;
     public bool RecordNextRun
     {
-        get => CanRecordTrace && _recordRequestedBy is not null;
+        get => CanRecordTrace && _recordRequestedBy is not null && _recordRequestedBy == _startupUser();
         set
         {
             if (value && !CanArmTrace) return;
@@ -76,23 +76,46 @@ public sealed partial class StationViewModel
         _activeTraceFile = plan.Path;
         _lastTraceFile = null;
         RaiseTraceState();
-        plan.Recorder = RunTraceFiles.CreateAtPath(_coordinator?.Setup ?? new StationSetup(), plan.Path, plan.Header,
-            afterClose: () => _ui.Post(() => TraceClosed(plan)),
-            error: message => plan.Error = message);
-        plan.Recorder.Attach(run);
-        TraceStarted?.Invoke(new(plan.User, plan.Path));
+        try
+        {
+            plan.Recorder = RunTraceFiles.CreateAtPath(_coordinator?.Setup ?? new StationSetup(), plan.Path, plan.Header,
+                afterClose: () => _ui.Post(() => TraceClosed(plan)), error: message => plan.Error = message);
+            plan.Recorder.Attach(run);
+            TraceStarted?.Invoke(new(plan.User, plan.Path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        {
+            plan.Error = ex.Message;
+            plan.Recorder?.Complete(null);
+            run.ReportTraceFailure("Ablaufaufzeichnung abgebrochen: " + ex.Message);
+            TraceClosed(plan);
+        }
     }
 
     private void TraceClosed(TracePlan plan)
     {
-        if (!ReferenceEquals(_tracePlan, plan)) return;
+        if (!string.Equals(_activeTraceFile, plan.Path, StringComparison.OrdinalIgnoreCase)) return;
         _activeTraceFile = null;
-        if (plan.Error is null) _lastTraceFile = plan.Path;
+        if (plan.Error is null && File.Exists(plan.Path)) _lastTraceFile = plan.Path;
         RaiseTraceState();
     }
 
-    private static void FinishTrace(TracePlan? plan, Task<RunStatus> runTask)
+    private void FinishTrace(TracePlan? plan, Task<RunStatus> runTask, TestRun run)
     {
-        plan?.Recorder?.Complete(runTask.IsCompletedSuccessfully ? runTask.Result : null);
+        if (plan?.Recorder is not { } recorder) return;
+        var result = runTask.IsCompletedSuccessfully ? runTask.Result : (RunStatus?)null;
+        if (run.IsEmergencyStopped && _emergency?.Completion is { } shutdown)
+        {
+            _ = FinishAfterEmergencyAsync(recorder, shutdown, result);
+            return;
+        }
+        recorder.Complete(result);
+    }
+
+    private static async Task FinishAfterEmergencyAsync(RunTraceRecorder recorder, Task shutdown, RunStatus? result)
+    {
+        try { await shutdown.ConfigureAwait(false); }
+        catch (Exception) { /* Notabschaltung bleibt unabhängig von der Diagnose. */ }
+        finally { recorder.Complete(result); }
     }
 }

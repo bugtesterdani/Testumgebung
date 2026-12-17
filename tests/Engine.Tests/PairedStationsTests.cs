@@ -151,6 +151,40 @@ public sealed class PairedStationsTests
     }
 
     [Fact]
+    public async Task Shared_trace_arm_creates_two_order_named_files_once()
+    {
+        var directory = Directory.CreateTempSubdirectory("a2-pair-");
+        try
+        {
+            var project = Program();
+            var setup = StationSetup.Default(project, 2);
+            foreach (var station in setup.Stations)
+                station.Selection = new SelectionConfig { Rules = [new SelectionRule { Pattern = "A*", Test = project.Definition.Name }] };
+            var ui = new QueueDispatcher();
+            var resources = new ResourceManager();
+            var coordinator = new StationCoordinator(setup, resources);
+            var stations = new ObservableCollection<StationViewModel>(setup.Stations.Select(config =>
+                new StationViewModel(config.Name, () => project, resources, ui, clock: SystemClock.Instance,
+                    currentUser: () => "Dani", coordinator: coordinator, canRecordTrace: () => true) { TraceDirectory = directory.FullName }));
+            var pair = new PairedStationsViewModel(stations, () => true);
+            pair.Enabled = true;
+            pair.Order = "A123";
+            pair.RecordNextRun = true;
+            var run = pair.StartAsync();
+            await ui.Until(() => stations.All(station => station.IsRecording && station.ActiveContent?.IsAwaiting == true), "beide Aufzeichnungen aktiv");
+            Assert.False(pair.RecordNextRun);
+            pair.Abort();
+            await ui.Until(() => run.IsCompleted && stations.All(station => station.LastTraceFile is not null), "beide Dateien gespeichert");
+            await run;
+            var files = Directory.GetFiles(directory.FullName, "*.jsonl");
+            Assert.Equal(2, files.Length);
+            Assert.All(files, file => Assert.Contains("A123", Path.GetFileName(file)));
+            Assert.All(stations, station => Assert.False(station.RecordNextRun));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task Shared_order_separate_serials_and_removal_controls_partner()
     {
         var project = Program(); var setup = StationSetup.Default(project, 2);

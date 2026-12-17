@@ -117,3 +117,6 @@ Laufmeldungen werden in ihrer vorhandenen Sprache angezeigt.
 ## Eigene HTML-Werkeransichten
 
 Die Oberfläche kann je Prüfprogramm oder Prüfschritt anders aussehen. Die native Abbruch-Leiste bleibt stets sichtbar. ESC löst wie gewohnt den Werkerabbruch aus; Sicherheitsbanner und Quittierung bleiben nativ. Nach einer Notabschaltung wird die HTML-Ansicht ausgeblendet. Wenn eine Seite ausfällt, erscheint eine native Ersatzansicht. Die Seite steuert keine Geräte direkt; das Prüfprogramm entscheidet, wie Eingaben verarbeitet werden.
+
+
+Die native Statusanzeige **● Aufzeichnung** bedeutet, dass der Entwickler für diesen Lauf die diagnostische Ablaufaufzeichnung aktiviert hat. Prüfergebnis und Bedienung ändern sich nicht – auch bei HTML-Werkeransichten.

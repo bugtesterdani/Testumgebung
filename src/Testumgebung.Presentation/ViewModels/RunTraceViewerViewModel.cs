@@ -84,6 +84,8 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
     {
         if (Selected is { Variable.Length: > 0 } selected)
         {
+            TextFilter = PathFilter = ResourceFilter = NodeFilter = "";
+            foreach (var kind in Kinds) kind.Selected = false;
             VariableFilter = selected.Variable;
             _history = true;
         }

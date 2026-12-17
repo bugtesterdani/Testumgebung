@@ -681,7 +681,7 @@ public sealed partial class ShellViewModel : ObservableObject
     private void RaiseUser()
     {
         foreach (var station in Stations) station.RefreshTraceRights();
-        PairedStations.RefreshTraceRights();
+        PairedStations.RefreshTraceRights(!string.Equals(_lastUser, Session.User?.Upn, StringComparison.OrdinalIgnoreCase));
         AccessPage.RefreshSession();
         SystemPage.RefreshBackupRights();
         StationsPage.SaveCommand.RaiseCanExecuteChanged();
