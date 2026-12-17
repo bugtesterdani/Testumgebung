@@ -67,4 +67,19 @@ public sealed class AiProjectGuideTests
         Assert.Equal(2, run.Steps("a-mess").Count());
         Assert.All(run.Steps("a-mess"), step => { Assert.Equal(measured, step.Value); Assert.Equal(expected, step.Rating); });
     }
+    [Fact]
+    public void Html_guide_and_preview_assets_are_available_to_ai()
+    {
+        var docs = Path.GetDirectoryName(Path.GetDirectoryName(Documentation("bausteinkatalog.json")))!;
+        var guide = File.ReadAllText(Path.Combine(docs, "ki-testprogramme.md"));
+        Assert.Contains("Eigene Werkeroberfläche (HTML)", guide);
+        Assert.Contains("viewMessages", guide);
+        Assert.Contains("viewData", guide);
+        var template = Path.Combine(docs, "beispiele", "werkeransicht", "standard");
+        foreach (var file in new[] { "index.html", "style.css", "app.js", "testumgebung-mock.js", "testumgebung-live-example.json" })
+            Assert.True(File.Exists(Path.Combine(template, file)), file);
+        var view = OperatorViewFolders.Import("Demo", template);
+        Assert.Equal(3, view.Files.Count);
+        Assert.DoesNotContain(view.Files, item => OperatorViewFolders.IsPreviewFile(item.Path));
+    }
 }
