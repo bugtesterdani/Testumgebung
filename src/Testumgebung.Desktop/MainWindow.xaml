@@ -183,6 +183,9 @@
                     <CheckBox Content="Entwurf testen" IsChecked="{Binding SelectedStation.UseDraft}" VerticalAlignment="Center" Margin="0,0,14,0"
                               Visibility="{Binding SelectedStation.UsesReleases, Converter={StaticResource BoolVis}}"
                               ToolTip="Aktuellen Editorstand statt der freigegebenen Version starten (Entwicklungslauf, nicht freigegeben)." />
+                    <CheckBox Content="{Binding SelectedStation.TraceToggleText}" IsChecked="{Binding SelectedStation.RecordNextRun}" IsEnabled="{Binding SelectedStation.CanArmTrace}"
+                              Visibility="{Binding PairedStations.Enabled, Converter={StaticResource BoolVis}, ConverterParameter=invert}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button Content="Ablaufaufzeichnung öffnen" Click="OpenRunTrace_Click" Style="{StaticResource OutlineButton}" Margin="0,0,8,0"/>
                     <ComboBox ItemsSource="{Binding SimulationVariants}" SelectedItem="{Binding SimulationVariant, Mode=TwoWay}"
                               Visibility="{Binding HasSimulationVariants, Converter={StaticResource BoolVis}}"
                               MinWidth="120" Margin="0,0,8,0" VerticalAlignment="Center"

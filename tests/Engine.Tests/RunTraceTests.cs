@@ -18,15 +18,16 @@ public class RunTraceTests
         var sink = new CollectingSink();
         using var run = RunTrace.Enter(sink);
         using var node = RunTrace.EnterNode("step", "root > step", 2);
-        var root = new Scope("root", null);
+        var root = new Scope("root", null, groupId: "root-id");
         root.Define("value", VarType.Int, 0);
-        var child = new Scope("child", root);
+        var child = new Scope("child", root, groupId: "child-id");
         child.Set("value", 0);
         child.Set("value", 1);
         var entry = Assert.Single(sink.Entries);
         Assert.Equal("step", entry.Node);
         Assert.Equal(2, entry.Iteration);
         var variable = Assert.IsType<VariableTraceValue>(entry.Payload);
+        Assert.Equal("root-id", variable.GroupId);
         Assert.Equal(0L, variable.Old);
         Assert.Equal(1L, variable.New);
     }

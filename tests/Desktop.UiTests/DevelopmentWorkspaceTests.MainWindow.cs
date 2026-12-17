@@ -55,6 +55,9 @@ public sealed partial class DevelopmentWorkspaceTests
                 window.Show(); Sta.Flush(dispatcher);
                 Wait(() => window.StartupSafetyTask.IsCompleted, dispatcher);
                 Assert.Same(window.Shell, window.DataContext); Assert.NotNull(services);
+                if (mode == "normal" && !window.Shell.IsDeveloper)
+                    typeof(MainWindow).GetMethod("OpenRunTrace_Click", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                        .Invoke(window, [window, new RoutedEventArgs()]);
                 Assert.DoesNotContain(Descendants(window).OfType<System.Windows.Controls.CheckBox>(), b => b.GetBindingExpression(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty)?.ParentBinding.Path.Path == "PairedStations.Enabled");
                 Assert.Empty(Descendants(window).OfType<Views.PairedStationsView>().SelectMany(v => Descendants(v).OfType<System.Windows.Controls.ComboBox>()));
                 if (mode == "normal")

@@ -18,9 +18,15 @@ public sealed class PairedStationsViewModel : ObservableObject
     private bool _enabled, _busy, _stopRequested;
     private string _order = "", _status = "Zwei Prüfplätze wählen und gemeinsamen Fertigungsauftrag scannen.";
     private StationViewModel? _first, _second;
+    private readonly Func<bool> _canRecord;
+    private readonly Func<string?> _recordUser;
+    private string? _recordOwner;
+    private bool _recordNextRun;
 
-    public PairedStationsViewModel(ObservableCollection<StationViewModel> stations)
+    public PairedStationsViewModel(ObservableCollection<StationViewModel> stations, Func<bool>? canRecord = null, Func<string?>? recordUser = null)
     {
+        _canRecord = canRecord ?? (() => false);
+        _recordUser = recordUser ?? (() => Environment.UserName);
         Stations = stations;
         _first = stations.FirstOrDefault(); _second = stations.Skip(1).FirstOrDefault();
         StartCommand = new RelayCommand(() => _ = StartAsync(), () => CanStart);
@@ -37,6 +43,23 @@ public sealed class PairedStationsViewModel : ObservableObject
     public string Status { get => _status; private set => SetProperty(ref _status, value); }
     public bool IsBusy => _busy;
     public bool CanConfigure => !_busy;
+    public string TraceToggleText => First?.IsRecording == true || Second?.IsRecording == true ? "wird aufgezeichnet" : "Nächsten Lauf aufzeichnen (beide Seiten)";
+    public bool CanArmTrace => !_busy && _canRecord() && First?.IsRecording != true && Second?.IsRecording != true;
+    public bool RecordNextRun
+    {
+        get => _recordNextRun && _canRecord() && _recordOwner == _recordUser();
+        set
+        {
+            if (value && !CanArmTrace) return;
+            _recordOwner = value ? _recordUser() : null;
+            SetProperty(ref _recordNextRun, value);
+        }
+    }
+    internal void RefreshTraceRights(bool accountChanged)
+    {
+        if (accountChanged || !_canRecord()) RecordNextRun = false;
+        OnPropertiesChanged(nameof(CanArmTrace), nameof(RecordNextRun), nameof(TraceToggleText));
+    }
     public bool CanStart => Enabled && !_busy && Order.Trim().Length > 0 && First is not null && Second is not null
         && !ReferenceEquals(First, Second) && Stations.Contains(First) && Stations.Contains(Second)
         && First.CanBeginRun && Second.CanBeginRun && !First.Selection.IsActive && !Second.Selection.IsActive;
@@ -47,47 +70,80 @@ public sealed class PairedStationsViewModel : ObservableObject
         var first = First!; var second = Second!;
         if (BlockPairStart(first, second)) return;
         _busy = true; _stopRequested = false; Refresh();
+        var pairRecording = false;
         var handover = new StationHandover();
         first.PairContext = new PairedStationContext(handover, 1);
         second.PairContext = new PairedStationContext(handover, 2);
         try
         {
-            first.Selection.Activate(); first.Selection.Auftrag = Order.Trim();
-            Status = "Fertigungsauftrag wird einmal für beide Seiten ausgewertet …";
-            await first.Selection.AssignAsync().ConfigureAwait(true);
-            if (_stopRequested) return;
-            if (first.Selection.Outcome is { CanStart: false, ManualAllowed: true, Candidates.Count: 1 } single)
-                first.Selection.AdoptSharedOrder(TestSelector.Manual(single, single.Candidates[0], Order.Trim()));
-            if (first.Selection.Outcome is not { CanStart: true, Test: { } test } outcome)
-            { Status = first.Selection.ResultText + " Bitte die Zuordnung unter Auswahl & Auftrag eindeutig konfigurieren."; return; }
-            if (!second.AvailableTests().Any(program => program.Name == test.Name && program.Version == test.Version))
-            { Status = "Das ausgewählte Testprogramm ist für die zweite Seite nicht verfügbar."; return; }
-            // Beide Projekte vor dem ersten Start prüfen; keine einseitig gestartete falsche Zuordnung.
-            var loadedFirst = await first.LoadTestWithPythonAsync(test, outcome.PythonVenv).ConfigureAwait(true);
-            var loadedSecond = await second.LoadTestWithPythonAsync(test, outcome.PythonVenv).ConfigureAwait(true);
-            ValidateProgram(loadedFirst.Project.Definition);
-            ValidateProgram(loadedSecond.Project.Definition);
-            if (_stopRequested) return;
-            second.Selection.AdoptSharedOrder(outcome);
-            Status = $"Auftrag {outcome.Order} · {test.Title} · eigene Seriennummer je Seite.";
-            var firstRun = first.Selection.StartSelectedAsync();
-            var secondRun = second.Selection.StartSelectedAsync();
-            await Task.WhenAny(firstRun, secondRun).ConfigureAwait(true);
-            // Bei Fehler, einseitigem Abbruch oder Ende auch den Partner beenden; keine verwaiste Freigabewartezeit.
-            StopPartner(first); StopPartner(second);
-            await Task.WhenAll(firstRun, secondRun).ConfigureAwait(true);
+            if (!await PrepareSharedOrderAsync(first, second).ConfigureAwait(true)) return;
+            pairRecording = ArmPairRecording(first, second);
+            await RunPairAsync(first, second).ConfigureAwait(true);
             Status = "Gemeinsamer Auftrag beendet. Zum Fortsetzen oder Wechsel erneut einen Fertigungsauftrag scannen.";
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException or ProjectFormatException)
         { Status = "Gemeinsamer Auftrag konnte nicht ausgeführt werden: " + ex.Message; }
         finally
         {
-            StopPartner(first); StopPartner(second);
-            first.Selection.End("Gemeinsamer Auftrag beendet."); second.Selection.End("Gemeinsamer Auftrag beendet.");
-            await Task.WhenAll(first.WaitForCompletionAsync(), second.WaitForCompletionAsync()).ConfigureAwait(true);
-            first.PairContext = null; second.PairContext = null;
-            _busy = false; Refresh();
+            await FinishPairAsync(first, second, pairRecording).ConfigureAwait(true);
         }
+    }
+
+    private async Task<bool> PrepareSharedOrderAsync(StationViewModel first, StationViewModel second)
+    {
+        first.Selection.Activate(); first.Selection.Auftrag = Order.Trim();
+        Status = "Fertigungsauftrag wird einmal für beide Seiten ausgewertet …";
+        await first.Selection.AssignAsync().ConfigureAwait(true);
+        if (_stopRequested) return false;
+        if (first.Selection.Outcome is { CanStart: false, ManualAllowed: true, Candidates.Count: 1 } single)
+            first.Selection.AdoptSharedOrder(TestSelector.Manual(single, single.Candidates[0], Order.Trim()));
+        if (first.Selection.Outcome is not { CanStart: true, Test: { } test } outcome)
+        { Status = first.Selection.ResultText + " Bitte die Zuordnung unter Auswahl & Auftrag eindeutig konfigurieren."; return false; }
+        if (!second.AvailableTests().Any(program => program.Name == test.Name && program.Version == test.Version))
+        { Status = "Das ausgewählte Testprogramm ist für die zweite Seite nicht verfügbar."; return false; }
+        // Beide Projekte vor dem ersten Start prüfen; keine einseitig gestartete falsche Zuordnung.
+        var loadedFirst = await first.LoadTestWithPythonAsync(test, outcome.PythonVenv).ConfigureAwait(true);
+        var loadedSecond = await second.LoadTestWithPythonAsync(test, outcome.PythonVenv).ConfigureAwait(true);
+        ValidateProgram(loadedFirst.Project.Definition);
+        ValidateProgram(loadedSecond.Project.Definition);
+        if (_stopRequested) return false;
+        second.Selection.AdoptSharedOrder(outcome);
+        Status = $"Auftrag {outcome.Order} · {test.Title} · eigene Seriennummer je Seite.";
+        return true;
+    }
+
+    private bool ArmPairRecording(StationViewModel first, StationViewModel second)
+    {
+        if (!RecordNextRun) return false;
+        first.RecordNextRun = true;
+        second.RecordNextRun = true;
+        RecordNextRun = false;
+        return true;
+    }
+
+    private static async Task RunPairAsync(StationViewModel first, StationViewModel second)
+    {
+        var firstRun = first.Selection.StartSelectedAsync();
+        var secondRun = second.Selection.StartSelectedAsync();
+        await Task.WhenAny(firstRun, secondRun).ConfigureAwait(true);
+        StopPartner(first); StopPartner(second);
+        await Task.WhenAll(firstRun, secondRun).ConfigureAwait(true);
+    }
+
+    private async Task FinishPairAsync(StationViewModel first, StationViewModel second, bool pairRecording)
+    {
+        StopPartner(first); StopPartner(second);
+        first.Selection.End("Gemeinsamer Auftrag beendet."); second.Selection.End("Gemeinsamer Auftrag beendet.");
+        await Task.WhenAll(first.WaitForCompletionAsync(), second.WaitForCompletionAsync()).ConfigureAwait(true);
+        if (pairRecording)
+        {
+            var neitherStarted = first.RecordNextRun && second.RecordNextRun;
+            first.RecordNextRun = false; second.RecordNextRun = false;
+            if (neitherStarted && _canRecord()) { _recordOwner = _recordUser(); _recordNextRun = true; }
+            OnPropertyChanged(nameof(RecordNextRun));
+        }
+        first.PairContext = null; second.PairContext = null;
+        _busy = false; Refresh();
     }
 
     private bool BlockPairStart(StationViewModel first, StationViewModel second)
@@ -154,7 +210,7 @@ public sealed class PairedStationsViewModel : ObservableObject
 
     private void Refresh()
     {
-        OnPropertiesChanged(nameof(CanConfigure), nameof(CanStart), nameof(IsBusy));
+        OnPropertiesChanged(nameof(CanConfigure), nameof(CanStart), nameof(IsBusy), nameof(CanArmTrace), nameof(TraceToggleText));
         StartCommand.RaiseCanExecuteChanged(); AbortCommand.RaiseCanExecuteChanged();
     }
 }

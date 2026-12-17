@@ -1,0 +1,11 @@
+<UserControl x:Class="Testumgebung.Desktop.Views.RunTraceStatusPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources><BooleanToVisibilityConverter x:Key="TraceBool"/></UserControl.Resources>
+    <StackPanel Orientation="Horizontal">
+        <TextBlock Text="● Aufzeichnung" Foreground="Firebrick" FontWeight="SemiBold" ToolTip="{Binding ActiveTraceFile}"
+                   Visibility="{Binding IsRecording, Converter={StaticResource TraceBool}}" AutomationProperties.Name="Aufzeichnung aktiv"/>
+        <Button Content="Aufzeichnung gespeichert – öffnen" Click="Open_Click" ToolTip="{Binding LastTraceFile}"
+                Visibility="{Binding CanOpenLastTrace, Converter={StaticResource TraceBool}}" Padding="4,2" />
+    </StackPanel>
+</UserControl>

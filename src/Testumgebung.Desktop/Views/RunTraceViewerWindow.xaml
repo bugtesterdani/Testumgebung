@@ -1,0 +1,55 @@
+<Window x:Class="Testumgebung.Desktop.Views.RunTraceViewerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ablaufaufzeichnung" Width="1200" Height="750" MinWidth="720" MinHeight="480" WindowStartupLocation="CenterOwner">
+    <DockPanel Margin="12">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock Text="{Binding FilePath}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,6"/>
+            <WrapPanel Margin="0,0,0,6">
+                <Button Content="Aktualisieren" Click="Refresh_Click" Padding="8,4"/>
+                <Button Content="Abbrechen" Click="Cancel_Click" Margin="6,0" Padding="8,4"/>
+                <Button Content="Nächster Fehler/Abbruch" Click="Next_Click" Padding="8,4"/>
+                <Button Content="Nur dieser Schritt" Click="Step_Click" Margin="6,0" Padding="8,4"/>
+                <Button Content="Verlauf dieser Variable" Click="Variable_Click" Padding="8,4"/>
+                <Button Content="Auswahl kopieren" Click="Copy_Click" Margin="6,0" Padding="8,4"/>
+                <Button Content="Ordner öffnen" Click="Folder_Click" Padding="8,4"/>
+                <Button Content="Als ZIP exportieren" Click="Zip_Click" Margin="6,0" Padding="8,4"/>
+            </WrapPanel>
+            <WrapPanel Margin="0,0,0,6">
+                <TextBlock Text="Text" VerticalAlignment="Center"/><TextBox Text="{Binding TextFilter, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="4,0,12,0"/>
+                <TextBlock Text="Pfad" VerticalAlignment="Center"/><TextBox Text="{Binding PathFilter, UpdateSourceTrigger=PropertyChanged}" Width="150" Margin="4,0,12,0"/>
+                <TextBlock Text="Variable" VerticalAlignment="Center"/><TextBox Text="{Binding VariableFilter, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="4,0,12,0"/>
+                <TextBlock Text="Ressource" VerticalAlignment="Center"/><TextBox Text="{Binding ResourceFilter, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="4,0,12,0"/>
+                <TextBlock Text="Knoten" VerticalAlignment="Center"/><TextBox Text="{Binding NodeFilter, UpdateSourceTrigger=PropertyChanged}" Width="120" Margin="4,0,12,0"/>
+                <Button Content="Filter anwenden" Click="Filter_Click" Padding="8,4"/>
+                <Button Content="Filter löschen" Click="Clear_Click" Margin="6,0" Padding="8,4"/>
+            </WrapPanel>
+            <ScrollViewer MaxHeight="78" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Kinds}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate><DataTemplate><CheckBox Content="{Binding Name}" IsChecked="{Binding Selected}" Margin="0,0,10,3"/></DataTemplate></ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="5" Margin="0,6"/>
+            <TextBlock Text="{Binding Error}" Foreground="Firebrick"/>
+        </StackPanel>
+        <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="5"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
+            <DataGrid x:Name="RowsGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
+                      IsReadOnly="True" SelectionMode="Extended" EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                      ScrollViewer.CanContentScroll="True" CanUserSortColumns="False">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Zeit" Binding="{Binding Time}" Width="225"/>
+                    <DataGridTextColumn Header="Δt" Binding="{Binding Delta}" Width="92"/>
+                    <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="135"/>
+                    <DataGridTextColumn Header="Pfad" Binding="{Binding Path}" Width="2*"/>
+                    <DataGridTextColumn Header="Text" Binding="{Binding Text}" Width="3*"/>
+                </DataGrid.Columns>
+            </DataGrid>
+            <GridSplitter Grid.Row="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+            <TextBox Grid.Row="2" Text="{Binding Selected.Json, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas"
+                     TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+        </Grid>
+    </DockPanel>
+</Window>

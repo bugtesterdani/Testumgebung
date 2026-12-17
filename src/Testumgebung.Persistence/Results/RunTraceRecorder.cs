@@ -76,6 +76,9 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         if (_run is { } run) run.EventRaised -= OnEvent;
     }
 
+    /// <summary>True as soon as the recorder stops accepting entries, even if the footer is still being written.</summary>
+    public bool IsClosed => Volatile.Read(ref _closed) != 0;
+
     public bool WaitForClose(TimeSpan timeout) => _writer.Join(timeout);
     public void Dispose() => Complete(_result);
 

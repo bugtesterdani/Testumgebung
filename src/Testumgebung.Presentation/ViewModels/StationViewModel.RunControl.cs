@@ -253,9 +253,12 @@ public sealed partial class StationViewModel
     }
 
     private TestRunOptions RunOptions(HardwareRegistry registry, IReadOnlyDictionary<string, object?>? presets,
-        IReadOnlyDictionary<string, object?>? rootPresets, int? dutLimit, bool orderSession, string? pythonVenv, Action<ResourceBinding> onDeviceAccess)
+        IReadOnlyDictionary<string, object?>? rootPresets, int? dutLimit, bool orderSession, string? pythonVenv, Action<ResourceBinding> onDeviceAccess, TracePlan? trace = null)
         => new()
         {
+            Trace = trace,
+            TraceFile = trace?.Path,
+            TraceIsAvailable = TraceAvailability(trace),
             Clock = _clock,
             Resources = _resources,
             Hardware = registry,
@@ -273,7 +276,7 @@ public sealed partial class StationViewModel
             ExpectedPythonFingerprint = _runPythonFingerprint,
             PairedStation = PairContext,
             // Beide Seiten behalten bis zum nächsten gemeinsamen Auftrag dieselbe Version.
-            VersionSource = _referenceRun is null && PairContext is null ? this : null,
+            VersionSource = RunVersionSource(),
             Presets = presets,
             SessionPresets = rootPresets,
             ContinuousLoop = orderSession,
@@ -281,11 +284,20 @@ public sealed partial class StationViewModel
             DutLimit = dutLimit,
             CanBeginDut = DutStartGuard(),
             ReserveDutUsage = WearReservation(),
-            LabelPrinter = !_simulationOnly && _coordinator is not null ? new LabelPrinter() : null,
+            LabelPrinter = RunLabelPrinter(),
             EventHistoryLimit = 2000,
             RetainWaveformsInHistory = false,
             DevelopmentRun = _runIsDraft,
         };
+
+    private static Func<bool>? TraceAvailability(TracePlan? trace)
+        => trace is null ? null : () => trace.Recorder is { IsClosed: false } && trace.Error is null;
+
+    private IVersionSource? RunVersionSource()
+        => _referenceRun is null && PairContext is null ? this : null;
+
+    private LabelPrinter? RunLabelPrinter()
+        => !_simulationOnly && _coordinator is not null ? new LabelPrinter() : null;
 
     private async Task RunProjectCoreAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets, int? dutLimit,
         string? selectionNote, bool orderSession, string? pythonVenv)
@@ -314,7 +326,10 @@ public sealed partial class StationViewModel
 
         var reference = _referenceRun;
         var runTask = StartPreparedRun(project, registry, presets, rootPresets, dutLimit, selectionNote, orderSession, pythonVenv, devices, today);
-        await CompletePreparedRunAsync(runTask, _run!, _eventPump!, reference).ConfigureAwait(false);
+        var recording = _tracePlan;
+        var activeRun = _run!;
+        try { await CompletePreparedRunAsync(runTask, activeRun, _eventPump!, reference).ConfigureAwait(false); }
+        finally { FinishTrace(recording, runTask, activeRun); }
     }
 
     private async Task CompletePreparedRunAsync(Task<RunStatus> runTask, TestRun activeRun, EngineEventPump eventPump, ReferenceRunRequest? reference)
@@ -388,7 +403,9 @@ public sealed partial class StationViewModel
         {
             if (resourceIds.TryGetValue(binding.Name, out var deviceId)) accessed.TryAdd(deviceId, 0);
         }
-        _run = new TestRun(project.Definition, RunOptions(registry, presets, rootPresets, dutLimit, orderSession, pythonVenv, TrackDevice), runId: $"{Name.Replace(' ', '-')}-{Guid.NewGuid():N}");
+        var runId = $"{Name.Replace(' ', '-')}-{Guid.NewGuid():N}";
+        var trace = PrepareTrace(project, runId, presets);
+        _run = new TestRun(project.Definition, RunOptions(registry, presets, rootPresets, dutLimit, orderSession, pythonVenv, TrackDevice, trace), runId: runId);
         if (_results is not null)
         {
             var resolver = _storage;
@@ -412,6 +429,7 @@ public sealed partial class StationViewModel
         Hint = "Prüfung läuft.";
         foreach (var warning in StationHardware.CalibrationWarnings(devices, today))
             AddProtocol(new ProtocolEntry(_clock.Now, ProtocolKind.Info, warning, "—", "", "", null, "Kalibrierung"));
+        StartTrace(trace, _run);
         var task = _runTask = Task.Run(_run.RunAsync);
         if (_abortBeforeEngineStart) RequestAbort();
         RaiseRunState();
@@ -488,7 +506,7 @@ public sealed partial class StationViewModel
 
     internal void RaiseRunState()
     {
-        OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint), nameof(CurrentHtmlOperatorView));
+        OnPropertiesChanged(nameof(IsRunning), nameof(CanStart), nameof(CanAbort), nameof(IsAborting), nameof(UsesSelection), nameof(Hint), nameof(CurrentHtmlOperatorView), nameof(CanArmTrace), nameof(CanOpenLastTrace));
         Selection.RaiseRunning();
         StartCommand.RaiseCanExecuteChanged();
         AbortCommand.RaiseCanExecuteChanged();

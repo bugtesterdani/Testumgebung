@@ -267,7 +267,7 @@ public sealed class SettingsTests : IDisposable
         // 1) Datenbank erreichbar: gespeichert, MQTT „stored“
         _ = s.StartAsync();
         await CompleteDut(ui, s, "SN-1");
-        await ui.Until(() => s.StorageReports.Count == 1, "erster Run gespeichert");
+        await WaitForStorageReport(ui, s, 1, "erster Run gespeichert");
         Assert.True(s.StorageReports[0].Database!.Stored, s.StorageReports[0].Database!.Error);
         var db = new SqlRunDatabase(NativeSqliteFactory.Instance, $"Data Source={P("pruef.db")}", new SqliteDialect());
         Assert.Equal(1, (await db.CountAsync(s.StorageReports[0].RunId)).Runs);
@@ -279,7 +279,7 @@ public sealed class SettingsTests : IDisposable
         page.Save();
         Assert.StartsWith("Gespeichert und übernommen", page.SaveStatus);
         await CompleteDut(ui, s, "SN-2");
-        await ui.Until(() => s.StorageReports.Count == 2, "zweiter Run");
+        await WaitForStorageReport(ui, s, 2, "zweiter Run");
         Assert.False(s.StorageReports[1].Database!.Stored);
         await ui.Until(() => s.StorageWarnings.Count == 1, "Werkerwarnung");
         await WaitUntil(() => broker.Published.Count == 2);
@@ -381,6 +381,25 @@ public sealed class SettingsTests : IDisposable
         while (!condition())
         {
             if (DateTime.UtcNow > deadline) throw new TimeoutException("Bedingung nicht erreicht.");
+            await Task.Delay(10);
+        }
+    }
+
+    // Anders als die rein simulierten Engine-Schritte benutzt die Ergebnisspeicherung
+    // echte Datei-I/O, SQLite und MQTT. Unter instrumentierter CI-Last darf sie länger dauern.
+    private static async Task WaitForStorageReport(QueueDispatcher ui, StationViewModel station, int expected, string what)
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var timeout = TimeSpan.FromSeconds(60);
+        while (true)
+        {
+            ui.Pump();
+            if (station.StorageReports.Count == expected) return;
+            if (station.StorageReports.Count > expected)
+                throw new InvalidOperationException($"Unerwartete zusätzliche Speicherberichte: {station.StorageReports.Count}, erwartet {expected}.");
+            if (elapsed.Elapsed >= timeout)
+                throw new TimeoutException($"Nicht erreicht: {what}. Speicherberichte: {station.StorageReports.Count}/{expected}; " +
+                    $"Status: {station.StatusText}; Schritt: {station.CurrentStepName}; Fehler: {station.Error}; Speicherfehler: {station.StorageError}");
             await Task.Delay(10);
         }
     }
