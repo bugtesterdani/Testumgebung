@@ -60,11 +60,17 @@ public sealed partial class CommandLineTests
         var steps = node["loop"]!["children"]![0]!["children"]!.AsArray();
         steps[0]!["parameters"]!["Ansicht"] = "missing";
         steps[2]!["parameters"]!["Zuordnung"] = "missing = ok";
+        node["operatorViews"]![0]!["files"]!.AsArray().Add(new JsonObject
+        {
+            ["path"] = "external.css",
+            ["data"] = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("a { background: url(https://example.invalid/a.png); }")),
+        });
         var path = Path.Combine(_dir, "invalid.tproj.json");
         File.WriteAllText(path, node.ToJsonString());
         var (exit, junit) = await RunAsync("check", path);
         Assert.Equal(1, exit);
         Assert.Contains(Cases(junit), item => item.Failure?.Contains("missing", StringComparison.Ordinal) == true);
+        Assert.Contains("externer Verweis", junit.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
