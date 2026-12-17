@@ -63,7 +63,7 @@ public sealed class Variable
             _value = coerced;
         }
         if (!Equals(previous, coerced))
-            RunTrace.Record(trace, "variable", new VariableTraceValue(Owner.GroupName, Name, Type.ToString(), previous, coerced, RunTrace.User));
+            RunTrace.Record(trace, "variable", new VariableTraceValue(Owner.GroupName, Name, Type.ToString(), previous, coerced, RunTrace.User) { GroupId = Owner.GroupId });
     }
 }
 
