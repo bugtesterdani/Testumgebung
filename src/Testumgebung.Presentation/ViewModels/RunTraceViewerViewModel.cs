@@ -27,7 +27,19 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
     public RunTraceViewerViewModel(string filePath) => FilePath = filePath;
     public string FilePath { get; }
     public ObservableCollection<TraceKindChoice> Kinds { get; } = [];
-    public TraceRows? Rows { get => _rows; private set => SetProperty(ref _rows, value); }
+    public TraceRows? Rows
+    {
+        get => _rows;
+        private set
+        {
+            if (ReferenceEquals(_rows, value)) return;
+            if (_rows is not null) _rows.ReadFailed -= RowReadFailed;
+            if (value is not null) value.ReadFailed += RowReadFailed;
+            SetProperty(ref _rows, value);
+        }
+    }
+
+    private void RowReadFailed(string message) => Error = message;
     public TraceRow? Selected { get => _selected; set => SetProperty(ref _selected, value); }
     public bool Busy { get => _busy; private set => SetProperty(ref _busy, value); }
     public double Progress { get => _progress; private set => SetProperty(ref _progress, value); }
@@ -123,5 +135,9 @@ public sealed class RunTraceViewerViewModel : ObservableObject, IDisposable
     }
 
     public void Cancel() => _work?.Cancel();
-    public void Dispose() => Cancel();
+    public void Dispose()
+    {
+        Cancel();
+        if (_rows is not null) _rows.ReadFailed -= RowReadFailed;
+    }
 }
