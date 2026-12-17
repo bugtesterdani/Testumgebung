@@ -104,8 +104,7 @@ leeren Segmente, .. oder Laufwerksbuchstaben. Erlaubt: .html, .css, .js, .mjs,
 .json, .svg, .png, .jpg, .jpeg, .webp, .gif, .woff2, .woff, .ttf. Maximal
 5 MiB pro Datei und 20 MiB pro Ansicht. Externe HTTP(S)- und //-Referenzen
 werden als Warnung gemeldet. Ein Schritt kann optional `operatorView` mit
-dem Namen der eingebetteten Ansicht setzen. H1 speichert die Dateien und
-Referenzen; Darstellung und Interaktionen folgen H2–H4. Siehe [HTML-Werkeransichten](html-werkeransichten.md).
+dem Namen der eingebetteten Ansicht setzen. Darstellung, Interaktionen und Offline-Vorschau werden über die HTML-Brücke bereitgestellt. Siehe [HTML-Werkeransichten](html-werkeransichten.md).
 
 ### Gruppen
 
@@ -407,3 +406,57 @@ Bildschirmpositionen und Zoom sind kein Bestandteil der Projektdatei.
 ## LabJack-/RedLab-Ressourcen
 
 Für DIO/AIO die bestehenden Analog-/Digital-/Messverlaufsblöcke verwenden. Adapter, Kanalnamen, modellabhängige Anschlüsse und die hardwarefreie DAQ-Nachbildung beschreibt [LabJack/RedLab](labjack-redlab.md). Das [DAQ-Beispiel](beispiele/daq-demo.tproj.json) enthält einen vollständigen Durchlauf. Keine Hardware-Streamfähigkeiten aus einem skalaren Kanal ableiten.
+
+## Eigene Werkeroberfläche (HTML)
+
+Die [Vorlage](beispiele/werkeransicht/standard/index.html) enthält HTML, CSS und
+JavaScript ohne externe Abhängigkeiten. Die Beispieldatei
+[werkeransicht-demo.tproj.json](beispiele/werkeransicht-demo.tproj.json) enthält
+Programm- und Schrittansicht; das Szenario liefert die Eingaben ohne Prüfplatz.
+
+1. Vorlage in einen Arbeitsordner kopieren, HTML/CSS/JS bearbeiten. Im Browser
+   die Datei index.html öffnen; das Entwicklerfeld der Nachbildung zeigt Daten,
+   Dialoge, Live-Beispiele und das Nachrichtenprotokoll. Das Beispiel-JSON kann
+   über die Dateiauswahl geladen werden (auch bei file:// ohne Netzwerk).
+2. `testumgebung-cli werkeransicht import --projekt demo.tproj.json --ansicht Schritt --quelle oberflaeche`
+3. `testumgebung-cli check demo.tproj.json`
+4. `testumgebung-cli simulate demo.tsim.json --junit bericht.xml`
+5. In der Entwickleransicht des Editors unter Projekteigenschaften → Werkeransichten
+   die Vorschau öffnen. Erst nach fachlicher Simulation und Freigabe am Prüfplatz verwenden.
+
+Die JavaScript-Brücke `window.testumgebung` steht vor Seitenskripten bereit:
+- `ready({prompts:true,traces:true})`: Dialogübernahme und Kurven opt-in.
+- `onUpdate(cb)`, `onLive(cb)`, `onPrompt(cb)`: typisierte JSON-Daten,
+  Live-Zustand und offene Dialoge. Dialoge enthalten id, title, text, kind,
+  required, unit, choices, rangeText, input, error und ggf. image (Data-URL).
+- `answer(id, wert)`: Promise mit `{ok,fehler}`; nur gültige Antworten werden
+  übernommen. `send(typ,nutzdaten)` sendet Nachrichten an das Prüfprogramm.
+- `getState()`: Promise mit data, live, prompts, traces; beim Reload verwenden.
+- `requestAbort()`: fordert nativen Werkerabbruch an.
+
+Transport: JSON v1. Seite → Host: `{v:1,kind:"ready",prompts:true,traces:true}`,
+`{v:1,kind:"send",type:"bestaetigt",payload:{ok:true}}`,
+`{v:1,kind:"answer",id:"1",promptId:"dialog",value:42}`,
+`{v:1,kind:"getState",id:"2"}`, `{v:1,kind:"abort"}`.
+Host → Seite: `{v:1,kind:"update"|"live"|"prompt",data:…}` und
+`{v:1,kind:"reply",id:"1",data:{ok:true,fehler:null}}`.
+Live enthält state, status, dutId, dutNumber, step, path, rating, recentRatings,
+measurements (name, value, unit, limits, rating), abortRequested, paused und traces.
+Zwischen Kurvenupdates ist traces null (letzte Kurve beibehalten).
+
+Keine Netzwerkzugriffe, keine Gerätezugriffe, keine externen Bibliotheken.
+CSP beschränkt Ressourcen auf den isolierten lokalen Ursprung, inline Script/CSS
+und data:-Bilder; keine Frames, Hosts, Navigation oder Formaktionen nach außen.
+Eingehend maximal 256 KiB und 50 Nachrichten/s je Ansicht, Typ ASCII
+Buchstaben/Ziffern/-/_ maximal 64 Zeichen, Inbox 1000 Nachrichten.
+Live maximal 10/s, Kurven maximal 4/s. Nach Notabschaltung ignoriert der Host
+Nachrichten. Abbruch-Leiste, ESC und Sicherheitsbanner bleiben nativ; ohne
+rechtzeitiges ready (2 s) bleiben Dialoge nativ. Die Mock-Antwortprüfung ist
+nur eine Vorschau; maßgeblich sind Engine und TypedValue.
+
+`viewMessages` im Szenario ordnet Schritt-IDs vom Typ werker.html.warten
+einer Liste von Nachrichten zu; `afterSeconds` zählt Echtzeit ab Schrittstart,
+0 sendet synchron vor dem Abholen. `expect.viewData` prüft das zuletzt gesendete
+und zusammengeführte JSON je Ansicht (auch nach Schließen). Normale Dialoge
+werden über answers beantwortet. Die vier HTML-Bausteine sind im
+generierten Bausteinkatalog enthalten.
