@@ -28,6 +28,10 @@ try {
     try { & (Join-Path $root 'build/create-ai-package.ps1') -Layout $layout -Output $out -Version '1.0.16.24' }
     catch { if ($_.Exception.Message -notlike '*Datei fehlt*') { throw }; $rejected = $true }
     if (-not $rejected -or (Test-Path -LiteralPath (Join-Path $out 'Testumgebung_1.0.16.24_KI-Paket.zip'))) { throw 'Unvollständiges KI-Paket wurde nicht sicher abgewiesen.' }
+    if (Get-Command node -ErrorAction SilentlyContinue) {
+        & node (Join-Path $PSScriptRoot 'verify-html-preview.mjs')
+        if ($LASTEXITCODE) { throw 'HTML-Browser-Mock-Test fehlgeschlagen.' }
+    } else { Write-Host 'Node fehlt: manuellen Browser-Prüfschritt aus docs/kommandozeile.md ausführen.' }
     Write-Host 'KI-Paket: Inhalte, Version und fehlender Pflichtbestandteil geprüft.'
 } finally {
     $allowed = [IO.Path]::GetFullPath((Join-Path $root 'artifacts/tests')) + [IO.Path]::DirectorySeparatorChar
