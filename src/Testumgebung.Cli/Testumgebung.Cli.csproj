@@ -7,6 +7,7 @@
     <AssemblyName>Testumgebung.Cli</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Engine.Tests" />
     <ProjectReference Include="..\Testumgebung.Persistence\Testumgebung.Persistence.csproj" />
     <ProjectReference Include="..\Testumgebung.Presentation\Testumgebung.Presentation.csproj" />
     <ProjectReference Include="..\Testumgebung.Workers\Testumgebung.Workers.csproj" />

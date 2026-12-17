@@ -18,3 +18,5 @@ Beispiel (gekürzt):
 ```
 
 Geheimnisnamen (passwort, password, kennwort, token, secret, apikey, pin) werden unabhängig von Groß-/Kleinschreibung maskiert. Die Aufzeichnung ist dennoch vertraulich zu behandeln. Strings über 2000 Zeichen werden begrenzt. Diagnoseeinstellungen in StationSetup: MaxDateiMB 500, AufbewahrungTage 14, MaxGesamtGB 5. Standardablage für die spätere Desktop-Aktivierung: %LOCALAPPDATA%/Testumgebung/aufzeichnung.
+
+Die CLI wartet nach dem Szenario höchstens zwei Sekunden auf das Schließen der Aufzeichnung. Falls der Writer dann noch arbeitet (etwa bei einem blockierten Dateisystem), gibt die CLI eine Warnung auf stderr mit dem Dateipfad und dem Hinweis auf eventuell fehlende Einträge oder die Fußzeile aus. Das Szenarioergebnis beziehungsweise der Exitcode wird nicht verändert. Eine Datei ohne Fußzeile ist als unvollständig zu behandeln.

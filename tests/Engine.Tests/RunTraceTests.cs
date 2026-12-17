@@ -375,6 +375,42 @@ public class RunTraceTests
             Assert.Equal(2, await Testumgebung.Cli.Cli.MainAsync(args));
     }
 
+    [Fact]
+    public void Cli_recording_timeout_warns_about_incomplete_file_without_waiting_for_blocked_writer()
+    {
+        using var release = new ManualResetEventSlim();
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => { release.Wait(); return stream; }, new { Program = "slow" });
+        using var warnings = new StringWriter();
+        try
+        {
+            RunTrace.Record(recorder, "note", "queued");
+            Testumgebung.Cli.ScenarioRunner.FinishRecording(recorder, new RunStatus(ResultRating.Pass, false),
+                "slow.jsonl", warnings, TimeSpan.Zero);
+            Assert.Contains("slow.jsonl", warnings.ToString());
+            Assert.Contains("unvollständig", warnings.ToString());
+            Assert.Contains("Fußzeile", warnings.ToString());
+            Assert.False(recorder.WaitForClose(TimeSpan.Zero));
+        }
+        finally { release.Set(); }
+        Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
+        Assert.Contains("footer", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    [Fact]
+    public void Cli_recording_without_timeout_does_not_warn()
+    {
+        using var stream = new MemoryStream();
+        using var recorder = new RunTraceRecorder(() => stream, new { Program = "normal" });
+        using var warnings = new StringWriter();
+        RunTrace.Record(recorder, "note", "queued");
+        Testumgebung.Cli.ScenarioRunner.FinishRecording(recorder, new RunStatus(ResultRating.Pass, false),
+            "normal.jsonl", warnings, TimeSpan.FromSeconds(2));
+        Testumgebung.Cli.ScenarioRunner.FinishRecording(null, null, null, warnings, TimeSpan.Zero);
+        Assert.Equal("", warnings.ToString());
+        Assert.Contains("footer", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
     private sealed class SimulatedWire : Testumgebung.Instruments.IInstrumentIo
     {
         public string Resource => "shared";

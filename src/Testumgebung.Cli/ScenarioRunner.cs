@@ -88,10 +88,19 @@ public static class ScenarioRunner
         await views.FinishAsync().ConfigureAwait(false);
 
         ReportRun(report, suite, trace, problems, status, printTrace);
-        recorder?.Complete(status);
-        recorder?.WaitForClose(TimeSpan.FromSeconds(2));
+        FinishRecording(recorder, status, recording, Console.Error, TimeSpan.FromSeconds(2));
         Compare(scenario, suite, run.Events, status, report);
         views.Compare(suite, report);
+    }
+
+    /// <summary>Nur nach Abschluss der Simulation und Notabschaltung: bounded wait, ohne den CLI-Exitcode zu ändern.</summary>
+    internal static void FinishRecording(Testumgebung.Persistence.Results.RunTraceRecorder? recorder, RunStatus? status,
+        string? recording, TextWriter warnings, TimeSpan timeout)
+    {
+        if (recorder is null) return;
+        recorder.Complete(status);
+        if (!recorder.WaitForClose(timeout))
+            warnings.WriteLine($"Warnung: Ablaufaufzeichnung „{recording}“ konnte innerhalb des Zeitlimits nicht vollständig geschlossen werden. Beim Beenden der CLI kann die Datei unvollständig sein (fehlende Einträge oder Fußzeile). Das Szenarioergebnis bleibt unverändert.");
     }
 
     private static async Task<RunStatus?> RunScenarioWithEmergencyAsync(TestRun run, Scenario scenario, StationCoordinator emergencyStations,
