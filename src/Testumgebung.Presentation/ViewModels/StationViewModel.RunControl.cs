@@ -258,7 +258,7 @@ public sealed partial class StationViewModel
         {
             Trace = trace,
             TraceFile = trace?.Path,
-            TraceIsAvailable = trace is null ? null : () => trace.Recorder is not null && trace.Error is null,
+            TraceIsAvailable = TraceAvailability(trace),
             Clock = _clock,
             Resources = _resources,
             Hardware = registry,
@@ -276,7 +276,7 @@ public sealed partial class StationViewModel
             ExpectedPythonFingerprint = _runPythonFingerprint,
             PairedStation = PairContext,
             // Beide Seiten behalten bis zum nächsten gemeinsamen Auftrag dieselbe Version.
-            VersionSource = _referenceRun is null && PairContext is null ? this : null,
+            VersionSource = RunVersionSource(),
             Presets = presets,
             SessionPresets = rootPresets,
             ContinuousLoop = orderSession,
@@ -284,11 +284,20 @@ public sealed partial class StationViewModel
             DutLimit = dutLimit,
             CanBeginDut = DutStartGuard(),
             ReserveDutUsage = WearReservation(),
-            LabelPrinter = !_simulationOnly && _coordinator is not null ? new LabelPrinter() : null,
+            LabelPrinter = RunLabelPrinter(),
             EventHistoryLimit = 2000,
             RetainWaveformsInHistory = false,
             DevelopmentRun = _runIsDraft,
         };
+
+    private static Func<bool>? TraceAvailability(TracePlan? trace)
+        => trace is null ? null : () => trace.Recorder is not null && trace.Error is null;
+
+    private IVersionSource? RunVersionSource()
+        => _referenceRun is null && PairContext is null ? this : null;
+
+    private LabelPrinter? RunLabelPrinter()
+        => !_simulationOnly && _coordinator is not null ? new LabelPrinter() : null;
 
     private async Task RunProjectCoreAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets, int? dutLimit,
         string? selectionNote, bool orderSession, string? pythonVenv)
