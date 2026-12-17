@@ -141,7 +141,7 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
                 continue;
             }
             using var json = JsonDocument.Parse(actual);
-            if (JsonElement.DeepEquals(expected, json.RootElement)) report.Pass(suite, label, actual);
+            if (JsonElement.DeepEquals(expected, json.RootElement)) report.Pass(suite, label, actual, actual);
             else report.Fail(suite, label, $"erwartet {expected.GetRawText()}, erhalten {actual}");
         }
     }
