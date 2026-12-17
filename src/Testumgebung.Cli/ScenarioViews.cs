@@ -22,6 +22,11 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
     {
         if (scenario.ViewMessages is null || scenario.Expect.ViewData is null)
             throw new InvalidDataException("viewMessages und expect.viewData dürfen nicht null sein.");
+        return ValidateMessages(scenario).Concat(ValidateExpectedData(scenario));
+    }
+
+    private static IEnumerable<string> ValidateMessages(Scenario scenario)
+    {
         foreach (var (step, messages) in scenario.ViewMessages)
         {
             if (string.IsNullOrWhiteSpace(step) || messages is null)
@@ -29,6 +34,10 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
             else foreach (var message in messages.Where(message => !ValidMessage(message, scenario.TimeoutSeconds)))
                 yield return $"viewMessages.{step}: ungültiger Typ, Payload, Größe oder afterSeconds.";
         }
+    }
+
+    private static IEnumerable<string> ValidateExpectedData(Scenario scenario)
+    {
         foreach (var (name, data) in scenario.Expect.ViewData)
             if (string.IsNullOrWhiteSpace(name) || data.ValueKind != JsonValueKind.Object)
                 yield return $"expect.viewData.{name}: JSON-Objekt erwartet.";
