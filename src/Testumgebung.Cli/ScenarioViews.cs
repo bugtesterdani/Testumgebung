@@ -13,6 +13,7 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
     private readonly CancellationTokenSource _stop = new();
     private readonly List<Task> _pending = [];
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _displayData = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _data = new(StringComparer.OrdinalIgnoreCase);
     private string? _program;
     private string? _step;
@@ -56,6 +57,7 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
             case OperatorViewOpened opened:
                 _names[opened.DisplayId] = opened.Name;
                 _data[opened.Name] = opened.Json;
+                _displayData[opened.DisplayId] = opened.Json;
                 if (opened.IsProgramView) _program = opened.DisplayId;
                 else _step = opened.DisplayId;
                 break;
@@ -66,6 +68,7 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
                 if (_step == closed.DisplayId) _step = null;
                 if (_program == closed.DisplayId) _program = null;
                 _names.Remove(closed.DisplayId);
+                _displayData.Remove(closed.DisplayId);
                 break;
             case StepStarted started:
                 Schedule(started.NodeId);
@@ -76,7 +79,9 @@ public sealed class ScenarioViews(Scenario scenario, TestRun run, ConcurrentQueu
     private void Update(OperatorViewUpdated update)
     {
         if (!_names.TryGetValue(update.DisplayId, out var name)) return;
-        _data[name] = update.Merge ? TestRun.MergeViewObjects(_data[name], update.Json) : update.Json;
+        var json = update.Merge ? TestRun.MergeViewObjects(_displayData[update.DisplayId], update.Json) : update.Json;
+        _displayData[update.DisplayId] = json;
+        _data[name] = json;
     }
 
     private void Schedule(string step)
