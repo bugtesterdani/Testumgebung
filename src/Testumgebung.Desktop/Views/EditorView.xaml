@@ -892,6 +892,7 @@
                 <TreeView x:Name="FlowTree" ItemsSource="{Binding Nodes}"
                           SelectedItemChanged="OnSelectedItemChanged" AllowDrop="True"
                           PreviewMouseLeftButtonDown="OnTreeMouseDown" PreviewMouseMove="OnTreeMouseMove"
+                          PreviewMouseRightButtonUp="OnTreeContextMouse"
                           DragOver="OnTreeDragOver" Drop="OnTreeDrop" KeyDown="OnTreeKeyDown">
                     <TreeView.Style><Style TargetType="TreeView" BasedOn="{StaticResource FlowTree}">
                         <Setter Property="ItemTemplate" Value="{StaticResource FlowNodeTemplate}"/>
