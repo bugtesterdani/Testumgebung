@@ -53,7 +53,7 @@ public static class ScenarioRunner
         var op = new ScenarioOperator(scenario, problems, trace);
         var emergencyStations = new StationCoordinator(StationSetup.Default(project, ["Simulation"]), new Testumgebung.Hardware.ResourceManager());
         var runId = Guid.NewGuid().ToString("N");
-        using var recorder = CreateRecorder(recording, scenario, project, runId);
+        using var recorder = CreateRecorder(recording, project, runId);
         var run = new TestRun(project.Definition, new TestRunOptions
         {
             Trace = recorder,
@@ -122,13 +122,13 @@ public static class ScenarioRunner
         else report.Fail(suite, "Lauf", string.Join(Environment.NewLine, problems.DefaultIfEmpty("Lauf hängt (keine Rückkehr der Engine).")), output);
     }
 
-    private static Testumgebung.Persistence.Results.RunTraceRecorder? CreateRecorder(string? recording, Scenario scenario, TestProject project, string runId)
+    private static Testumgebung.Persistence.Results.RunTraceRecorder? CreateRecorder(string? recording, TestProject project, string runId)
         => recording is null ? null : new Testumgebung.Persistence.Results.RunTraceRecorder(() =>
         {
             var full = Path.GetFullPath(recording);
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             return new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read);
-        }, new { AppVersion = typeof(ScenarioRunner).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName, Station = "Simulation", Program = scenario.ProjectPath, Version = project.Definition.Version, ReleaseId = (string?)null, Hash = (string?)null, RunId = runId, User = Environment.UserName, Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
+        }, new { AppVersion = typeof(ScenarioRunner).Assembly.GetName().Version?.ToString(), Machine = Environment.MachineName, Station = "Simulation", Program = project.Definition.Name, Version = project.Definition.Version, ReleaseId = (string?)null, Hash = (string?)null, RunId = runId, User = Environment.UserName, Start = DateTimeOffset.Now }, error: Console.Error.WriteLine);
 
     private static async Task<RunStatus?> RunWithTimeoutAsync(TestRun run, double timeoutSeconds, ConcurrentQueue<string> problems)
     {
