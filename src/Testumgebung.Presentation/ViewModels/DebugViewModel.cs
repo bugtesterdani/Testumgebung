@@ -133,7 +133,7 @@ public sealed class DebugViewModel : ObservableObject
 
     public bool IsCodePaused => _codePause is not null;
     public string? CurrentPositionNodeId => _codePause?.NodeId ?? _pause?.NodeId;
-    public string CurrentPositionPath => _codePause?.NodeName ?? _pause?.Path ?? "";
+    public string CurrentPositionPath => _codePause?.Path ?? _pause?.Path ?? "";
     public bool HasCurrentPosition => CurrentPositionNodeId is not null;
     public int CodeLine => _codePause?.Line ?? 0;
     public string CodeNodeName => _codePause?.NodeName ?? "";
