@@ -95,6 +95,34 @@ public sealed class ReleaseEditorLoadingTests
         Assert.Equal("1.0", (await c.Service.OpenAsync(c.Info)).Project.Definition.Version);
         Assert.Equal(bytes, await c.Service.Store.GetPackageAsync(c.Info.ReleaseId)); Assert.False(c.Shell.SelectedStation.UseDraft);
     }
+    [Theory]
+    [InlineData(UnsavedProjectDecision.Cancel, false)]
+    [InlineData(UnsavedProjectDecision.Discard, true)]
+    public async Task Historical_navigation_offers_release_and_respects_unsaved_changes(UnsavedProjectDecision decision, bool opens)
+    {
+        var dialogs = new Dialogs { Decision = decision };
+        var c = await Setup(ReleaseState.Released, dialogs: dialogs);
+        await using var hub = c.Hub;
+        var before = c.Shell.Editor.Project;
+        c.Shell.Editor.MarkChanged();
+        c.Shell.ShowNodeInEditor("init.auftrag", "Programm B", "1.0", "Initialisierung > Auftrag");
+        Assert.Equal(ShellPage.Editor, c.Shell.Page);
+        Assert.Contains("Programm B", c.Shell.Editor.Notice);
+        Assert.Equal("Version 1.0 öffnen", c.Shell.NavigationVersionLabel);
+        var command = Assert.IsType<RelayCommand>(c.Shell.OpenNavigationVersionCommand);
+        Assert.True(command.CanExecute(null));
+        command.Execute(null);
+        await c.Ui.Until(() => dialogs.Asked > 0 && c.Page.CanLoadInEditor && (!opens || c.Shell.PendingEditorNodeId == "init.auftrag"), "historical navigation");
+        Assert.Equal(1, dialogs.Asked);
+        if (opens)
+        {
+            Assert.Equal("Programm B", c.Shell.Editor.ProjectName);
+            Assert.Equal("init.auftrag", c.Shell.Editor.SelectedNode?.Id);
+            Assert.Null(c.Shell.OpenNavigationVersionCommand);
+        }
+        else Assert.Same(before, c.Shell.Editor.Project);
+    }
+
     [Fact]
     public async Task Release_right_alone_cannot_load_the_editor()
     {

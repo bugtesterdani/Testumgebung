@@ -140,8 +140,51 @@ public sealed partial class DevelopmentWorkspaceTests
             Sta.Flush(dispatcher);
             Assert.Equal(ShellPage.Editor, shell.Page);
             Assert.Same(node, editor.SelectedNode);
+            VerifyProtocolNavigation(host, shell, node, dispatcher);
         }
         finally { host.Close(); Sta.Flush(dispatcher); }
+    }
+
+    private static void VerifyProtocolNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        host.DataContext = shell;
+        var station = shell.SelectedStation;
+        var entry = new ProtocolEntry(DateTimeOffset.Now, ProtocolKind.Step, node.Name, "-", "", "", null, "OK")
+        {
+            NodeId = node.Id, NodePath = NodeContextActions.PathOf(node), Program = shell.Editor.ProjectName, Version = shell.Editor.Version
+        };
+        station.Protocol.Add(entry);
+        var protocol = new ProtocolGrid { DataContext = station, EnableDeveloperNavigation = true };
+        host.Content = protocol;
+        Layout(protocol, dispatcher);
+        var grid = (DataGrid)protocol.FindName("ProtocolTable");
+        var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(entry));
+        shell.Page = ShellPage.Protocol;
+        shell.Editor.SelectedNode = shell.Editor.FindNode("init");
+        var right = RightMouse(row);
+        typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, right]);
+        Assert.True(right.Handled);
+        var menu = Assert.IsType<ContextMenu>(row.ContextMenu);
+        Assert.True(menu.IsOpen);
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+        menu.IsOpen = false;
+        Sta.Flush(dispatcher);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Same(node, shell.Editor.SelectedNode);
+
+        shell.Page = ShellPage.Protocol;
+        var twice = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent, Source = row };
+        typeof(MouseButtonEventArgs).GetProperty(nameof(MouseButtonEventArgs.ClickCount))!.SetValue(twice, 2);
+        typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, twice]);
+        Assert.True(twice.Handled);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        protocol.EnableDeveloperNavigation = false;
+        shell.Page = ShellPage.Operator;
+        twice.Handled = false;
+        typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, twice]);
+        Assert.False(twice.Handled);
+        Assert.Equal(ShellPage.Operator, shell.Page);
     }
 
     private static void Layout(FrameworkElement element, Dispatcher dispatcher)
