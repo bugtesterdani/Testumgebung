@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using System.Windows.Threading;
 using Testumgebung.Desktop.Controls;
 using Testumgebung.Presentation.ViewModels;
 
@@ -52,7 +53,7 @@ internal static class NodeContextMenu
         return true;
     }
 
-    private static TreeViewItem? FindContainer(ItemsControl parent, NodeViewModel node)
+    internal static TreeViewItem? FindContainer(ItemsControl parent, NodeViewModel node)
     {
         if (parent.ItemContainerGenerator.ContainerFromItem(node) is TreeViewItem direct) return direct;
         foreach (var child in parent.Items)
@@ -69,7 +70,7 @@ internal static class NodeContextMenu
             shell.ExecuteSelectedCommand,
             selected => ShowHistory(target, shell, selected.Id, selected.Name),
             CopyText,
-            () => shell.Page = ShellPage.Editor);
+            () => RevealEditorNode(target, shell, node.Id));
         var entries = NodeContextActions.For(shell.Editor, node, location, services);
         var menu = Create(entries);
         var previous = target.ContextMenu;
@@ -88,6 +89,25 @@ internal static class NodeContextMenu
         };
         menu.IsOpen = true;
         return menu;
+    }
+
+    private static void RevealEditorNode(FrameworkElement target, ShellViewModel shell, string nodeId)
+    {
+        var window = Window.GetWindow(target);
+        shell.Page = ShellPage.Editor;
+        if (window is null) return;
+        window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            FindVisibleEditor(window)?.RevealNode(nodeId);
+        }));
+    }
+
+    private static EditorView? FindVisibleEditor(DependencyObject root)
+    {
+        if (root is EditorView { IsVisible: true } view) return view;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            if (FindVisibleEditor(VisualTreeHelper.GetChild(root, i)) is { } found) return found;
+        return null;
     }
 
     internal static ContextMenu Create(IReadOnlyList<NodeContextEntry> entries)
