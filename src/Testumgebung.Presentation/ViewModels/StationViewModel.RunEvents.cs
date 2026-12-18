@@ -175,7 +175,7 @@ public sealed partial class StationViewModel
     {
         if (_overviewByNode.TryGetValue(ge.NodeId, out var gi) && gi.NodeId == ge.NodeId) gi.State = ItemState.Running;
         SetExitState(ge.NodeId, ItemState.Running, null);
-        AddProtocol(new(ge.Time, ProtocolKind.Step, Last(ge.Path), "-", "", "", null, "Gruppe betreten") { NodeId = ge.NodeId, NodePath = ge.Path });
+        AddProtocol(new(ge.Time, ProtocolKind.Info, Last(ge.Path), "-", "", "", null, "Gruppe betreten") { NodeId = ge.NodeId, NodePath = ge.Path });
     }
 
     private void HandleDisabledNode(NodeSkipped skipped)
@@ -229,7 +229,7 @@ public sealed partial class StationViewModel
 
     private void HandleGroupCompleted(GroupCompleted gc)
     {
-        AddProtocol(new(gc.Time, ProtocolKind.Step, Last(gc.Path), "-", "", "", gc.Rating, "Gruppe abgeschlossen") { NodeId = gc.NodeId, NodePath = gc.Path });
+        AddProtocol(new(gc.Time, ProtocolKind.Info, Last(gc.Path), "-", "", "", gc.Rating, "Gruppe abgeschlossen") { NodeId = gc.NodeId, NodePath = gc.Path });
         if (_overviewByNode.TryGetValue(gc.NodeId, out var ci) && ci.NodeId == gc.NodeId)
         {
             ci.State = ItemState.Done;

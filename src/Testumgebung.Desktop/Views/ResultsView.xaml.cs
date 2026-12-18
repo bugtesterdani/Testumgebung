@@ -15,8 +15,13 @@ public partial class ResultsView : UserControl
     public ResultsView() => InitializeComponent();
     private void OnEventMouse(object sender, MouseButtonEventArgs args)
     {
-        if (sender is not DataGrid { DataContext: ResultDocumentViewModel document } grid ||
-            NavigationRowMenu.Shell(this) is not { } shell ||
+        if (sender is not DataGrid grid || NavigationRowMenu.Shell(this) is not { } shell) return;
+        OnResultRowMouse(grid, shell, args);
+    }
+
+    private static void OnResultRowMouse(DataGrid grid, ShellViewModel shell, MouseButtonEventArgs args)
+    {
+        if (grid.DataContext is not ResultDocumentViewModel document ||
             NavigationRowMenu.Row(grid, args) is not { DataContext: ResultEventRow entry } row) return;
         var run = document.Content.Run;
         if (args.ChangedButton == MouseButton.Right)

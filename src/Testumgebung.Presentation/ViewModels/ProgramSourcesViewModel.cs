@@ -136,7 +136,8 @@ public sealed partial class ProgramSourcesViewModel : ObservableObject
         catch (Exception ex) when (ex is not OperationCanceledException) { Status = ex.Message; }
         finally { _busy = false; RaiseCommands(); }
     }
-    public Task RefreshAsync() => Execute(LoadAsync);
+    private Task? _refreshTask;
+    public Task RefreshAsync() => _refreshTask is { IsCompleted: false } ? _refreshTask : _refreshTask = Execute(LoadAsync);
     private async Task LoadAsync()
     {
         _ready = await Store.IsReadyAsync();
