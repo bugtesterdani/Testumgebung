@@ -43,9 +43,16 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.True(menu.IsOpen);
             VerifyContextEscape(host, item, menu, dispatcher);
             Assert.False(view.TryOpenContextKey(Key.F10, ModifierKeys.None, item));
-            Assert.True(view.TryOpenContextKey(Key.Apps, ModifierKeys.None, item));
+            // Routed menu key and keyboard fallback from the TreeView itself.
+            Assert.True(MenuKey(item).Handled);
+            Assert.True(item.ContextMenu!.IsOpen);
             item.ContextMenu!.IsOpen = false;
             Sta.Flush(dispatcher);
+            Assert.True(view.TryOpenContextKey(Key.Apps, ModifierKeys.None, tree));
+            Assert.True(item.ContextMenu!.IsOpen);
+            item.ContextMenu!.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.False(NodeContextMenu.ShowTree(view, tree, tree, NodeContextLocation.Baum, keyboard: false));
 
             editor.VisualBlocks = true;
             Layout(view, dispatcher);
@@ -78,6 +85,15 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.True(menu.IsOpen);
             Assert.Same(node, editor.SelectedNode);
             Assert.Equal(treeHeaders, MenuHeaders(menu));
+            menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.False(MenuKey(card, Key.Enter).Handled);
+            var graphInput = Descendants(card).OfType<TextBox>().First();
+            Assert.False(MenuKey(graphInput).Handled);
+            Assert.True(MenuKey(card).Handled);
+            menu = card.ContextMenu!;
+            Assert.True(menu.IsOpen);
+            Assert.Equal(treeHeaders, MenuHeaders(menu));
             var showTree = menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "In Baumansicht anzeigen"));
             showTree.Command!.Execute(null);
             menu.IsOpen = false;
@@ -106,6 +122,12 @@ public sealed partial class DevelopmentWorkspaceTests
             menu = item.ContextMenu!;
             Assert.True(menu.IsOpen);
             Assert.Same(node, editor.SelectedNode);
+            menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.False(MenuKey(item, Key.Enter).Handled);
+            Assert.True(MenuKey(item).Handled);
+            menu = item.ContextMenu!;
+            Assert.True(menu.IsOpen);
             Assert.Contains(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Im Ablaufeditor anzeigen"));
             Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Löschen") || Equals(entry.Header, "Danach einfügen"));
             shell.Page = ShellPage.Debug;
@@ -127,6 +149,14 @@ public sealed partial class DevelopmentWorkspaceTests
 
     private static TreeViewItem FindTreeItem(TreeView tree, NodeViewModel node)
         => Descendants(tree).OfType<TreeViewItem>().First(item => ReferenceEquals(item.DataContext, node));
+
+    private static KeyEventArgs MenuKey(UIElement source, Key key = Key.Apps)
+    {
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(source)!, Environment.TickCount, key)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        source.RaiseEvent(args);
+        return args;
+    }
 
     private static MouseButtonEventArgs RightMouse(DependencyObject source)
         => new(Mouse.PrimaryDevice, 0, MouseButton.Right) { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent, Source = source };
