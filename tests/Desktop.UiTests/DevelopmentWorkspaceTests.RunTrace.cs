@@ -109,6 +109,30 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.True(twice.Handled);
         Assert.Equal(ShellPage.Editor, shell.Page);
         Assert.Equal("trace-wait", shell.Editor.SelectedNode?.Id);
+        VerifyGeneralTraceRow(viewer, shell, grid, dispatcher);
+    }
+
+    private static void VerifyGeneralTraceRow(RunTraceViewerWindow viewer, ShellViewModel shell, DataGrid grid, Dispatcher dispatcher)
+    {
+        viewer.WindowState = WindowState.Normal; Sta.Flush(dispatcher);
+        var entry = grid.Items.OfType<Testumgebung.Persistence.Results.TraceRow>().First(row => row.Json.Contains("\"node\": null", StringComparison.Ordinal));
+        Assert.Empty(entry.Node);
+        grid.ScrollIntoView(entry); viewer.UpdateLayout(); Sta.Flush(dispatcher);
+        var container = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(entry));
+        shell.Page = ShellPage.Results;
+        var handle = typeof(RunTraceViewerWindow).GetMethod("OnTraceMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var right = RightMouse(container);
+        handle.Invoke(viewer, [grid, right]);
+        Assert.True(right.Handled);
+        var menu = Assert.IsType<ContextMenu>(container.ContextMenu);
+        Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, "Im Ablaufeditor anzeigen"));
+        Assert.Contains(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, "Zeile kopieren"));
+        menu.IsOpen = false; Sta.Flush(dispatcher);
+        var twice = DoubleMouse(container);
+        handle.Invoke(viewer, [grid, twice]);
+        Assert.False(twice.Handled);
+        Assert.Equal(ShellPage.Results, shell.Page);
+        Assert.Equal(WindowState.Normal, viewer.WindowState);
     }
 
     private static void WaitTraceUi(Dispatcher dispatcher, Func<bool> condition)

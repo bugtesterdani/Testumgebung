@@ -158,8 +158,8 @@ public sealed class RunTraceIndex
         var kind = Field(root, "k");
         var data = Data(root);
         if (filter.Kinds is { Count: > 0 } kinds && !kinds.Contains(kind)) return false;
-        if (!Contains(Field(root, "path"), filter.Path) || !Contains(Field(data, "Resource"), filter.Resource)) return false;
-        if (!string.IsNullOrWhiteSpace(filter.Node) && !string.Equals(Field(root, "node"), filter.Node, StringComparison.Ordinal)) return false;
+        if (!Contains(StringField(root, "path"), filter.Path) || !Contains(Field(data, "Resource"), filter.Resource)) return false;
+        if (!string.IsNullOrWhiteSpace(filter.Node) && !string.Equals(StringField(root, "node"), filter.Node, StringComparison.Ordinal)) return false;
         if (filter.VariableHistory && kind != "variable") return false;
         if (!VariableMatches(data, filter)) return false;
         return string.IsNullOrWhiteSpace(filter.Text) || Contains(JsonSerializer.Serialize(root, DisplayJson), filter.Text);
@@ -239,7 +239,7 @@ public sealed class RunTraceIndex
         if (summary.Length == 0) summary = Field(data, "Text");
         if (summary.Length == 0) summary = JsonSerializer.Serialize(data);
         if (summary.Length > 500) summary = summary[..500] + "…";
-        return new(index, Field(root, "t"), delta, kind, Field(root, "node"), Field(root, "path"), summary, json,
+        return new(index, Field(root, "t"), delta, kind, StringField(root, "node"), StringField(root, "path"), summary, json,
             Field(data, "Name"), Field(data, "Resource"), IsProblem(kind, data, summary), Field(data, "Group"), GroupIdentity(data), _program, VersionAt(index));
     }
 

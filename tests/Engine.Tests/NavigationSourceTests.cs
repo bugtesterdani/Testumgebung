@@ -89,8 +89,37 @@ public sealed class NavigationSourceTests
             var rows = Enumerable.Range(0, index.Count).Select(index.Row).ToArray();
             Assert.Contains(rows, row => row.Node == "s1" && row.Program == "P" && row.Version == "2");
             Assert.Contains(rows, row => row.Node == "s2" && row.Program == "P" && row.Version == "3");
+            Assert.Empty(Assert.Single(rows, row => row.Kind == "VersionActivated").Node);
+            Assert.Empty(Assert.Single(rows, row => row.Kind == "flight-trigger").Node);
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("42")]
+    [InlineData("true")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    public void Trace_node_and_path_require_json_strings(string value)
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllLines(file, ["""{"k":"header","metadata":{"Program":"P","Version":"1"}}""",
+                "{\"k\":\"general\",\"node\":" + value + ",\"path\":" + value + "}",
+                """{"k":"step","node":"s1","path":"G > S"}"""]);
+            var index = RunTraceIndex.Build(file);
+            var general = index.Row(1);
+            Assert.Empty(general.Node);
+            Assert.Empty(general.Path);
+            Assert.Equal("P", general.Program);
+            Assert.Equal("1", general.Version);
+            Assert.Empty(index.Filter(new TraceFilter(Node: value)));
+            Assert.Equal("s1", index.Row(2).Node);
+            Assert.Equal("G > S", index.Row(2).Path);
+        }
+        finally { File.Delete(file); }
     }
 
     [Fact]
