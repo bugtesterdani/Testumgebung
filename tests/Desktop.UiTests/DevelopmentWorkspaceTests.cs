@@ -37,6 +37,7 @@ public sealed partial class DevelopmentWorkspaceTests
             VerifyEditorDragDrop();
             VerifyVisualBlockProgramming(dispatcher);
             VerifyGraphWorkspace(dispatcher);
+            VerifyNodeContextMenus(dispatcher);
             VerifyConditionalGroups(dispatcher);
             VerifySettingsPasswords(dispatcher);
             VerifyLocalPasswordLogin(dispatcher);
