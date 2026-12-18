@@ -51,7 +51,7 @@ public sealed class NavigationSourceTests
         var file = Path.GetTempFileName();
         try
         {
-            var metadata = flight ? """{"Lauf":{"Program":"P","Version":"1"}}""" : """{"Program":"P","Version":"1"}""";
+            var metadata = flight ? """{"Lauf":{"Program":"P","Version":"0"},"VersionBeforeSnapshot":"1"}""" : """{"Program":"P","Version":"1"}""";
             File.WriteAllLines(file, ["{\"k\":\"header\",\"metadata\":" + metadata + "}",
                 """{"k":"StepCompleted","node":"s1","path":"G > S"}""",
                 """{"k":"VersionActivated","data":{"ToVersion":"2"}}""",

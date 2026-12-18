@@ -1,3 +1,5 @@
+using Testumgebung.Engine;
+
 namespace Testumgebung.Persistence.Results;
 
 /// <summary>Fixed-size ring of unformatted references, ordered oldest to newest on snapshot.</summary>
@@ -7,6 +9,7 @@ public sealed class FlightRecorderBuffer
     private readonly object _gate = new();
     private int _next, _count;
     private bool _closed;
+    private string? _versionBeforeSnapshot;
 
     public FlightRecorderBuffer(int capacity)
     {
@@ -19,16 +22,20 @@ public sealed class FlightRecorderBuffer
         lock (_gate)
         {
             if (_closed) return;
+            if (_entries[_next] is VersionActivated version) _versionBeforeSnapshot = version.ToVersion;
             _entries[_next] = entry;
             _next = (_next + 1) % _entries.Length;
             if (_count < _entries.Length) _count++;
         }
     }
 
-    public object[] Snapshot()
+    public object[] Snapshot() => Snapshot(out _);
+
+    public object[] Snapshot(out string? versionBeforeSnapshot)
     {
         lock (_gate)
         {
+            versionBeforeSnapshot = _versionBeforeSnapshot;
             var result = new object[_count];
             var start = (_next + _entries.Length - _count) % _entries.Length;
             var first = Math.Min(_count, _entries.Length - start);
@@ -45,6 +52,7 @@ public sealed class FlightRecorderBuffer
             _closed = true;
             Array.Clear(_entries);
             _count = _next = 0;
+            _versionBeforeSnapshot = null;
         }
     }
 }

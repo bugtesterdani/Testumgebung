@@ -70,12 +70,16 @@ public sealed class RunTraceIndex
         _kinds.Add(kind);
         if (index == 0 && kind == "header" && root.TryGetProperty("metadata", out var metadata) && metadata.ValueKind == JsonValueKind.Object)
         {
+            var previousVersion = StringField(metadata, "VersionBeforeSnapshot");
             if (metadata.TryGetProperty("Lauf", out var run)) metadata = run;
-            _program = Field(metadata, "Program");
-            _versions.Add((index, Field(metadata, "Version")));
+            _program = StringField(metadata, "Program");
+            _versions.Add((index, previousVersion.Length == 0 ? StringField(metadata, "Version") : previousVersion));
         }
-        if (kind == "VersionActivated") _versions.Add((index, Field(Data(root), "ToVersion")));
+        if (kind == "VersionActivated") _versions.Add((index, StringField(Data(root), "ToVersion")));
     }
+
+    private static string StringField(JsonElement root, string name)
+        => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
 
     private string VersionAt(int index) => _versions.LastOrDefault(version => version.Index <= index).Version ?? "";
 

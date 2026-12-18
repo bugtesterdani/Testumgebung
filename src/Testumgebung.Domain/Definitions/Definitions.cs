@@ -310,27 +310,32 @@ public sealed class TestDefinition
         foreach (var group in all.OfType<GroupDefinition>())
         {
             var start = diagnostics.Count;
-            if (!LoopWatchdogOptions.ValidOverride(group.LoopWatchdogRounds))
-                diagnostics.Add($"Gruppe '{group.Name}': Schleifenwächter benötigt Standard, Aus oder 10 bis 1.000.000 Runden.");
-            ValidateParallel(group, diagnostics);
-            var repetition = group.Repetition;
-            if (repetition.Mode == RepeatMode.Count && repetition.Count < 1) diagnostics.Add($"Gruppe '{group.Name}': Anzahl muss ≥ 1 sein.");
-            if (repetition.Mode == RepeatMode.Duration && repetition.Duration <= TimeSpan.Zero) diagnostics.Add($"Gruppe '{group.Name}': Zeitspanne muss > 0 sein.");
-            if (repetition.Mode is RepeatMode.While or RepeatMode.Until)
-            {
-                if (string.IsNullOrWhiteSpace(repetition.Expression)) diagnostics.Add($"Gruppe '{group.Name}': Wiederholungsausdruck fehlt.");
-                else
-                {
-                    try { Expression.Parse(repetition.Expression); }
-                    catch (ExpressionException ex) { diagnostics.Add($"Gruppe '{group.Name}': {ex.Message}"); }
-                }
-            }
-            foreach (var dupVar in group.Variables.GroupBy(variable => variable.Name).Where(group2 => group2.Count() > 1))
-                diagnostics.Add($"Gruppe '{group.Name}': Variable '{dupVar.Key}' doppelt definiert.");
+            ValidateGroup(group, diagnostics);
             for (var i = start; i < diagnostics.Count; i++)
                 structured?.Add(new(diagnostics[i], ambiguous.Contains(group.Id) ? null : group.Id));
         }
         return diagnostics;
+    }
+
+    private void ValidateGroup(GroupDefinition group, List<string> diagnostics)
+    {
+        if (!LoopWatchdogOptions.ValidOverride(group.LoopWatchdogRounds))
+            diagnostics.Add($"Gruppe '{group.Name}': Schleifenwächter benötigt Standard, Aus oder 10 bis 1.000.000 Runden.");
+        ValidateParallel(group, diagnostics);
+        var repetition = group.Repetition;
+        if (repetition.Mode == RepeatMode.Count && repetition.Count < 1) diagnostics.Add($"Gruppe '{group.Name}': Anzahl muss ≥ 1 sein.");
+        if (repetition.Mode == RepeatMode.Duration && repetition.Duration <= TimeSpan.Zero) diagnostics.Add($"Gruppe '{group.Name}': Zeitspanne muss > 0 sein.");
+        if (repetition.Mode is RepeatMode.While or RepeatMode.Until)
+        {
+            if (string.IsNullOrWhiteSpace(repetition.Expression)) diagnostics.Add($"Gruppe '{group.Name}': Wiederholungsausdruck fehlt.");
+            else
+            {
+                try { Expression.Parse(repetition.Expression); }
+                catch (ExpressionException ex) { diagnostics.Add($"Gruppe '{group.Name}': {ex.Message}"); }
+            }
+        }
+        foreach (var dupVar in group.Variables.GroupBy(variable => variable.Name).Where(group2 => group2.Count() > 1))
+            diagnostics.Add($"Gruppe '{group.Name}': Variable '{dupVar.Key}' doppelt definiert.");
     }
 
     private void ValidateSystemVariables(IEnumerable<NodeDefinition> nodes, List<string> diagnostics)
