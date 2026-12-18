@@ -37,19 +37,22 @@ public sealed class LiveCurveThrottleTests
 
     private sealed class Fixture
     {
-        public VirtualClock Clock { get; } = new();
+        public VirtualClock Clock { get; }
+        public StationCoordinator Coordinator { get; }
+        public TestProject Project { get; }
         public TimedDispatcher Ui { get; }
         public StationViewModel Station { get; }
         public Action<EngineEvent> Handle { get; }
         public int Draws { get; private set; }
-        public Fixture(int interval = 500)
+        public Fixture(int interval = 500, Fixture? shared = null)
         {
-            Ui = new(Clock);
-            var project = new TestProject(Test(Group("loop")));
-            var setup = StationSetup.Default(project, 1);
+            Clock = shared?.Clock ?? new VirtualClock();
+            Ui = shared?.Ui ?? new TimedDispatcher(Clock);
+            Project = shared?.Project ?? new TestProject(Test(Group("loop")));
+            var setup = shared?.Coordinator.Setup ?? StationSetup.Default(Project, 2);
             setup.Anzeige.KurveAktualisierungMs = interval;
-            var coordinator = new StationCoordinator(setup, new ResourceManager());
-            Station = new StationViewModel(setup.Stations[0].Name, () => project, coordinator.Resources, Ui, clock: Clock, coordinator: coordinator);
+            Coordinator = shared?.Coordinator ?? new StationCoordinator(setup, new ResourceManager());
+            Station = new StationViewModel(setup.Stations[shared is null ? 0 : 1].Name, () => Project, Coordinator.Resources, Ui, clock: Clock, coordinator: Coordinator);
             Handle = typeof(StationViewModel).GetMethod("Handle", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .CreateDelegate<Action<EngineEvent>>(Station);
             Station.LiveWaveform.PropertyChanged += (_, args) => { if (args.PropertyName == nameof(WaveformPlotViewModel.Count)) Draws++; };
@@ -91,7 +94,7 @@ public sealed class LiveCurveThrottleTests
         f.Ui.Advance(10);
         f.Send(3);
         Assert.Equal(2, f.Station.LiveWaveform.Count);
-        f.Send(4, true);
+        f.Handle(f.Sample(4, true) with { HasEnvelopeViolation = null });
         Assert.True(f.Station.LiveWaveform.HasEnvelopeViolation);
         Assert.Equal(4, f.Station.LiveWaveform.Count);
         f.Send(5, true);
@@ -137,15 +140,45 @@ public sealed class LiveCurveThrottleTests
     [Fact]
     public void Two_stations_throttle_independently_at_their_own_deadlines()
     {
-        var first = new Fixture(100);
-        var second = new Fixture(500);
-        first.Send(1); second.Send(1);
+        var first = new Fixture(500);
+        var second = new Fixture(500, first);
+        Assert.Same(first.Coordinator, second.Coordinator);
+        Assert.NotEqual(first.Station.Name, second.Station.Name);
+        first.Send(1);
+        first.Ui.Advance(100);
+        second.Send(1);
         first.Send(2); second.Send(3);
-        first.Ui.Advance(100); second.Ui.Advance(100);
+        first.Ui.Advance(400);
         Assert.Equal(2, first.Station.LiveWaveform.Count);
         Assert.Equal(1, second.Station.LiveWaveform.Count);
-        second.Ui.Advance(400);
+        first.Ui.Advance(100);
         Assert.Equal(3, second.Station.LiveWaveform.Count);
+    }
+
+    [Fact]
+    public void Completing_manual_point_steps_does_not_force_redraw_of_every_sample()
+    {
+        var f = new Fixture();
+        var point = BlockCatalog.Default.Create(TraceBlocks.Point, "capture");
+        var stop = BlockCatalog.Default.Create(TraceBlocks.Stop, "stop");
+        var start = BlockCatalog.Default.Create(TraceBlocks.Start, "start");
+        var run = new TestRun(Test(Group("loop").Add(start, point, stop)));
+        typeof(StationViewModel).GetField("_run", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(f.Station, run);
+        f.Handle(new StepStarted { NodeId = "start", Path = "Start", Time = f.Clock.Now, RunId = "r" });
+        for (var i = 1; i <= 5; i++)
+        {
+            f.Handle(new StepStarted { NodeId = point.Id, Path = point.Name, Time = f.Clock.Now, RunId = "r" });
+            f.Send(i);
+            f.Handle(new StepCompleted(ResultRating.NResult, null, null, null, null, null, false)
+                { NodeId = point.Id, Path = point.Name, Time = f.Clock.Now, RunId = "r" });
+            f.Ui.Advance(10);
+        }
+        Assert.Equal(1, f.Draws);
+        Assert.Equal(1, f.Station.LiveWaveform.Count);
+        f.Handle(new StepCompleted(ResultRating.Pass, null, null, null, null, null, false)
+            { NodeId = stop.Id, Path = stop.Name, Time = f.Clock.Now, RunId = "r" });
+        Assert.Equal(2, f.Draws);
+        Assert.Equal(5, f.Station.LiveWaveform.Count);
     }
 
     [Fact]
@@ -162,6 +195,9 @@ public sealed class LiveCurveThrottleTests
         for (var point = 1; point <= 4000; point++)
         {
             pump.Enqueue(new TraceUpdated(Data(point)) { NodeId = "capture", Path = "Capture", Time = f.Clock.Now, RunId = "r", HasEnvelopeViolation = false });
+            if (point % 100 == 0)
+                pump.Enqueue(new StepCompleted(ResultRating.Pass, voltage[point - 1], "V", 0, 12, null, false)
+                    { NodeId = "monitor-" + point, Path = "Monitor", Time = f.Clock.Now, RunId = "r" });
             f.Ui.Drain();
             f.Ui.Advance(1);
         }
@@ -172,6 +208,7 @@ public sealed class LiveCurveThrottleTests
         Assert.Equal(4000, f.Station.LiveWaveform.Count);
         Assert.InRange(f.Draws, 8, 10);
         Assert.Contains(f.Station.Protocol, row => row.NodeId == "capture" && row.Rating == ResultRating.Pass);
+        Assert.Equal(40, f.Station.Protocol.Count(row => row.NodeId?.StartsWith("monitor-", StringComparison.Ordinal) == true));
     }
 
     [Theory]
@@ -219,5 +256,8 @@ public sealed class LiveCurveThrottleTests
         Assert.Equal(750, coordinator.Setup.Anzeige.KurveAktualisierungMs);
         page.RestoreSuggestionCommand.Execute(null);
         Assert.Equal("750", page.CurveUpdateMs);
+        var denied = new StationsViewModel(coordinator, new EditorViewModel(project), null, ImmediateDispatcher.Instance, () => false, canManage: () => false);
+        denied.CurveUpdateMs = "200";
+        Assert.Equal("750", denied.CurveUpdateMs);
     }
 }

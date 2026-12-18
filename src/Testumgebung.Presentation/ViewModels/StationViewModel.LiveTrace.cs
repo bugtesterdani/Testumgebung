@@ -94,8 +94,10 @@ public sealed partial class StationViewModel
         }
         // A manual point step completes after each sample; only final/cancelled acquisitions
         // force the preview through. Otherwise that step would bypass the throttle.
-        if (step.Cancelled || TraceBlock(step.NodeId) is TraceBlocks.Stop or TraceBlocks.Record ||
-            (_pendingTrace?.NodeId == step.NodeId && TraceBlock(step.NodeId) != TraceBlocks.Point))
+        if (_pendingTrace is null) return;
+        var block = TraceBlock(step.NodeId);
+        if (step.Cancelled || block is TraceBlocks.Stop or TraceBlocks.Record ||
+            (_pendingTrace.NodeId == step.NodeId && block != TraceBlocks.Point))
             FlushLiveTrace();
     }
 }

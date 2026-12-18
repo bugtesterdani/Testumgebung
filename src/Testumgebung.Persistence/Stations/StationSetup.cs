@@ -297,7 +297,7 @@ public sealed class StationSetupStore(string path)
                         ?? throw new StationSetupException("Prüfplatzkonfiguration ist leer.");
             if (setup.Format != 1) throw new StationSetupException($"Unbekanntes Format {setup.Format} der Prüfplatzkonfiguration.");
             setup.ValidateSafety();
-        setup.ValidateDisplay();
+            setup.ValidateDisplay();
             return setup;
         }
         catch (JsonException ex)
