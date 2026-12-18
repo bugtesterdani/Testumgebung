@@ -906,7 +906,7 @@
             </DockPanel>
         </Border>
 
-        <views:FlowGraphView Grid.Row="1" Grid.ColumnSpan="5"
+        <views:FlowGraphView x:Name="FlowGraph" Grid.Row="1" Grid.ColumnSpan="5"
             DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type views:EditorView}}}"
             Visibility="{Binding Editor.GraphView, Converter={StaticResource BoolVis}}"/>
 
