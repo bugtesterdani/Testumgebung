@@ -136,14 +136,19 @@ public partial class EditorView : UserControl
             eventArgs.Handled = true;
     }
 
+    private void OnTreeContextKey(object sender, KeyEventArgs args)
+    {
+        var key = args.Key == Key.System ? args.SystemKey : args.Key;
+        if (TryOpenContextKey(key, Keyboard.Modifiers, args.OriginalSource as DependencyObject)) args.Handled = true;
+    }
+
+    internal bool TryOpenContextKey(Key key, ModifierKeys modifiers, DependencyObject? source)
+        => NodeContextMenu.IsMenuKey(key, modifiers) && !IsBlockInput(source)
+            && NodeContextMenu.ShowTree(this, FlowTree, source, TreeContextLocation, keyboard: true);
+
     private void OnTreeKeyDown(object sender, KeyEventArgs eventArgs)
     {
         if (IsBlockInput(eventArgs.OriginalSource as DependencyObject)) return;
-        if (NodeContextMenu.IsMenuKey(eventArgs))
-        {
-            eventArgs.Handled = NodeContextMenu.ShowTree(this, FlowTree, eventArgs.OriginalSource as DependencyObject, TreeContextLocation, keyboard: true);
-            return;
-        }
         if (TryHandleTreeKey(eventArgs.Key, Keyboard.Modifiers)) eventArgs.Handled = true;
     }
 
