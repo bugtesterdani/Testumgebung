@@ -281,20 +281,19 @@ public partial class FlowGraphView : UserControl
             if (element2 is TextBoxBase or ComboBox or ScrollBar) return true;
         return false;
     }
+    private void OnGraphContextKey(object sender, KeyEventArgs args)
+    {
+        if (!NodeContextMenu.IsMenuKey(args) || IsInput(args.OriginalSource as DependencyObject) ||
+            Shell is not { } shell || shell.Editor.SelectedNode is not { } node) return;
+        var target = _cards.Values.FirstOrDefault(card => ReferenceEquals(card.DataContext, node));
+        NodeContextMenu.Open((FrameworkElement?)target ?? this, shell, node, NodeContextLocation.Grafik, keyboard: true);
+        args.Handled = true;
+    }
+
     private void OnGraphKey(object sender, KeyEventArgs eventArgs)
     {
-        if (IsInput(eventArgs.OriginalSource as DependencyObject) || Shell is not { } shell || shell.Editor.SelectedNode is not { } node) return;
-        if (NodeContextMenu.IsMenuKey(eventArgs))
-        {
-            var target = _cards.Values.FirstOrDefault(card => ReferenceEquals(card.DataContext, node));
-            NodeContextMenu.Open((FrameworkElement?)target ?? this, shell, node, NodeContextLocation.Grafik, keyboard: true);
-            eventArgs.Handled = true;
-        }
-        else if (eventArgs.Key == Key.F9)
-        {
-            shell.Editor.ToggleBreakpointCommand.Execute(node);
-            eventArgs.Handled = true;
-        }
+        if (eventArgs.Key != Key.F9 || IsInput(eventArgs.OriginalSource as DependencyObject) || Editor?.SelectedNode is not { } node) return;
+        Editor.ToggleBreakpointCommand.Execute(node); eventArgs.Handled = true;
     }
 }
 
