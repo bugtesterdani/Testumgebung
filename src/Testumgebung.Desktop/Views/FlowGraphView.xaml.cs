@@ -175,7 +175,7 @@ public partial class FlowGraphView : UserControl
     }
     private void OpenCardMenu(Border card, NodeViewModel node, MouseButtonEventArgs args)
     {
-        if (IsInput(args.OriginalSource as DependencyObject) || Shell is not { } shell) return;
+        if (NodeContextMenu.IsInput(args.OriginalSource as DependencyObject) || Shell is not { } shell) return;
         card.Focus();
         NodeContextMenu.Open(card, shell, node, NodeContextLocation.Grafik, keyboard: false);
         args.Handled = true;
@@ -283,7 +283,7 @@ public partial class FlowGraphView : UserControl
     }
     private void OnGraphContextKey(object sender, KeyEventArgs args)
     {
-        if (!NodeContextMenu.IsMenuKey(args) || IsInput(args.OriginalSource as DependencyObject) ||
+        if (!NodeContextMenu.IsMenuKey(args) || NodeContextMenu.IsInput(args.OriginalSource as DependencyObject) ||
             Shell is not { } shell || shell.Editor.SelectedNode is not { } node) return;
         var target = _cards.Values.FirstOrDefault(card => ReferenceEquals(card.DataContext, node));
         NodeContextMenu.Open((FrameworkElement?)target ?? this, shell, node, NodeContextLocation.Grafik, keyboard: true);
