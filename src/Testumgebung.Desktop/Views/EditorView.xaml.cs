@@ -119,9 +119,7 @@ public partial class EditorView : UserControl
     private void OnNodeHistory(object sender, RoutedEventArgs eventArgs)
     {
         if (DataContext is not ShellViewModel shell || sender is not FrameworkElement { DataContext: NodeOptionsViewModel options }) return;
-        var model = new NodeHistoryViewModel(shell.Releases?.Service, shell.Editor.Project.Definition.Name, options.NodeId, options.NodeName);
-        var window = new NodeHistoryWindow(model) { Owner = Window.GetWindow(this) };
-        window.Show();
+        NodeContextMenu.ShowHistory(this, shell, options.NodeId, options.NodeName);
     }
 
     private void OnSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> eventArgs)
@@ -129,9 +127,23 @@ public partial class EditorView : UserControl
         if (Editor is { } editor && eventArgs.NewValue is NodeViewModel node) editor.SelectedNode = node;
     }
 
+    private NodeContextLocation TreeContextLocation => Editor?.VisualBlocks == true ? NodeContextLocation.Block : NodeContextLocation.Baum;
+
+    private void OnTreeContextMouse(object sender, MouseButtonEventArgs eventArgs)
+    {
+        if (IsBlockInput(eventArgs.OriginalSource as DependencyObject)) return;
+        if (NodeContextMenu.ShowTree(this, FlowTree, eventArgs.OriginalSource as DependencyObject, TreeContextLocation, keyboard: false))
+            eventArgs.Handled = true;
+    }
+
     private void OnTreeKeyDown(object sender, KeyEventArgs eventArgs)
     {
         if (IsBlockInput(eventArgs.OriginalSource as DependencyObject)) return;
+        if (NodeContextMenu.IsMenuKey(eventArgs))
+        {
+            eventArgs.Handled = NodeContextMenu.ShowTree(this, FlowTree, eventArgs.OriginalSource as DependencyObject, TreeContextLocation, keyboard: true);
+            return;
+        }
         if (TryHandleTreeKey(eventArgs.Key, Keyboard.Modifiers)) eventArgs.Handled = true;
     }
 
