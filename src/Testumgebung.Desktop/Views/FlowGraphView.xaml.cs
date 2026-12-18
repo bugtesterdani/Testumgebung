@@ -145,16 +145,16 @@ public partial class FlowGraphView : UserControl
         var ports = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, -8) };
         panel.Children.Add(ports); _ports[item.Id] = ports;
         var border = new Border { Width = item.Width, Background = CardBrush(item.Owner), BorderBrush = Brushes.SlateGray,
-            BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Child = panel, Tag = item, DataContext = item.Owner };
+            BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Child = panel, Tag = item, DataContext = item.Owner, Focusable = true };
         var appearance = new Style(typeof(Border));
         var inactive = new DataTrigger { Binding = new Binding("IsInactive"), Value = true };
         inactive.Setters.Add(new Setter(OpacityProperty, .5)); appearance.Triggers.Add(inactive); border.Style = appearance;
-        border.PreviewMouseLeftButtonDown += (_, _) => { if (Editor is { } editor) editor.SelectedNode = item.Owner; };
-        border.MouseRightButtonUp += (_, entry) =>
+        border.PreviewMouseLeftButtonDown += (_, entry) =>
         {
-            if (IsRunning || IsInput(entry.OriginalSource as DependencyObject) || !_fields.TryGetValue(item.Id, out var fields)) return;
-            fields.ShowGraphActions(); entry.Handled = true;
+            if (Editor is { } editor) editor.SelectedNode = item.Owner;
+            if (!IsInput(entry.OriginalSource as DependencyObject)) border.Focus();
         };
+        border.MouseRightButtonUp += (_, entry) => OpenCardMenu(border, item.Owner, entry);
         border.SetBinding(Border.BorderBrushProperty, new Binding("RunMarker") { Converter = new GraphMarkerBrush() });
         border.SizeChanged += (_, _) =>
         {
@@ -173,6 +173,14 @@ public partial class FlowGraphView : UserControl
         _heights[item.Junction ? item.Id : item.Owner.Id] = border.DesiredSize.Height;
         return border;
     }
+    private void OpenCardMenu(Border card, NodeViewModel node, MouseButtonEventArgs args)
+    {
+        if (NodeContextMenu.IsInput(args.OriginalSource as DependencyObject) || Shell is not { } shell) return;
+        card.Focus();
+        NodeContextMenu.Open(card, shell, node, NodeContextLocation.Grafik, keyboard: false);
+        args.Handled = true;
+    }
+
     private UIElement MakeHeading(GraphCard item)
     {
         var grip = new Thumb { Height = 26, Width = 16, Cursor = Cursors.SizeAll, ToolTip = "Knoten verschieben (ändert keine Reihenfolge)", DataContext = item.Owner };
@@ -273,6 +281,15 @@ public partial class FlowGraphView : UserControl
             if (element2 is TextBoxBase or ComboBox or ScrollBar) return true;
         return false;
     }
+    private void OnGraphContextKey(object sender, KeyEventArgs args)
+    {
+        if (!NodeContextMenu.IsMenuKey(args) || NodeContextMenu.IsInput(args.OriginalSource as DependencyObject) ||
+            Shell is not { } shell || shell.Editor.SelectedNode is not { } node) return;
+        var target = _cards.Values.FirstOrDefault(card => ReferenceEquals(card.DataContext, node));
+        NodeContextMenu.Open((FrameworkElement?)target ?? this, shell, node, NodeContextLocation.Grafik, keyboard: true);
+        args.Handled = true;
+    }
+
     private void OnGraphKey(object sender, KeyEventArgs eventArgs)
     {
         if (eventArgs.Key != Key.F9 || IsInput(eventArgs.OriginalSource as DependencyObject) || Editor?.SelectedNode is not { } node) return;

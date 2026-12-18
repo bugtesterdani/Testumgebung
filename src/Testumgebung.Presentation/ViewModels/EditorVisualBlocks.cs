@@ -34,7 +34,7 @@ public sealed partial class EditorViewModel
             ? item.BlockType is null ? new GroupDefinition(NewId("gruppe"), "Neue Gruppe") : Catalog.Create(item.BlockType, NewId("schritt"), item.DisplayName)
             : CreateControl(item.Preset);
         parent.Group!.Children.Insert(index, node); parent.IsExpanded = true;
-        MarkStructureChanged(); RebuildTree(node.Id); return SelectedNode!;
+        MarkStructureChanged(); RebuildTree(node.Id); RememberPaletteItem(item); return SelectedNode!;
     }
 
     public bool CanInsertAt(NodeViewModel parent, int index) => ReferenceEquals(FindNode(parent.Id), parent) && parent.Group is { } group && index >= 0 && index <= group.Children.Count;

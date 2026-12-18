@@ -892,6 +892,7 @@
                 <TreeView x:Name="FlowTree" ItemsSource="{Binding Nodes}"
                           SelectedItemChanged="OnSelectedItemChanged" AllowDrop="True"
                           PreviewMouseLeftButtonDown="OnTreeMouseDown" PreviewMouseMove="OnTreeMouseMove"
+                          PreviewMouseRightButtonUp="OnTreeContextMouse" PreviewKeyDown="OnTreeContextKey"
                           DragOver="OnTreeDragOver" Drop="OnTreeDrop" KeyDown="OnTreeKeyDown">
                     <TreeView.Style><Style TargetType="TreeView" BasedOn="{StaticResource FlowTree}">
                         <Setter Property="ItemTemplate" Value="{StaticResource FlowNodeTemplate}"/>
@@ -905,7 +906,7 @@
             </DockPanel>
         </Border>
 
-        <views:FlowGraphView Grid.Row="1" Grid.ColumnSpan="5"
+        <views:FlowGraphView x:Name="FlowGraph" Grid.Row="1" Grid.ColumnSpan="5"
             DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type views:EditorView}}}"
             Visibility="{Binding Editor.GraphView, Converter={StaticResource BoolVis}}"/>
 

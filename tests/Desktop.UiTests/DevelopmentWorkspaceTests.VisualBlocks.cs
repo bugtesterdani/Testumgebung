@@ -295,7 +295,7 @@ public sealed partial class DevelopmentWorkspaceTests
         {
             var block = Card(id); Click(block, "+ Schritt");
             var menu = Assert.IsType<ContextMenu>(block.ContextMenu);
-            var entry = menu.Items.Cast<MenuItem>().SelectMany(c => c.Items.Cast<MenuItem>()).First(i => i.Tag is PaletteItem p && p.BlockType == BlockCatalog.Wait);
+            var entry = menu.Items.OfType<MenuItem>().SelectMany(c => c.Items.OfType<MenuItem>()).First(i => i.Tag is PaletteItem p && p.BlockType == BlockCatalog.Wait);
             typeof(MenuItem).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(entry, []);
             menu.IsOpen = false; Sta.Flush(dispatcher); view.UpdateLayout();
         }
@@ -311,7 +311,8 @@ public sealed partial class DevelopmentWorkspaceTests
         editor.UndoCommand.Execute(null); Sta.Flush(dispatcher); view.UpdateLayout();
         var card = Card("calc"); Click(card, "⋯");
         var actions = Assert.IsType<ContextMenu>(card.ContextMenu);
-        var duplicate = actions.Items.Cast<MenuItem>().Single(i => i.Header?.ToString() == "Duplizieren");
+        Assert.NotEmpty(actions.Items.OfType<Separator>());
+        var duplicate = actions.Items.OfType<MenuItem>().Single(i => i.Header?.ToString() == "Duplizieren");
         typeof(MenuItem).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(duplicate, []);
         actions.IsOpen = false; Sta.Flush(dispatcher); Assert.Equal(count + 1, editor.Project.Definition.Loop.Children.Count);
         editor.UndoCommand.Execute(null); Sta.Flush(dispatcher); view.UpdateLayout();

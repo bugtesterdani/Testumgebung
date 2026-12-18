@@ -5,6 +5,18 @@ namespace Testumgebung.Presentation.ViewModels;
 public sealed partial class EditorViewModel
 {
     private string _paletteSearch = "";
+    private readonly List<PaletteItem> _recentPalette = [];
+
+    /// <summary>Full, view-independent palette for context menus, unaffected by search.</summary>
+    public IReadOnlyList<PaletteCategory> ContextPalette => _palette.OrderBy(category => PaletteRank(category.Name)).ToArray();
+    public IReadOnlyList<PaletteItem> RecentPaletteItems => _recentPalette.ToArray();
+
+    private void RememberPaletteItem(PaletteItem item)
+    {
+        _recentPalette.RemoveAll(previous => previous.BlockType == item.BlockType && previous.Preset == item.Preset);
+        _recentPalette.Insert(0, item);
+        if (_recentPalette.Count > 5) _recentPalette.RemoveAt(5);
+    }
 
     /// <summary>Die Suche betrifft nur die normale Liste; visuelle Einfügemenüs bleiben vollständig.</summary>
     public string PaletteSearch

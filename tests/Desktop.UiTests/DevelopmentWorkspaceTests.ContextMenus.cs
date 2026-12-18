@@ -1,0 +1,202 @@
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using Testumgebung.Desktop.Views;
+using Testumgebung.Persistence;
+using Testumgebung.Presentation.ViewModels;
+
+namespace Testumgebung.Desktop.UiTests;
+
+public sealed partial class DevelopmentWorkspaceTests
+{
+    private static void VerifyNodeContextMenus(Dispatcher dispatcher)
+    {
+        var shell = new ShellViewModel(project: SampleProjects.AcPruefung());
+        shell.Login();
+        var editor = shell.Editor;
+        var view = new EditorView { DataContext = shell };
+        var host = new Window { Content = view, Width = 1600, Height = 1000, ShowActivated = false,
+            ShowInTaskbar = false, Left = -10000, Top = -10000, WindowStyle = WindowStyle.None };
+        host.Show();
+        try
+        {
+            Layout(view, dispatcher);
+            var tree = (TreeView)view.FindName("FlowTree");
+            var node = editor.FindNode("init.auftrag")!;
+            editor.SelectedNode = editor.FindNode("init");
+            var item = FindTreeItem(tree, node);
+            Assert.False(item.IsSelected);
+            var menu = RightClickTree(view, tree, item);
+            Assert.Same(node, editor.SelectedNode);
+            Assert.True(item.IsSelected);
+            var treeHeaders = MenuHeaders(menu);
+            Assert.Contains("Danach einfügen", treeHeaders);
+            Assert.Contains("Davor einfügen", treeHeaders);
+            Assert.Equal("Strg+C", menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Kopieren")).InputGestureText);
+            menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+
+            Assert.True(view.TryOpenContextKey(Key.F10, ModifierKeys.Shift, item));
+            menu = item.ContextMenu!;
+            Assert.True(menu.IsOpen);
+            VerifyContextEscape(host, item, menu, dispatcher);
+            Assert.False(view.TryOpenContextKey(Key.F10, ModifierKeys.None, item));
+            // Routed menu key and keyboard fallback from the TreeView itself.
+            Assert.True(MenuKey(item).Handled);
+            Assert.True(item.ContextMenu!.IsOpen);
+            item.ContextMenu!.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.True(view.TryOpenContextKey(Key.Apps, ModifierKeys.None, tree));
+            Assert.True(item.ContextMenu!.IsOpen);
+            item.ContextMenu!.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.False(NodeContextMenu.ShowTree(view, tree, tree, NodeContextLocation.Baum, keyboard: false));
+
+            editor.VisualBlocks = true;
+            Layout(view, dispatcher);
+            item = FindTreeItem(tree, node);
+            menu = RightClickTree(view, tree, item);
+            Assert.Equal(treeHeaders, MenuHeaders(menu));
+            menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+            var field = Descendants(item).OfType<TextBox>().First(box => box.DataContext is ParameterRowViewModel);
+            var textMenu = field.ContextMenu;
+            var inputArgs = RightMouse(field);
+            typeof(EditorView).GetMethod("OnTreeContextMouse", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(view, [tree, inputArgs]);
+            Assert.False(inputArgs.Handled);
+            Assert.Same(textMenu, field.ContextMenu);
+            Assert.False(view.TryOpenContextKey(Key.F10, ModifierKeys.Shift, field));
+
+            editor.GraphView = true;
+            editor.VisualBlocks = false;
+            Layout(view, dispatcher);
+            var graph = Descendants(view).OfType<FlowGraphView>().Single();
+            graph.RefreshScene(); Sta.Flush(dispatcher);
+            var canvas = (Canvas)graph.FindName("World");
+            var card = canvas.Children.OfType<Border>().Single(border => border.Tag is GraphCard graphCard && graphCard.Id == "node:init.auftrag");
+            editor.SelectedNode = editor.FindNode("init");
+            var right = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Right)
+                { RoutedEvent = UIElement.MouseRightButtonUpEvent, Source = card };
+            card.RaiseEvent(right);
+            menu = card.ContextMenu!;
+            Assert.True(menu.IsOpen);
+            Assert.Same(node, editor.SelectedNode);
+            Assert.Equal(treeHeaders, MenuHeaders(menu));
+            menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.False(MenuKey(card, Key.Enter).Handled);
+            var graphInput = Descendants(card).OfType<TextBox>().First();
+            var inputKey = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(graphInput)!, 0, Key.Apps)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent, Source = graphInput };
+            typeof(FlowGraphView).GetMethod("OnGraphContextKey", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(graph, [graph, inputKey]);
+            Assert.False(inputKey.Handled);
+            Assert.True(MenuKey(card).Handled);
+            menu = card.ContextMenu!;
+            Assert.True(menu.IsOpen);
+            Assert.Equal(treeHeaders, MenuHeaders(menu));
+            var showTree = menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "In Baumansicht anzeigen"));
+            showTree.Command!.Execute(null);
+            menu.IsOpen = false;
+            Layout(view, dispatcher);
+            Assert.False(editor.GraphView);
+            Assert.Same(node, editor.SelectedNode);
+            item = FindTreeItem(tree, node);
+            menu = RightClickTree(view, tree, item);
+            var showGraph = menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "In Grafikansicht anzeigen"));
+            showGraph.Command!.Execute(null);
+            menu.IsOpen = false;
+            Layout(view, dispatcher);
+            Assert.True(editor.GraphView);
+            Assert.Same(node, editor.SelectedNode);
+
+            var debug = new DebugView { DataContext = shell };
+            host.Content = debug;
+            Layout(debug, dispatcher);
+            var debugTree = (TreeView)debug.FindName("DebugTree");
+            item = FindTreeItem(debugTree, node);
+            editor.SelectedNode = editor.FindNode("init");
+            var debugArgs = RightMouse(item);
+            typeof(DebugView).GetMethod("OnTreeContextMouse", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(debug, [debugTree, debugArgs]);
+            Assert.True(debugArgs.Handled);
+            menu = item.ContextMenu!;
+            Assert.True(menu.IsOpen);
+            Assert.Same(node, editor.SelectedNode);
+            menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.False(MenuKey(item, Key.Enter).Handled);
+            Assert.True(MenuKey(item).Handled);
+            menu = item.ContextMenu!;
+            Assert.True(menu.IsOpen);
+            Assert.Contains(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Im Ablaufeditor anzeigen"));
+            Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Löschen") || Equals(entry.Header, "Danach einfügen"));
+            shell.Page = ShellPage.Debug;
+            menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+            menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.Equal(ShellPage.Editor, shell.Page);
+            Assert.Same(node, editor.SelectedNode);
+        }
+        finally { host.Close(); Sta.Flush(dispatcher); }
+    }
+
+    private static void Layout(FrameworkElement element, Dispatcher dispatcher)
+    {
+        Sta.Flush(dispatcher);
+        element.UpdateLayout();
+        Sta.Flush(dispatcher);
+    }
+
+    private static TreeViewItem FindTreeItem(TreeView tree, NodeViewModel node)
+        => Descendants(tree).OfType<TreeViewItem>().First(item => ReferenceEquals(item.DataContext, node));
+
+    private static KeyEventArgs MenuKey(UIElement source, Key key = Key.Apps)
+    {
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(source)!, Environment.TickCount, key)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        source.RaiseEvent(args);
+        return args;
+    }
+
+    private static MouseButtonEventArgs RightMouse(DependencyObject source)
+        => new(Mouse.PrimaryDevice, 0, MouseButton.Right) { RoutedEvent = UIElement.PreviewMouseRightButtonUpEvent, Source = source };
+
+    private static ContextMenu RightClickTree(EditorView view, TreeView tree, TreeViewItem item)
+    {
+        var args = RightMouse(item);
+        typeof(EditorView).GetMethod("OnTreeContextMouse", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(view, [tree, args]);
+        Assert.True(args.Handled);
+        var menu = Assert.IsType<ContextMenu>(item.ContextMenu);
+        Assert.True(menu.IsOpen);
+        return menu;
+    }
+
+    private static string[] MenuHeaders(ContextMenu menu)
+        => menu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString() ?? "")
+            .Select(label => label is "In Baumansicht anzeigen" or "In Grafikansicht anzeigen" ? "Ansicht wechseln" : label).ToArray();
+
+    private static void VerifyContextEscape(Window host, TreeViewItem item, ContextMenu menu, Dispatcher dispatcher)
+    {
+        var aborts = 0;
+        using var escape = new EscapeAbortBehavior(host, () => () => aborts++, () => true);
+        Assert.True(EscapeAbortBehavior.HasPopupAncestor(item));
+        var timestamp = Environment.TickCount;
+        var preview = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(item)!, timestamp, Key.Escape)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        item.RaiseEvent(preview);
+        var menuPreview = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(menu)!, timestamp, Key.Escape)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        menu.RaiseEvent(menuPreview);
+        Assert.True(menuPreview.Handled);
+        item.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(item)!, timestamp, Key.Escape)
+            { RoutedEvent = Keyboard.KeyDownEvent });
+        Sta.Flush(dispatcher);
+        Assert.False(menu.IsOpen);
+        Assert.Equal(0, aborts);
+    }
+}

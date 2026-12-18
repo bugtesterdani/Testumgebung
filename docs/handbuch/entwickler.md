@@ -20,6 +20,19 @@ Anmelden (oben rechts) mit dem Recht **Entwickeln**. Die Entwickleransicht öffn
 * **Anzeige und Speicherung** je Schritt/Gruppe (erben oder setzen): Anzeigen am Prüfplatz, Ergebnisdatei (+Kurven),
   Datenbank (+Kurven). „Anzeigen“ aus blendet Schritt und Messwerte in der Werkeransicht aus.
 
+### Kontextmenü an Ablaufknoten
+
+Rechtsklick auf einen Schritt, eine Gruppe oder einen Abschnitt markiert zuerst genau diesen Knoten und öffnet das gemeinsame Menü. Das gilt im Ablaufbaum, in der Block-/Grafikansicht und für die dort verfügbaren Aktionen im Debug-Baum. Alternativ öffnet die **Menütaste** oder **Umschalt+F10** das Menü für den ausgewählten Knoten. ESC schließt es, ohne einen Werkerabbruch auszulösen. Eingabefelder behalten ihr normales Text-Kontextmenü.
+
+![Kontextmenü am ausgewählten Ablaufknoten mit Einfügen nach und vor einem Schritt und den Palettenkategorien](bilder/knoten-kontextmenue.png)
+
+*Illustration der Menüführung; die tatsächliche Palette richtet sich nach den verfügbaren Bausteinen.*
+
+- **Danach einfügen / Davor einfügen:** Baustein oder Gruppe aus einer Kategorie auswählen. **In Gruppe einfügen** setzt ihn ans Ende der Gruppe vor deren Exit-Gruppe. Die festen Hauptabschnitte werden nicht selbst verschoben oder gelöscht; in sie kann eingefügt werden. Hinter einer Exit-Gruppe kann kein Geschwisterknoten eingefügt werden.
+- **Zuletzt verwendet** enthält bis zu fünf zuletzt eingefügte Bausteine und Gruppen-/Steuerungsvorlagen der aktuellen Sitzung. Ein erneutes Einfügen verschiebt einen Eintrag nach oben.
+- Bearbeiten (Strg+X/C/V/D), Verschieben, Aktiv/inaktiv, Haltepunkt (F9), gezielte Ausführung, Änderungshistorie, Wechsel zwischen Baum und Grafik, Auf-/Zuklappen sowie ID-/Ablaufpfad-Kopie und Löschen (Entf) nutzen die bestehenden Aktionen.
+- Ändernde Menüeinträge sind während eines laufenden Prüflaufs gesperrt. Haltepunkt, Lesen/Kopieren und Ansichtsaktionen bleiben verfügbar. Der Debug-Baum enthält ausschließlich lesende Ansichts-/Kopieraktionen und Haltepunkt; **Im Ablaufeditor anzeigen** führt zum ausgewählten Knoten zurück.
+
 ## Neues Prüfprogramm und Hilfe
 
 Über **Neu** im Ablaufeditor öffnest du den Projektassistenten. Wähle eine

@@ -151,10 +151,22 @@ public partial class FlowGraphView
         var branch = Editor?.FindNode(id)?.SelfAndDescendants().ToHashSet();
         return Scene.Cards.LastOrDefault(graphCard => branch?.Contains(graphCard.Owner) == true);
     }
+    internal void RevealNode(NodeViewModel node)
+    {
+        RefreshScene();
+        if (Scene is not null && PausedCard(node.Id, node.IsGroup) is { } card) CenterCard(card);
+    }
+
     private void FocusCard(GraphCard card)
     {
-        Camera.ZoomAt(Math.Max(1, Camera.Zoom), Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
         var border = _cards[card.Id]; _highlighted = border; border.BorderBrush = Brushes.Firebrick; border.BorderThickness = new Thickness(4);
+        CenterCard(card);
+    }
+
+    private void CenterCard(GraphCard card)
+    {
+        Camera.ZoomAt(Math.Max(1, Camera.Zoom), Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
+        var border = _cards[card.Id];
         Camera.Pan(Viewport.ActualWidth / 2 - ((Canvas.GetLeft(border) + card.Width / 2) * Camera.Zoom + Camera.X),
             Viewport.ActualHeight / 2 - ((Canvas.GetTop(border) + border.ActualHeight / 2) * Camera.Zoom + Camera.Y));
         ApplyCamera();

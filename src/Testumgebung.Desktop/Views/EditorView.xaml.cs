@@ -119,15 +119,40 @@ public partial class EditorView : UserControl
     private void OnNodeHistory(object sender, RoutedEventArgs eventArgs)
     {
         if (DataContext is not ShellViewModel shell || sender is not FrameworkElement { DataContext: NodeOptionsViewModel options }) return;
-        var model = new NodeHistoryViewModel(shell.Releases?.Service, shell.Editor.Project.Definition.Name, options.NodeId, options.NodeName);
-        var window = new NodeHistoryWindow(model) { Owner = Window.GetWindow(this) };
-        window.Show();
+        NodeContextMenu.ShowHistory(this, shell, options.NodeId, options.NodeName);
     }
 
     private void OnSelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> eventArgs)
     {
         if (Editor is { } editor && eventArgs.NewValue is NodeViewModel node) editor.SelectedNode = node;
     }
+
+    internal void RevealNode(string id)
+    {
+        if (Editor?.FindNode(id) is not { } node) return;
+        UpdateLayout();
+        if (Editor.GraphView) FlowGraph.RevealNode(node);
+        else NodeContextMenu.FindContainer(FlowTree, node)?.BringIntoView();
+    }
+
+    private NodeContextLocation TreeContextLocation => Editor?.VisualBlocks == true ? NodeContextLocation.Block : NodeContextLocation.Baum;
+
+    private void OnTreeContextMouse(object sender, MouseButtonEventArgs eventArgs)
+    {
+        if (IsBlockInput(eventArgs.OriginalSource as DependencyObject)) return;
+        if (NodeContextMenu.ShowTree(this, FlowTree, eventArgs.OriginalSource as DependencyObject, TreeContextLocation, keyboard: false))
+            eventArgs.Handled = true;
+    }
+
+    private void OnTreeContextKey(object sender, KeyEventArgs args)
+    {
+        var key = args.Key == Key.System ? args.SystemKey : args.Key;
+        if (TryOpenContextKey(key, Keyboard.Modifiers, args.OriginalSource as DependencyObject)) args.Handled = true;
+    }
+
+    internal bool TryOpenContextKey(Key key, ModifierKeys modifiers, DependencyObject? source)
+        => NodeContextMenu.IsMenuKey(key, modifiers) && !IsBlockInput(source)
+            && NodeContextMenu.ShowTree(this, FlowTree, source, TreeContextLocation, keyboard: true);
 
     private void OnTreeKeyDown(object sender, KeyEventArgs eventArgs)
     {

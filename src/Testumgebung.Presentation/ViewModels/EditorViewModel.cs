@@ -60,7 +60,8 @@ public sealed partial class EditorViewModel : ObservableObject
         IndentCommand = new RelayCommand(() => Indent(SelectedNode), () => SelectedNode?.CanMove == true);
         OutdentCommand = new RelayCommand(() => Outdent(SelectedNode), () => SelectedNode?.CanMove == true);
         ToggleEnabledCommand = new RelayCommand(() => { if (SelectedNode is { } node) SetNodeEnabled(node, node.Definition.Disabled); }, () => SelectedNode is { IsSection: false });
-        ToggleBreakpointCommand = new RelayCommand(parameter => ToggleBreakpoint(parameter as NodeViewModel ?? SelectedNode), _ => _breakpoints is not null);
+        ToggleBreakpointCommand = new RelayCommand(parameter => ToggleBreakpoint(parameter as NodeViewModel ?? SelectedNode),
+            parameter => _breakpoints is not null && (parameter as NodeViewModel ?? SelectedNode) is { IsSection: false });
         ShowProjectCommand = new RelayCommand(() => SelectedNode = null);
         NewCommand = new RelayCommand(NewProject);
         OpenCommand = new RelayCommand(Open, () => _dialogs is not null);
