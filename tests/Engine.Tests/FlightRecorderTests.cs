@@ -44,6 +44,23 @@ public sealed class FlightRecorderTests
     }
 
     [Fact]
+    public void Ring_preserves_last_evicted_version_for_snapshot_origin()
+    {
+        var buffer = new FlightRecorderBuffer(2);
+        var activation = new VersionActivated("1", "2") { Time = DateTimeOffset.UnixEpoch, RunId = "r" };
+        buffer.Add(activation);
+        buffer.Add("a");
+        Assert.Equal(2, buffer.Snapshot(out var version).Length);
+        Assert.Null(version);
+        buffer.Add("b");
+        Assert.Equal(new object[] { "a", "b" }, buffer.Snapshot(out version));
+        Assert.Equal("2", version);
+        buffer.Close();
+        Assert.Empty(buffer.Snapshot(out version));
+        Assert.Null(version);
+    }
+
+    [Fact]
     public void Rate_limit_counts_suppressed_captures_in_rolling_hour()
     {
         var time = new ManualTime();

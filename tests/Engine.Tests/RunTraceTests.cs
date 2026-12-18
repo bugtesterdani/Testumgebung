@@ -121,6 +121,16 @@ public class RunTraceTests
             Assert.Equal(0, without);
             Assert.Equal(without, with);
             Assert.Contains("footer", File.ReadAllText(file));
+            var project = new Testumgebung.Persistence.ProjectSerializer().Load(Path.Combine(Path.GetDirectoryName(scenario)!, "parallel.tproj.json"));
+            var index = RunTraceIndex.Build(file);
+            var row = Enumerable.Range(0, index.Count).Select(index.Row).First(entry => entry.Node == "links.done");
+            Assert.Equal(project.Definition.Name, row.Program);
+            Assert.Equal(project.Definition.Version, row.Version);
+            var shell = new Testumgebung.Presentation.ViewModels.ShellViewModel(project: project);
+            shell.Login();
+            shell.ShowNodeInEditor(row.Node, row.Program, row.Version, row.Path);
+            Assert.Equal("links.done", shell.Editor.SelectedNode?.Id);
+            Assert.Null(shell.Editor.Notice);
             var folder = Path.Combine(dir.FullName, "batch");
             Assert.Equal(without, await Testumgebung.Cli.Cli.MainAsync(["test", scenario, "--aufzeichnung", folder]));
             Assert.Single(Directory.GetFiles(folder, "*.jsonl"));

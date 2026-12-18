@@ -43,9 +43,9 @@ public sealed class FlightRecorder : IFlightRecorder
             if (!_rate.TryReserve(out var suppressed)) return null;
             var now = DateTimeOffset.UtcNow;
             var path = Path.Combine(_directory, RunTraceFiles.FlightFileName(_runId, now));
-            var header = new { Art = "Flugschreiber", Anlass = reason, UnterdrueckteDateien = suppressed, RunId = _runId, Lauf = _header, Zeitpunkt = now };
             _buffer.Add(new RunTraceEntry(now, "flight-trigger", null, null, 0, details));
-            var entries = _buffer.Snapshot();
+            var entries = _buffer.Snapshot(out var versionBeforeSnapshot);
+            var header = new { Art = "Flugschreiber", Anlass = reason, UnterdrueckteDateien = suppressed, RunId = _runId, Lauf = _header, Zeitpunkt = now, VersionBeforeSnapshot = versionBeforeSnapshot };
             var worker = new Thread(() => Export(path, header, entries)) { IsBackground = true, Name = "Flugschreiber-Export" };
             worker.Start();
             return path;

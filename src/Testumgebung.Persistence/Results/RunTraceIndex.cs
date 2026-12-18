@@ -10,7 +10,7 @@ public sealed record TraceFilter(IReadOnlySet<string>? Kinds = null, string? Tex
     string? Variable = null, string? Resource = null, string? Node = null, bool VariableHistory = false, string? VariableGroup = null, string? VariableGroupId = null);
 
 public sealed record TraceRow(int Index, string Time, string Delta, string Kind, string Node, string Path, string Text, string Json,
-    string Variable, string Resource, bool IsProblem, string VariableGroup = "", string VariableGroupId = "");
+    string Variable, string Resource, bool IsProblem, string VariableGroup = "", string VariableGroupId = "", string Program = "", string Version = "");
 
 /// <summary>Index of complete UTF-8 lines; row objects are created only when requested.</summary>
 public sealed class RunTraceIndex
@@ -18,6 +18,8 @@ public sealed class RunTraceIndex
     private readonly record struct Position(long Offset, int Length);
     private readonly List<Position> _positions = [];
     private readonly HashSet<string> _kinds = new(StringComparer.Ordinal);
+    private string _program = "";
+    private readonly List<(int Index, string Version)> _versions = [];
     public string FilePath { get; }
     public int Count => _positions.Count;
     public IReadOnlyCollection<string> Kinds => _kinds;
@@ -55,12 +57,31 @@ public sealed class RunTraceIndex
         {
             token.ThrowIfCancellationRequested();
             using var document = index.Read(scan, i);
-            if (document is not null) index._kinds.Add(Field(document.RootElement, "k"));
+            if (document is not null) index.ScanMetadata(document.RootElement, i);
             if ((i & 4095) == 0) progress?.Report(0.5 + 0.5 * i / Math.Max(1, index.Count));
         }
         progress?.Report(1);
         return index;
     }
+
+    private void ScanMetadata(JsonElement root, int index)
+    {
+        var kind = Field(root, "k");
+        _kinds.Add(kind);
+        if (index == 0 && kind == "header" && root.TryGetProperty("metadata", out var metadata) && metadata.ValueKind == JsonValueKind.Object)
+        {
+            var previousVersion = StringField(metadata, "VersionBeforeSnapshot");
+            if (metadata.TryGetProperty("Lauf", out var run)) metadata = run;
+            _program = StringField(metadata, "Program");
+            _versions.Add((index, previousVersion.Length == 0 ? StringField(metadata, "Version") : previousVersion));
+        }
+        if (kind == "VersionActivated") _versions.Add((index, StringField(Data(root), "ToVersion")));
+    }
+
+    private static string StringField(JsonElement root, string name)
+        => root.ValueKind == JsonValueKind.Object && root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() ?? "" : "";
+
+    private string VersionAt(int index) => _versions.LastOrDefault(version => version.Index <= index).Version ?? "";
 
     /// <summary>Copy a fixed snapshot ending at the last complete newline, even if a writer is still running.</summary>
     public static void CopyCompletePrefix(string path, Stream destination)
@@ -137,8 +158,8 @@ public sealed class RunTraceIndex
         var kind = Field(root, "k");
         var data = Data(root);
         if (filter.Kinds is { Count: > 0 } kinds && !kinds.Contains(kind)) return false;
-        if (!Contains(Field(root, "path"), filter.Path) || !Contains(Field(data, "Resource"), filter.Resource)) return false;
-        if (!string.IsNullOrWhiteSpace(filter.Node) && !string.Equals(Field(root, "node"), filter.Node, StringComparison.Ordinal)) return false;
+        if (!Contains(StringField(root, "path"), filter.Path) || !Contains(Field(data, "Resource"), filter.Resource)) return false;
+        if (!string.IsNullOrWhiteSpace(filter.Node) && !string.Equals(StringField(root, "node"), filter.Node, StringComparison.Ordinal)) return false;
         if (filter.VariableHistory && kind != "variable") return false;
         if (!VariableMatches(data, filter)) return false;
         return string.IsNullOrWhiteSpace(filter.Text) || Contains(JsonSerializer.Serialize(root, DisplayJson), filter.Text);
@@ -218,8 +239,8 @@ public sealed class RunTraceIndex
         if (summary.Length == 0) summary = Field(data, "Text");
         if (summary.Length == 0) summary = JsonSerializer.Serialize(data);
         if (summary.Length > 500) summary = summary[..500] + "…";
-        return new(index, Field(root, "t"), delta, kind, Field(root, "node"), Field(root, "path"), summary, json,
-            Field(data, "Name"), Field(data, "Resource"), IsProblem(kind, data, summary), Field(data, "Group"), GroupIdentity(data));
+        return new(index, Field(root, "t"), delta, kind, StringField(root, "node"), StringField(root, "path"), summary, json,
+            Field(data, "Name"), Field(data, "Resource"), IsProblem(kind, data, summary), Field(data, "Group"), GroupIdentity(data), _program, VersionAt(index));
     }
 
     private static bool IsProblem(string kind, JsonElement data, string text)

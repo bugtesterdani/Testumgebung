@@ -169,6 +169,8 @@ public sealed class GroupDefinition(string id, string name) : NodeDefinition(id,
     }
 }
 
+public sealed record DefinitionDiagnostic(string Text, string? NodeId = null);
+
 /// <summary>
 /// Prüfplatzablauf: Test Start/Init, Test Loop/Testing (dauerhaft bis Werkerabbruch),
 /// Test End/Finalization als Exit-Gruppe des Hauptablaufs.
@@ -289,7 +291,9 @@ public sealed class TestDefinition
     }
 
     /// <summary>Statische Prüfungen: eindeutige Ids, gültige Wiederholungen.</summary>
-    public IReadOnlyList<string> Validate()
+    public IReadOnlyList<string> Validate() => ValidateDetailed().Select(row => row.Text).ToArray();
+
+    public IReadOnlyList<DefinitionDiagnostic> ValidateDetailed()
     {
         var diagnostics = new List<string>();
         var all = AllNodes().ToList();
@@ -299,29 +303,39 @@ public sealed class TestDefinition
             diagnostics.Add($"Baustein-Id '{dup.Key}' ist mehrfach vergeben.");
         ValidateSystemVariables(all, diagnostics);
         diagnostics.AddRange(OperatorViewValidation.Errors(this));
-        foreach (var dup in all.GroupBy(node => node.Id).Where(group => group.Count() > 1))
-            diagnostics.Add($"Knoten-Id '{dup.Key}' ist mehrfach vergeben.");
+        var ambiguous = all.GroupBy(node => node.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in ambiguous) diagnostics.Add($"Knoten-Id '{id}' ist mehrfach vergeben.");
+        var structured = diagnostics.Select(text => new DefinitionDiagnostic(text)).ToList();
+        diagnostics.Clear();
         foreach (var group in all.OfType<GroupDefinition>())
         {
-            if (!LoopWatchdogOptions.ValidOverride(group.LoopWatchdogRounds))
-                diagnostics.Add($"Gruppe '{group.Name}': Schleifenwächter benötigt Standard, Aus oder 10 bis 1.000.000 Runden.");
-            ValidateParallel(group, diagnostics);
-            var repetition = group.Repetition;
-            if (repetition.Mode == RepeatMode.Count && repetition.Count < 1) diagnostics.Add($"Gruppe '{group.Name}': Anzahl muss ≥ 1 sein.");
-            if (repetition.Mode == RepeatMode.Duration && repetition.Duration <= TimeSpan.Zero) diagnostics.Add($"Gruppe '{group.Name}': Zeitspanne muss > 0 sein.");
-            if (repetition.Mode is RepeatMode.While or RepeatMode.Until)
-            {
-                if (string.IsNullOrWhiteSpace(repetition.Expression)) diagnostics.Add($"Gruppe '{group.Name}': Wiederholungsausdruck fehlt.");
-                else
-                {
-                    try { Expression.Parse(repetition.Expression); }
-                    catch (ExpressionException ex) { diagnostics.Add($"Gruppe '{group.Name}': {ex.Message}"); }
-                }
-            }
-            foreach (var dupVar in group.Variables.GroupBy(variable => variable.Name).Where(group2 => group2.Count() > 1))
-                diagnostics.Add($"Gruppe '{group.Name}': Variable '{dupVar.Key}' doppelt definiert.");
+            ValidateGroup(group, diagnostics);
+            var id = ambiguous.Contains(group.Id) ? null : group.Id;
+            foreach (var text in diagnostics) structured.Add(new(text, id));
+            diagnostics.Clear();
         }
-        return diagnostics;
+        return structured;
+    }
+
+    private void ValidateGroup(GroupDefinition group, List<string> diagnostics)
+    {
+        if (!LoopWatchdogOptions.ValidOverride(group.LoopWatchdogRounds))
+            diagnostics.Add($"Gruppe '{group.Name}': Schleifenwächter benötigt Standard, Aus oder 10 bis 1.000.000 Runden.");
+        ValidateParallel(group, diagnostics);
+        var repetition = group.Repetition;
+        if (repetition.Mode == RepeatMode.Count && repetition.Count < 1) diagnostics.Add($"Gruppe '{group.Name}': Anzahl muss ≥ 1 sein.");
+        if (repetition.Mode == RepeatMode.Duration && repetition.Duration <= TimeSpan.Zero) diagnostics.Add($"Gruppe '{group.Name}': Zeitspanne muss > 0 sein.");
+        if (repetition.Mode is RepeatMode.While or RepeatMode.Until)
+        {
+            if (string.IsNullOrWhiteSpace(repetition.Expression)) diagnostics.Add($"Gruppe '{group.Name}': Wiederholungsausdruck fehlt.");
+            else
+            {
+                try { Expression.Parse(repetition.Expression); }
+                catch (ExpressionException ex) { diagnostics.Add($"Gruppe '{group.Name}': {ex.Message}"); }
+            }
+        }
+        foreach (var dupVar in group.Variables.GroupBy(variable => variable.Name).Where(group2 => group2.Count() > 1))
+            diagnostics.Add($"Gruppe '{group.Name}': Variable '{dupVar.Key}' doppelt definiert.");
     }
 
     private void ValidateSystemVariables(IEnumerable<NodeDefinition> nodes, List<string> diagnostics)

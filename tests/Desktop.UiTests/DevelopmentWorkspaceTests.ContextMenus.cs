@@ -167,6 +167,7 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Equal(ShellPage.Editor, shell.Page);
             Assert.Same(node, editor.SelectedNode);
             VerifyProtocolNavigation(host, shell, node, dispatcher);
+            VerifyAdditionalNavigation(host, shell, node, dispatcher);
             VerifyResultNavigation(host, shell, node, dispatcher);
             VerifyDebugPositionNavigation(host, shell, node, dispatcher);
             host.Content = view;
@@ -220,6 +221,54 @@ public sealed partial class DevelopmentWorkspaceTests
         typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, twice]);
         Assert.False(twice.Handled);
         Assert.Equal(ShellPage.Operator, shell.Page);
+    }
+
+    private static void VerifyAdditionalNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        var releases = new ReleasesView { DataContext = shell };
+        var difference = new Border { DataContext = new DiffEntry(DiffKind.Changed, "Schritt", node.Name, "Name")
+            { NodeId = node.Id, Program = shell.Editor.ProjectName, Version = shell.Editor.Version, NodePath = node.Name } };
+        releases.Content = difference; host.Content = releases; Layout(releases, dispatcher);
+        var args = RightMouse(difference);
+        typeof(ReleasesView).GetMethod("OnDifferenceMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(releases, [difference, args]);
+        Assert.True(args.Handled);
+        InvokeNavigationMenu(difference, shell, node, dispatcher);
+        var editor = new EditorView { DataContext = shell };
+        var diagnostic = new TextBlock { DataContext = new Testumgebung.Domain.Definitions.DefinitionDiagnostic("Prüfmeldung", node.Id) };
+        editor.Content = diagnostic; host.Content = editor; Layout(editor, dispatcher);
+        args = RightMouse(diagnostic);
+        typeof(EditorView).GetMethod("OnDiagnosticMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(editor, [diagnostic, args]);
+        Assert.True(args.Handled);
+        InvokeNavigationMenu(diagnostic, shell, node, dispatcher);
+        diagnostic.DataContext = new Testumgebung.Domain.Definitions.DefinitionDiagnostic("Allgemeine Meldung");
+        args = RightMouse(diagnostic);
+        typeof(EditorView).GetMethod("OnDiagnosticMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(editor, [diagnostic, args]);
+        Assert.True(args.Handled);
+        var general = Assert.IsType<ContextMenu>(diagnostic.ContextMenu);
+        Assert.DoesNotContain(general.Items.OfType<MenuItem>(), item => Equals(item.Header, "Im Ablaufeditor anzeigen"));
+        Assert.Contains(general.Items.OfType<MenuItem>(), item => Equals(item.Header, "Zeile kopieren"));
+        general.IsOpen = false; Sta.Flush(dispatcher);
+        var twice = DoubleMouse(diagnostic);
+        Assert.False(NavigationRowMenu.HandleNode(diagnostic, shell, twice, null, shell.Editor.ProjectName, shell.Editor.Version, null, "Allgemeine Meldung"));
+    }
+
+    private static void InvokeNavigationMenu(FrameworkElement target, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        var menu = Assert.IsType<ContextMenu>(target.ContextMenu);
+        Assert.Contains(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, "Zeile kopieren"));
+        Assert.Contains(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, "Ablaufpfad kopieren"));
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+        menu.IsOpen = false; Sta.Flush(dispatcher);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Same(node, shell.Editor.SelectedNode);
+    }
+
+    private static MouseButtonEventArgs DoubleMouse(DependencyObject source)
+    {
+        var args = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent, Source = source };
+        typeof(MouseButtonEventArgs).GetProperty(nameof(MouseButtonEventArgs.ClickCount))!.SetValue(args, 2);
+        return args;
     }
 
     private static void VerifyResultNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)

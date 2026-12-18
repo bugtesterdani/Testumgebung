@@ -21,6 +21,10 @@ public enum DiffKind
 /// <summary>Eine Änderung zwischen zwei Projektständen.</summary>
 public sealed record DiffEntry(DiffKind Kind, string Area, string Item, string Detail)
 {
+    public string? NodeId { get; init; }
+    public string? Program { get; init; }
+    public string? Version { get; init; }
+    public string? NodePath { get; init; }
     public string KindText => Kind switch
     {
         DiffKind.Added => "neu",
@@ -64,13 +68,15 @@ public static class ProjectDiff
         {
             if (!entries.TryGetValue(id, out var na))
             {
-                list.Add(new(DiffKind.Added, Kind(nb.Node), nb.Path, Describe(nb.Node)));
+                list.Add(WithOrigin(new(DiffKind.Added, Kind(nb.Node), nb.Path, Describe(nb.Node)), nb, after.Definition));
                 continue;
             }
+            var start = list.Count;
             CompareNode(list, na, nb);
+            for (var i = start; i < list.Count; i++) list[i] = WithOrigin(list[i], nb, after.Definition);
         }
         foreach (var (id, na) in entries.Where(entry => !entries2.ContainsKey(entry.Key)))
-            list.Add(new(DiffKind.Removed, Kind(na.Node), na.Path, Describe(na.Node)));
+            list.Add(WithOrigin(new(DiffKind.Removed, Kind(na.Node), na.Path, Describe(na.Node)), na, before.Definition));
 
         CompareLibrary(list, before.Definition, after.Definition);
         CompareCurves(list, before.Definition, after.Definition);
@@ -83,6 +89,9 @@ public static class ProjectDiff
         CompareList(list, "Simulation", before.SimulationComm, after.SimulationComm, communication => communication.Name);
         return list;
     }
+
+    private static DiffEntry WithOrigin(DiffEntry entry, NodeInfo node, TestDefinition definition)
+        => entry with { NodeId = node.Node.Id, Program = definition.Name, Version = definition.Version, NodePath = node.Path };
 
     private static void CompareOperatorViews(List<DiffEntry> list, TestDefinition before, TestDefinition after)
     {

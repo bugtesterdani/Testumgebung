@@ -92,7 +92,8 @@ public sealed partial class EditorViewModel : ObservableObject
     public List<CodeBlockDefinition> Library => Project.Definition.Library;
     public TestProject Project { get; private set; }
     public ObservableCollection<NodeViewModel> Nodes { get; } = [];
-    public ObservableCollection<string> Diagnostics { get; } = [];
+    public IReadOnlyList<string> Diagnostics => DiagnosticRows.Select(row => row.Text).ToArray();
+    public ObservableCollection<DefinitionDiagnostic> DiagnosticRows { get; } = [];
 
     public RelayCommand InsertCommand { get; }
     public RelayCommand DeleteCommand { get; }
@@ -152,7 +153,7 @@ public sealed partial class EditorViewModel : ObservableObject
         ? $"Geändert heute, {ChangedAt:HH:mm}"
         : $"Geändert {ChangedAt:dd.MM.yyyy HH:mm}";
 
-    public bool HasDiagnostics => Diagnostics.Count > 0;
+    public bool HasDiagnostics => DiagnosticRows.Count > 0;
 
     public NodeViewModel? SelectedNode
     {
@@ -271,19 +272,26 @@ public sealed partial class EditorViewModel : ObservableObject
     /// <summary>Statische Prüfung: Definition und Bausteinkonfiguration.</summary>
     public void Validate()
     {
-        Diagnostics.Clear();
-        foreach (var validate in Project.Definition.Validate()) Diagnostics.Add(validate);
-        foreach (var node in AllNodes())
+        DiagnosticRows.Clear();
+        foreach (var row in Project.Definition.ValidateDetailed()) DiagnosticRows.Add(row);
+        var nodes = AllNodes().ToArray();
+        var ambiguous = nodes.GroupBy(node => node.Id).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var node in nodes)
         {
             node.Diagnostic = null;
             if (node.Step is { } step)
             {
                 var diag = DiagnosticsFor(step).FirstOrDefault();
                 node.Diagnostic = diag;
-                if (diag is not null && !node.IsInactive) Diagnostics.Add($"{node.Number} {node.Name}: {diag}");
+                if (diag is not null && !node.IsInactive)
+                {
+                    var text = $"{node.Number} {node.Name}: {diag}";
+                    var id = ambiguous.Contains(node.Id) ? null : node.Id;
+                    DiagnosticRows.Add(new(text, id));
+                }
             }
         }
-        OnPropertyChanged(nameof(HasDiagnostics));
+        OnPropertiesChanged(nameof(Diagnostics), nameof(HasDiagnostics));
     }
 
     /// <summary>Konfigurationsdiagnosen eines Schritts inkl. Prüfung der Bausteinbindungen gegen die Bibliothek.</summary>
