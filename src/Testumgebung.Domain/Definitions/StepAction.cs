@@ -140,6 +140,7 @@ public interface IStepContext
     Curves.EnvelopeRecordings Recordings => throw new NotSupportedException("Messwertaufzeichnung wird hier nicht unterstützt.");
     bool IsOperatorAborted => false;
     void ReportTrace(WaveformSet data) { }
+    void ReportTrace(WaveformSet data, bool hasEnvelopeViolation) => ReportTrace(data);
     /// <summary>Neue Daten oder andere wirksame Arbeit ohne Gerätezugriff an umgebende Schleifen melden.</summary>
     void ReportProgress() { }
     string ProcessOwner => RunId;

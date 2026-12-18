@@ -619,6 +619,7 @@ public sealed partial class StationCoordinator
     private void ValidateReplacement(StationSetup setup)
     {
         setup.ValidateSafety();
+        setup.ValidateDisplay();
         if (_shutdownStations.Count > 0) throw new InvalidOperationException("Abschaltsequenz läuft; Konfigurationswechsel gesperrt.");
         if (EmergencyBlocked) throw new InvalidOperationException("PC-weite Notabschaltung: Konfigurationswechsel bis zur Quittierung gesperrt.");
         if (_startupPending) throw new InvalidOperationException("Startabschaltung läuft noch; Konfiguration kann nicht ersetzt werden.");

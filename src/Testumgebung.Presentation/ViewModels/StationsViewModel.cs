@@ -146,6 +146,7 @@ public sealed partial class StationsViewModel : ObservableObject
         Check();
         OnPropertiesChanged(nameof(SelectedStation), nameof(SourceText));
         NotifyWatchdogSettings();
+        NotifyDisplaySettings();
         NotifyHardwareWatchdogSettings();
         NotifyReferenceSettings();
         ReloadWearCounters();
@@ -238,7 +239,7 @@ public sealed partial class StationsViewModel : ObservableObject
     public void Check()
     {
         Issues.Clear();
-        try { _draft.ValidateSafety(); }
+        try { _draft.ValidateSafety(); _draft.ValidateDisplay(); }
         catch (StationSetupException ex) { Issues.Add(new(ConfigSeverity.Error, null, null, ex.Message)); }
         foreach (var issue in WearConfigIssues()) Issues.Add(issue);
         foreach (var issue in ShutdownIssues()) Issues.Add(issue);

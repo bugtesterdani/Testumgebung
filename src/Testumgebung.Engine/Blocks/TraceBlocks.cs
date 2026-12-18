@@ -216,7 +216,7 @@ public static class TraceBlocks
                 {
                     if (preview.Finished) return Outcome(preview, true, exitDut) with
                         { ExitDut = parameters.Bool(ExitDutOnEndParameter) || (exitDut && preview.EarlyStop is not null) };
-                    ctx.ReportTrace(preview.Data);
+                    ctx.ReportTrace(preview.Data, preview.Channels.Any(channel => channel.Violations.Length > 0));
                 }
                 return ctx.Recordings.HasViolation(ctx.ProcessOwner, name)
                     ? StepOutcome.Fail("Grenzband verletzt; FAIL bleibt bestehen. Aufnahme läuft bis Dauer/Abbruchgrenze weiter.")

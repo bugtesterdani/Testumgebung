@@ -105,10 +105,25 @@ public sealed class SafetySettings
     public HardwareWatchdogOptions HardwareWatchdog { get; set; } = new();
 }
 
+/// <summary>PC-weite Vorgaben für die native Live-Anzeige.</summary>
+public sealed class DisplaySettings
+{
+    public const int DefaultCurveUpdateMs = 500;
+    public int KurveAktualisierungMs { get; set; } = DefaultCurveUpdateMs;
+    public static bool ValidCurveUpdateMs(int value) => value is >= 100 and <= 5000;
+}
+
 /// <summary>Prüfplätze, Gerätezuordnungen und Sicherheit in %ProgramData%/Testumgebung/pruefplaetze.json.</summary>
 public sealed class StationSetup
 {
     public DiagnosisSettings Diagnose { get; set; } = new();
+    public DisplaySettings Anzeige { get; set; } = new();
+
+    public void ValidateDisplay()
+    {
+        if (Anzeige is null || !DisplaySettings.ValidCurveUpdateMs(Anzeige.KurveAktualisierungMs))
+            throw new StationSetupException("Anzeige: Kurvenaktualisierung muss zwischen 100 und 5000 ms liegen.");
+    }
     public SafetySettings Sicherheit { get; set; } = new();
     public void ValidateSafety()
     {
@@ -282,6 +297,7 @@ public sealed class StationSetupStore(string path)
                         ?? throw new StationSetupException("Prüfplatzkonfiguration ist leer.");
             if (setup.Format != 1) throw new StationSetupException($"Unbekanntes Format {setup.Format} der Prüfplatzkonfiguration.");
             setup.ValidateSafety();
+        setup.ValidateDisplay();
             return setup;
         }
         catch (JsonException ex)
@@ -294,6 +310,7 @@ public sealed class StationSetupStore(string path)
     public void Save(StationSetup setup)
     {
         setup.ValidateSafety();
+        setup.ValidateDisplay();
         try { setup.Sicherheit.HardwareWatchdog.ValidateChannels(id => setup.Device(id) is { } device ? StationHardware.ChannelsOf(device) : null); }
         catch (ArgumentException ex) { throw new StationSetupException(ex.Message, ex); }
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path)!);
