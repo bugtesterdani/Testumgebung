@@ -209,6 +209,8 @@ return Pass()
 
 ## Debuggen
 
+Über **Aktuelle Position im Editor** oder das Kontextmenü im Debug-Baum kann der pausierte Knoten im Ablaufeditor angezeigt werden.
+
 Haltepunkt mit **F9**, dann **Simulation starten**. Im Debugger: **F5** fortsetzen, **F11** Einzelschritt (nächstes fertiges
 Element, auch in Gruppen), **F10** Prozedurschritt (nächstes Element derselben oder einer äußeren Ebene), **Umschalt+F11** bis
 Gruppenende. Abmelden während einer Pause setzt den Lauf nicht fort. Pause vor der Ergebnisrückgabe: Variablen ansehen/ändern, Schritt
@@ -228,6 +230,8 @@ Konto mit Recht **Freigeben**. Pakete sind unveränderlich (Hashes), alles steht
 neue Freigaben ab dem nächsten Prüfling. „Entwurf testen“ (Kopfzeile) prüft den Editorstand als Entwicklungslauf.
 
 ## Ergebnisse und Auswertung
+
+Ein Rechts- oder Doppelklick auf ein Ereignis mit Knoten-ID führt mit Entwicklerrecht zum zugehörigen Ablaufknoten; auch das Protokoll unterstützt diesen Sprung.
 
 **Ergebnisse**: Ergebnisdateien mit Reader (Ereignisse, Kurven), **Prüfbericht (PDF)** und CSV je Prüfling, Outbox und
 Meldungen, unvollständige Prüfläufe nach Absturz (als abgebrochen speichern oder verwerfen). War der Ergebnisordner beim
@@ -454,7 +458,7 @@ Die native Anzeige **● Aufzeichnung** zeigt den laufenden Recorder und im Tool
 
 
 
-### Vom Protokoll, Ergebnis oder Debug zum Ablaufeditor
+## Vom Protokoll, Ergebnis oder Debug zum Ablaufeditor
 
 Mit Entwicklerrecht öffnet ein Rechtsklick auf eine zu einem Knoten gehörende
 Protokoll- oder Ergebniszeile das Menü **Im Ablaufeditor anzeigen**. Auch ein

@@ -16,8 +16,8 @@ public partial class DebugView : UserControl
 
     private void OnShowPosition(object sender, RoutedEventArgs args)
     {
-        if (DataContext is ShellViewModel shell && shell.SelectedStation.Debug.Pause is { } pause)
-            shell.ShowDebugNodeInEditor(pause.NodeId, pause.Path);
+        if (DataContext is ShellViewModel shell && shell.SelectedStation.Debug is { CurrentPositionNodeId: { } id } debug)
+            shell.ShowDebugNodeInEditor(id, debug.CurrentPositionPath);
     }
 
     private void OnTreeContextMouse(object sender, MouseButtonEventArgs args)

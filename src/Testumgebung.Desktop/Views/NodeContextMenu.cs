@@ -39,7 +39,8 @@ internal static class NodeContextMenu
     internal static bool ShowTree(FrameworkElement owner, TreeView tree, DependencyObject? source,
         NodeContextLocation location, bool keyboard)
     {
-        if (owner.DataContext is not ShellViewModel shell || IsInput(source)) return false;
+        if (owner.DataContext is not ShellViewModel shell || IsInput(source) ||
+            (location == NodeContextLocation.Debug && !shell.Session.CanDevelop)) return false;
         var item = TreeItem(source);
         var node = keyboard ? tree.SelectedItem as NodeViewModel ?? shell.Editor.SelectedNode : item?.DataContext as NodeViewModel;
         if (node is null) return false;
