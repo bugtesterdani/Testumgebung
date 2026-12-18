@@ -36,7 +36,7 @@ public partial class RunTraceViewerWindow : Window
     private void OnTraceMenu(object sender, System.Windows.Input.MouseButtonEventArgs args)
     {
         if (NavigationRowMenu.Row(RowsGrid, args) is not { DataContext: TraceRow row } container) return;
-        args.Handled = NavigationRowMenu.OpenNode(container, _shell, row.Node, row.Program, row.Version, row.Path, () => { WindowState = WindowState.Minimized; Owner?.Activate(); });
+        args.Handled = NavigationRowMenu.HandleNode(container, _shell, args, row.Node, row.Program, row.Version, row.Path, row.Json, () => { WindowState = WindowState.Minimized; Owner?.Activate(); });
         if (args.Handled) container.IsSelected = true;
     }
 

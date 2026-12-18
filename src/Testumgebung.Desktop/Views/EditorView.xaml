@@ -878,7 +878,7 @@
                         <ItemsControl ItemsSource="{Binding DiagnosticRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Text}" Style="{StaticResource ErrorText}" PreviewMouseRightButtonUp="OnDiagnosticMenu" />
+                                    <TextBlock Text="{Binding Text}" Style="{StaticResource ErrorText}" PreviewMouseRightButtonUp="OnDiagnosticMenu" PreviewMouseLeftButtonDown="OnDiagnosticMenu" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

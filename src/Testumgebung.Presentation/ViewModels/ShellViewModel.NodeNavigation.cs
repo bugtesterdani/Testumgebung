@@ -25,14 +25,14 @@ public sealed partial class ShellViewModel
         Page = ShellPage.Editor;
         if (Editor.ProjectName == program && Editor.FindNode(nodeId) is not null)
         {
-            Editor.Notice = Editor.Version == version ? null : $"Ergebnis aus Version {version}, Editor zeigt {Editor.Version}.";
+            Editor.Notice = Editor.Version == version ? null : $"Quelle aus Version {version}, Editor zeigt {Editor.Version}.";
             Editor.Reveal(nodeId);
             PendingEditorNodeId = nodeId;
             EditorNodeRevealed?.Invoke(nodeId);
             return;
         }
 
-        Editor.Notice = $"Schritt '{path}' ist im geladenen Projekt nicht vorhanden. Das Ergebnis stammt aus {program} {version}.";
+        Editor.Notice = $"Schritt '{path}' ist im geladenen Projekt nicht vorhanden. Die Quelle stammt aus {program} {version}.";
         if (ReleasesPage is null || Releases?.All.Any(r => r.ProjectName == program && r.Version == version && r.State is ReleaseState.Released or ReleaseState.Archived) != true) return;
         NavigationVersionLabel = $"Version {version} öffnen";
         OnPropertyChanged(nameof(NavigationVersionLabel));

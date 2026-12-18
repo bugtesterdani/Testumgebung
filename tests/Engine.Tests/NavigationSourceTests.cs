@@ -1,4 +1,6 @@
 using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine;
+using Testumgebung.Persistence.Stations;
 using Testumgebung.Persistence;
 using Testumgebung.Persistence.Results;
 using Testumgebung.Presentation.ViewModels;
@@ -37,6 +39,7 @@ public sealed class NavigationSourceTests
         editor.Validate();
         Assert.Contains(editor.DiagnosticRows, row => row.NodeId == group.Id && row.Text.Contains("Anzahl"));
         Assert.Equal(editor.Diagnostics.ToArray(), editor.DiagnosticRows.Select(row => row.Text).ToArray());
+        Assert.Equal(project.Definition.Validate().ToArray(), project.Definition.ValidateDetailed().Select(row => row.Text).ToArray());
         project.Definition.Loop.Children.Add(new GroupDefinition(group.Id, "Doppelt"));
         editor.Validate();
         Assert.Contains(editor.DiagnosticRows, row => row.Text.Contains("Knoten-Id") && row.NodeId == null);
@@ -63,6 +66,31 @@ public sealed class NavigationSourceTests
             Assert.Equal("s2", index.Row(3).Node);
         }
         finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task Flight_capture_roundtrip_preserves_evicted_version_and_later_activation()
+    {
+        var directory = Directory.CreateTempSubdirectory("navigation-flight-");
+        try
+        {
+            var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var flight = new FlightRecorder(4, new(), new StationSetup(), directory.FullName, "run",
+                new { Program = "P", Version = "1" }, completed: () => completed.TrySetResult());
+            flight.RecordEvent(new VersionActivated("1", "2") { Time = DateTimeOffset.UnixEpoch, RunId = "run" });
+            flight.Record(new(DateTimeOffset.UnixEpoch, "step", "s1", "G > S", 1, new { }));
+            flight.RecordEvent(new VersionActivated("2", "3") { Time = DateTimeOffset.UnixEpoch, RunId = "run" });
+            flight.Record(new(DateTimeOffset.UnixEpoch, "step", "s2", "G > T", 1, new { }));
+            var path = flight.Capture("ERROR", new { });
+            Assert.NotNull(path);
+            flight.Close();
+            await completed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var index = RunTraceIndex.Build(path);
+            var rows = Enumerable.Range(0, index.Count).Select(index.Row).ToArray();
+            Assert.Contains(rows, row => row.Node == "s1" && row.Program == "P" && row.Version == "2");
+            Assert.Contains(rows, row => row.Node == "s2" && row.Program == "P" && row.Version == "3");
+        }
+        finally { directory.Delete(recursive: true); }
     }
 
     [Fact]

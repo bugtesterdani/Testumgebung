@@ -35,7 +35,7 @@
         </StackPanel>
         <Grid>
             <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="5"/><RowDefinition Height="2*"/></Grid.RowDefinitions>
-            <DataGrid x:Name="RowsGrid" PreviewMouseRightButtonUp="OnTraceMenu" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
+            <DataGrid x:Name="RowsGrid" PreviewMouseRightButtonUp="OnTraceMenu" PreviewMouseLeftButtonDown="OnTraceMenu" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False"
                       IsReadOnly="True" SelectionMode="Extended" EnableRowVirtualization="True" EnableColumnVirtualization="True"
                       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                       ScrollViewer.CanContentScroll="True" CanUserSortColumns="False">

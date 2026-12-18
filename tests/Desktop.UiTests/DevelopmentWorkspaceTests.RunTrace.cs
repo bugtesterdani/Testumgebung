@@ -95,8 +95,18 @@ public sealed partial class DevelopmentWorkspaceTests
             .Invoke(viewer, [grid, args]);
         Assert.True(args.Handled);
         var menu = Assert.IsType<ContextMenu>(container.ContextMenu);
+        Assert.Contains(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, "Zeile kopieren"));
+        Assert.Contains(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, "Ablaufpfad kopieren"));
         menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
         menu.IsOpen = false; Sta.Flush(dispatcher);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Equal("trace-wait", shell.Editor.SelectedNode?.Id);
+        viewer.WindowState = WindowState.Normal; Sta.Flush(dispatcher);
+        shell.Page = ShellPage.Results;
+        var twice = DoubleMouse(container);
+        typeof(RunTraceViewerWindow).GetMethod("OnTraceMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(viewer, [grid, twice]);
+        Assert.True(twice.Handled);
         Assert.Equal(ShellPage.Editor, shell.Page);
         Assert.Equal("trace-wait", shell.Editor.SelectedNode?.Id);
     }

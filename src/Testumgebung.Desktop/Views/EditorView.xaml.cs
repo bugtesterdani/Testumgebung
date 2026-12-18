@@ -22,8 +22,9 @@ public partial class EditorView : UserControl
     private void OnDiagnosticMenu(object sender, MouseButtonEventArgs args)
     {
         if (sender is not FrameworkElement { DataContext: Testumgebung.Domain.Definitions.DefinitionDiagnostic row } target || DataContext is not ShellViewModel shell) return;
-        if (row.NodeId is not { } id || shell.Editor.FindNode(id) is not { } node) return;
-        args.Handled = NavigationRowMenu.OpenNode(target, shell, id, shell.Editor.ProjectName, shell.Editor.Version, NodeContextActions.PathOf(node));
+        var node = row.NodeId is { } id ? shell.Editor.FindNode(id) : null;
+        args.Handled = NavigationRowMenu.HandleNode(target, shell, args, node?.Id, shell.Editor.ProjectName, shell.Editor.Version,
+            node is null ? null : NodeContextActions.PathOf(node), row.Text);
     }
 
     private void OnOperatorViewPreview(object sender, RoutedEventArgs e)
