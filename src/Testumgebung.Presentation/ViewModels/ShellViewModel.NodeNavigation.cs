@@ -49,6 +49,11 @@ public sealed partial class ShellViewModel
         _ui.Post(() => ShowNodeInEditor(nodeId, program, version, path));
     }
 
+    /// <summary>The debug tree is backed by the editor's nodes, not the station's last run.</summary>
+    public void ShowDebugTreeNodeInEditor(string nodeId, string path)
+        => ShowNodeInEditor(nodeId, Editor.ProjectName, Editor.Version, path);
+
+    /// <summary>The paused position belongs to the station's running program.</summary>
     public void ShowDebugNodeInEditor(string nodeId, string path)
     {
         var station = SelectedStation;

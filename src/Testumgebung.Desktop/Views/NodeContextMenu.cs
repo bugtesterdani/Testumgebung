@@ -71,7 +71,7 @@ internal static class NodeContextMenu
             shell.ExecuteSelectedCommand,
             selected => ShowHistory(target, shell, selected.Id, selected.Name),
             CopyText,
-            () => { if (location == NodeContextLocation.Debug) shell.ShowDebugNodeInEditor(node.Id, NodeContextActions.PathOf(node)); else RevealEditorNode(target, shell, node.Id); });
+            () => { if (location == NodeContextLocation.Debug) shell.ShowDebugTreeNodeInEditor(node.Id, NodeContextActions.PathOf(node)); else RevealEditorNode(target, shell, node.Id); });
         var entries = NodeContextActions.For(shell.Editor, node, location, services);
         return OpenEntries(target, entries, keyboard);
     }

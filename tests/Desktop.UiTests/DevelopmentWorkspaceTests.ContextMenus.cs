@@ -138,7 +138,30 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Contains(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Im Ablaufeditor anzeigen"));
             Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Löschen") || Equals(entry.Header, "Danach einfügen"));
             shell.Page = ShellPage.Debug;
-            menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+            // A finished run retains its own project identity, while the debug tree displays the editor's project.
+            var station = shell.SelectedStation;
+            var projectField = typeof(StationViewModel).GetField("_runningProject", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var versionField = typeof(StationViewModel).GetField("_runningVersion", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var previous = new TestProject(new Testumgebung.Domain.Definitions.TestDefinition("Vorheriges Programm", "9.0",
+                new("old-init", "Start"), new("old-loop", "Prüfen"), new("old-exit", "Ende")));
+            projectField.SetValue(station, previous);
+            versionField.SetValue(station, "9.0");
+            Assert.Equal("Vorheriges Programm", station.RunningProgram);
+            try
+            {
+                menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+                Assert.Null(editor.Notice);
+                Assert.Equal(node.Id, shell.PendingEditorNodeId);
+                shell.ShowDebugNodeInEditor(node.Id, node.Name);
+                Assert.Contains("Vorheriges Programm", editor.Notice);
+                Assert.Null(shell.PendingEditorNodeId);
+            }
+            finally
+            {
+                projectField.SetValue(station, null);
+                versionField.SetValue(station, "");
+            }
+            shell.ShowDebugTreeNodeInEditor(node.Id, node.Name);
             menu.IsOpen = false;
             Sta.Flush(dispatcher);
             Assert.Equal(ShellPage.Editor, shell.Page);
