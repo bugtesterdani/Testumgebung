@@ -89,7 +89,11 @@ public sealed partial class DevelopmentWorkspaceTests
             Sta.Flush(dispatcher);
             Assert.False(MenuKey(card, Key.Enter).Handled);
             var graphInput = Descendants(card).OfType<TextBox>().First();
-            Assert.False(MenuKey(graphInput).Handled);
+            var inputKey = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(graphInput)!, 0, Key.Apps)
+                { RoutedEvent = Keyboard.PreviewKeyDownEvent, Source = graphInput };
+            typeof(FlowGraphView).GetMethod("OnGraphContextKey", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(graph, [graph, inputKey]);
+            Assert.False(inputKey.Handled);
             Assert.True(MenuKey(card).Handled);
             menu = card.ContextMenu!;
             Assert.True(menu.IsOpen);
