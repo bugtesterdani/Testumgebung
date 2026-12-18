@@ -78,8 +78,20 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.True(menu.IsOpen);
             Assert.Same(node, editor.SelectedNode);
             Assert.Equal(treeHeaders, MenuHeaders(menu));
+            var showTree = menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "In Baumansicht anzeigen"));
+            showTree.Command!.Execute(null);
             menu.IsOpen = false;
-            Sta.Flush(dispatcher);
+            Layout(view, dispatcher);
+            Assert.False(editor.GraphView);
+            Assert.Same(node, editor.SelectedNode);
+            item = FindTreeItem(tree, node);
+            menu = RightClickTree(view, tree, item);
+            var showGraph = menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "In Grafikansicht anzeigen"));
+            showGraph.Command!.Execute(null);
+            menu.IsOpen = false;
+            Layout(view, dispatcher);
+            Assert.True(editor.GraphView);
+            Assert.Same(node, editor.SelectedNode);
 
             var debug = new DebugView { DataContext = shell };
             host.Content = debug;
@@ -96,7 +108,12 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Same(node, editor.SelectedNode);
             Assert.Contains(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Im Ablaufeditor anzeigen"));
             Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Löschen") || Equals(entry.Header, "Danach einfügen"));
+            shell.Page = ShellPage.Debug;
+            menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
             menu.IsOpen = false;
+            Sta.Flush(dispatcher);
+            Assert.Equal(ShellPage.Editor, shell.Page);
+            Assert.Same(node, editor.SelectedNode);
         }
         finally { host.Close(); Sta.Flush(dispatcher); }
     }
