@@ -127,6 +127,14 @@ public partial class EditorView : UserControl
         if (Editor is { } editor && eventArgs.NewValue is NodeViewModel node) editor.SelectedNode = node;
     }
 
+    internal void RevealNode(string id)
+    {
+        if (Editor?.FindNode(id) is not { } node) return;
+        UpdateLayout();
+        if (Editor.GraphView) FlowGraph.RevealNode(node);
+        else NodeContextMenu.FindContainer(FlowTree, node)?.BringIntoView();
+    }
+
     private NodeContextLocation TreeContextLocation => Editor?.VisualBlocks == true ? NodeContextLocation.Block : NodeContextLocation.Baum;
 
     private void OnTreeContextMouse(object sender, MouseButtonEventArgs eventArgs)
