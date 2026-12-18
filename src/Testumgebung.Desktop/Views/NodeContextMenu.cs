@@ -13,10 +13,10 @@ namespace Testumgebung.Desktop.Views;
 internal static class NodeContextMenu
 {
     internal static bool IsMenuKey(KeyEventArgs args)
-    {
-        var key = args.Key == Key.System ? args.SystemKey : args.Key;
-        return key == Key.Apps || key == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift;
-    }
+        => IsMenuKey(args.Key == Key.System ? args.SystemKey : args.Key, Keyboard.Modifiers);
+
+    internal static bool IsMenuKey(Key key, ModifierKeys modifiers)
+        => key == Key.Apps || key == Key.F10 && modifiers == ModifierKeys.Shift;
 
     private static DependencyObject? Parent(DependencyObject node)
         => node is Visual or Visual3D ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node);
@@ -79,6 +79,12 @@ internal static class NodeContextMenu
         menu.Closed += (_, _) =>
         {
             if (ReferenceEquals(target.ContextMenu, menu)) target.ContextMenu = previous;
+        };
+        menu.PreviewKeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape) return;
+            args.Handled = true;
+            menu.IsOpen = false;
         };
         menu.IsOpen = true;
         return menu;
