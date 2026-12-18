@@ -33,7 +33,7 @@ public sealed partial class InlineBlockEditor : UserControl
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(actions, Dock.Right);
         actions.Children.Add(Button("+ Schritt", (_, _) => ChooseBlock(), "Schritt in diese Gruppe oder hinter diesen Block einfügen"));
-        if (node.CanMove) actions.Children.Add(Button("⋯", (_, _) => ShowActions(), "Kopieren, verschieben oder löschen"));
+        actions.Children.Add(Button("⋯", (_, _) => ShowActions(), "Kopieren, verschieben oder löschen"));
         heading.Children.Add(actions);
         var title = Text(properties, "Name", 240); title.FontWeight = FontWeights.SemiBold; title.FontSize = 16;
         title.Background = Brushes.Transparent; title.BorderThickness = new Thickness(0);
@@ -214,12 +214,8 @@ public sealed partial class InlineBlockEditor : UserControl
     }
     private void ShowActions()
     {
-        if (Editor is not { } editor || Node is not { } node) return;
-        editor.SelectedNode = node;
-        var menu = new ContextMenu();
-        foreach (var (label, command) in new[] { ("Duplizieren", editor.DuplicateCommand), ("Nach oben", editor.MoveUpCommand), ("Nach unten", editor.MoveDownCommand), ("Aktiv / inaktiv", editor.ToggleEnabledCommand), ("Löschen", editor.DeleteCommand) })
-            menu.Items.Add(new MenuItem { Header = label, Command = command });
-        ContextMenu = menu; menu.PlacementTarget = this; menu.IsOpen = true;
+        if (Host?.DataContext is not ShellViewModel shell || Node is not { } node) return;
+        NodeContextMenu.Open(this, shell, node, Compact ? NodeContextLocation.Grafik : NodeContextLocation.Block, keyboard: true);
     }
     private static Binding Bind(object source, string path) => new(path) { Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged, ValidatesOnExceptions = true };
     private static TextBox Text(object source, string path, double width, bool multiline = false)
