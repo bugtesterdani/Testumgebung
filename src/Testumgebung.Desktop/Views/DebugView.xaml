@@ -91,6 +91,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+                        <Button Content="Aktuelle Position im Editor" Click="OnShowPosition" IsEnabled="{Binding HasCurrentPosition}" Margin="0,4,0,4" />
                         <TextBlock Text="{Binding PositionText}" Foreground="{StaticResource MutedBrush}" FontSize="14" />
                     </StackPanel>
                 </DockPanel>
@@ -309,3 +310,4 @@
         </ScrollViewer>
     </Grid>
 </UserControl>
+

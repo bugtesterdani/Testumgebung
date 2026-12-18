@@ -84,7 +84,10 @@ public sealed class NodeActivationTests
         var definition=Test(Group("loop").Add(dut));var project=new TestProject(definition);
         var station=new StationViewModel("Test",()=>project,new ResourceManager());
         await station.StartSimulationAsync().Within();Assert.Null(station.Error);
-        Assert.Equal(2,station.Protocol.Count(p=>p.Status=="Deaktiviert"));Assert.Equal(ResultRating.Pass,station.DutRating);
+        Assert.Equal(2,station.Protocol.Count(p=>p.Status=="Deaktiviert"));
+        Assert.Contains(station.Protocol,p=>p.NodeId=="off" && !string.IsNullOrEmpty(p.NodePath) && p.Program==definition.Name && p.Version==definition.Version);
+        Assert.Contains(station.Protocol,p=>p.NodeId=="dut" && p.Status=="Gruppe abgeschlossen");
+        Assert.All(station.Protocol.Where(p=>p.IsHeader),p=>Assert.Null(p.NodeId));Assert.Equal(ResultRating.Pass,station.DutRating);
         var run=new TestRun(definition);var recorder=new Testumgebung.Persistence.Results.ResultRecorder(run);
         Testumgebung.Persistence.Results.ResultRun? recorded=null;recorder.RunRecorded+=r=>recorded=r;
         await run.RunAsync().Within();Assert.NotNull(recorded);

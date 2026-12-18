@@ -332,6 +332,7 @@ public sealed class EngineEventPumpTests
         Assert.True(station.CanStart);
         var rows = station.Protocol.Where(row => row.Kind == ProtocolKind.Step).ToArray();
         Assert.Equal(1200, rows.Sum(row => row.Occurrences));
+        Assert.Contains(station.Protocol, row => row.Kind == ProtocolKind.Info && row.NodeId == "loop" && row.Status == "Gruppe abgeschlossen");
         if (differentNodes) Assert.All(rows, row => Assert.Equal(1, row.Occurrences));
         else Assert.Contains(rows, row => row.Occurrences > 1 && row.StatusText.Contains('×'));
         Assert.Equal(EngineState.Completed, station.State);

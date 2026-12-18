@@ -39,7 +39,8 @@ internal static class NodeContextMenu
     internal static bool ShowTree(FrameworkElement owner, TreeView tree, DependencyObject? source,
         NodeContextLocation location, bool keyboard)
     {
-        if (owner.DataContext is not ShellViewModel shell || IsInput(source)) return false;
+        if (owner.DataContext is not ShellViewModel shell || IsInput(source) ||
+            (location == NodeContextLocation.Debug && !shell.Session.CanDevelop)) return false;
         var item = TreeItem(source);
         var node = keyboard ? tree.SelectedItem as NodeViewModel ?? shell.Editor.SelectedNode : item?.DataContext as NodeViewModel;
         if (node is null) return false;
@@ -70,8 +71,13 @@ internal static class NodeContextMenu
             shell.ExecuteSelectedCommand,
             selected => ShowHistory(target, shell, selected.Id, selected.Name),
             CopyText,
-            () => RevealEditorNode(target, shell, node.Id));
+            () => { if (location == NodeContextLocation.Debug) shell.ShowDebugTreeNodeInEditor(node.Id, NodeContextActions.PathOf(node)); else RevealEditorNode(target, shell, node.Id); });
         var entries = NodeContextActions.For(shell.Editor, node, location, services);
+        return OpenEntries(target, entries, keyboard);
+    }
+
+    internal static ContextMenu OpenEntries(FrameworkElement target, IReadOnlyList<NodeContextEntry> entries, bool keyboard = false)
+    {
         var menu = Create(entries);
         var previous = target.ContextMenu;
         target.ContextMenu = menu;
@@ -126,7 +132,7 @@ internal static class NodeContextMenu
         return item;
     }
 
-    private static void CopyText(string text)
+    internal static void CopyText(string text)
     {
         try { Clipboard.SetText(text); }
         catch (System.Runtime.InteropServices.ExternalException ex) { MessageBox.Show(ex.Message, "Zwischenablage"); }
@@ -138,3 +144,4 @@ internal static class NodeContextMenu
         new NodeHistoryWindow(model) { Owner = Window.GetWindow(owner) }.Show();
     }
 }
+

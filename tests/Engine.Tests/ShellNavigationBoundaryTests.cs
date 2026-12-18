@@ -45,6 +45,33 @@ public sealed class ShellNavigationBoundaryTests
                 Assert.Equal(shell.IsSignedIn && shell.Page is not (ShellPage.Operator or ShellPage.Protocol) ? "ENTWICKLERANSICHT" : "WERKERANSICHT", shell.ViewTitle);
             }
             shell.Page = ShellPage.Operator;
+            var target = shell.Editor.Nodes.SelectMany(node => node.SelfAndDescendants()).First(node => node.Parent is not null);
+            var parent = target.Parent!;
+            parent.IsExpanded = false;
+            string? revealed = null;
+            shell.EditorNodeRevealed += id => revealed = id;
+            shell.ShowNodeInEditor(target.Id, shell.Editor.ProjectName, shell.Editor.Version, target.Name);
+            Assert.Equal(develop ? ShellPage.Editor : ShellPage.Operator, shell.Page);
+            Assert.Equal(develop ? target.Id : null, revealed);
+            if (develop)
+            {
+                Assert.Same(target, shell.Editor.SelectedNode);
+                Assert.True(parent.IsExpanded);
+                Assert.Null(shell.Editor.Notice);
+                Assert.Equal(target.Id, shell.PendingEditorNodeId);
+                shell.AcknowledgeEditorReveal(target.Id);
+                Assert.Null(shell.PendingEditorNodeId);
+                shell.ShowDebugNodeInEditor(target.Id, target.Name);
+                Assert.Same(target, shell.Editor.SelectedNode);
+                shell.ShowNodeInEditor(target.Id, shell.Editor.ProjectName, "historisch", target.Name);
+                Assert.Contains("historisch", shell.Editor.Notice);
+                shell.ShowNodeInEditor(target.Id, "anderes Programm", "1.0", "Pfad");
+                Assert.Contains("Pfad", shell.Editor.Notice);
+                Assert.Null(shell.OpenNavigationVersionCommand);
+                shell.ShowNodeInEditor("entfernt", shell.Editor.ProjectName, shell.Editor.Version, "Entfernter Schritt");
+                Assert.Contains("Entfernter Schritt", shell.Editor.Notice);
+            }
+            shell.Page = ShellPage.Operator;
             Assert.Equal(develop, shell.NavigateCommand.CanExecute("Administration"));
             shell.NavigateCommand.Execute("Administration");
             Assert.Equal(develop ? settings ? ShellPage.Settings : ShellPage.Python : ShellPage.Operator, shell.Page);

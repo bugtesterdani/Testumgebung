@@ -132,6 +132,9 @@ public sealed class DebugViewModel : ObservableObject
     public ObservableCollection<CodeDebugVariable> CodeVariables { get; } = [];
 
     public bool IsCodePaused => _codePause is not null;
+    public string? CurrentPositionNodeId => _codePause?.NodeId ?? _pause?.NodeId;
+    public string CurrentPositionPath => _codePause?.Path ?? _pause?.Path ?? "";
+    public bool HasCurrentPosition => CurrentPositionNodeId is not null;
     public int CodeLine => _codePause?.Line ?? 0;
     public string CodeNodeName => _codePause?.NodeName ?? "";
 
@@ -181,7 +184,7 @@ public sealed class DebugViewModel : ObservableObject
         CodeVariables.Clear();
         foreach (var codeDebugVariable in pause.Variables) CodeVariables.Add(codeDebugVariable);
         Mark(pause.NodeId, RunMarker.Paused);
-        OnPropertiesChanged(nameof(IsCodePaused), nameof(CodeLine), nameof(CodeNodeName), nameof(CodePositionText), nameof(CodeCapabilityText));
+        OnPropertiesChanged(nameof(HasCurrentPosition), nameof(IsCodePaused), nameof(CodeLine), nameof(CodeNodeName), nameof(CodePositionText), nameof(CodeCapabilityText));
         CodeContinueCommand.RaiseCanExecuteChanged();
         CodeStepCommand.RaiseCanExecuteChanged();
         CodeStopCommand.RaiseCanExecuteChanged();
@@ -193,7 +196,7 @@ public sealed class DebugViewModel : ObservableObject
         if (_codePause is null) return;
         _codePause = null;
         CodeVariables.Clear();
-        OnPropertiesChanged(nameof(IsCodePaused), nameof(CodeLine), nameof(CodeNodeName), nameof(CodePositionText), nameof(CodeCapabilityText));
+        OnPropertiesChanged(nameof(HasCurrentPosition), nameof(IsCodePaused), nameof(CodeLine), nameof(CodeNodeName), nameof(CodePositionText), nameof(CodeCapabilityText));
         CodeContinueCommand.RaiseCanExecuteChanged();
         CodeStepCommand.RaiseCanExecuteChanged();
         CodeStopCommand.RaiseCanExecuteChanged();
@@ -300,7 +303,7 @@ public sealed class DebugViewModel : ObservableObject
     private void RaisePause()
     {
         OnPropertiesChanged(nameof(IsPaused), nameof(Pause), nameof(NodeName), nameof(Breadcrumb), nameof(PendingRating),
-            nameof(ParentRating), nameof(IsGroupPause), nameof(PositionText), nameof(OutputText));
+            nameof(HasCurrentPosition), nameof(ParentRating), nameof(IsGroupPause), nameof(PositionText), nameof(OutputText));
         ContinueCommand.RaiseCanExecuteChanged();
         RerunCommand.RaiseCanExecuteChanged();
         StepIntoCommand.RaiseCanExecuteChanged();

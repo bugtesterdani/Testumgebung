@@ -69,12 +69,33 @@ public partial class EditorView : UserControl
     public EditorView()
     {
         InitializeComponent();
-        Loaded += (_, _) => TrackBlockLayout();
+        Loaded += (_, _) => { TrackBlockLayout(); TrackNavigation(); };
+        Unloaded += (_, _) => { if (_navigationShell is not null) _navigationShell.EditorNodeRevealed -= OnNavigationReveal; _navigationShell = null; };
         DataContextChanged += (_, _) => TrackBlockLayout();
         Unloaded += (_, _) => { if (_layoutEditor is not null) _layoutEditor.PropertyChanged -= OnBlockLayoutChanged; _layoutEditor = null; };
         // Strg+F: Suche (auch aus der Kartenliste)
         InputBindings.Add(new KeyBinding(new FocusSearchCommand(this), Key.F, ModifierKeys.Control));
     }
+
+    private ShellViewModel? _navigationShell;
+    private void TrackNavigation()
+    {
+        if (_navigationShell is not null) _navigationShell.EditorNodeRevealed -= OnNavigationReveal;
+        _navigationShell = DataContext as ShellViewModel;
+        if (_navigationShell is not null)
+        {
+            _navigationShell.EditorNodeRevealed += OnNavigationReveal;
+            if (_navigationShell.PendingEditorNodeId is { } id) OnNavigationReveal(id);
+        }
+    }
+
+    private void OnNavigationReveal(string id) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+        new Action(() =>
+        {
+            if (!IsVisible || _navigationShell?.PendingEditorNodeId != id) return;
+            RevealNode(id);
+            _navigationShell.AcknowledgeEditorReveal(id);
+        }));
 
     private EditorViewModel? _layoutEditor;
     private void TrackBlockLayout()
@@ -132,7 +153,11 @@ public partial class EditorView : UserControl
         if (Editor?.FindNode(id) is not { } node) return;
         UpdateLayout();
         if (Editor.GraphView) FlowGraph.RevealNode(node);
-        else NodeContextMenu.FindContainer(FlowTree, node)?.BringIntoView();
+        else if (NodeContextMenu.FindContainer(FlowTree, node) is { } item)
+        {
+            item.BringIntoView();
+            NavigationRowMenu.Highlight(item);
+        }
     }
 
     private NodeContextLocation TreeContextLocation => Editor?.VisualBlocks == true ? NodeContextLocation.Block : NodeContextLocation.Baum;
@@ -255,3 +280,4 @@ public partial class EditorView : UserControl
     private static NodeViewModel? NodeFrom(DependencyObject? source)
         => CardFrom(source)?.DataContext as NodeViewModel;
 }
+

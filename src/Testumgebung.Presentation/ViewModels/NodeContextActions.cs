@@ -173,10 +173,11 @@ public sealed class NodeContextActions
         foreach (var node in _node.SelfAndDescendants().Where(node => node.IsGroup)) node.IsExpanded = expanded;
     }
 
-    private static string PathOf(NodeViewModel node)
+    public static string PathOf(NodeViewModel node)
     {
         var names = new Stack<string>();
         for (NodeViewModel? current = node; current is not null; current = current.Parent) names.Push(current.Name);
         return string.Join(" > ", names);
     }
 }
+

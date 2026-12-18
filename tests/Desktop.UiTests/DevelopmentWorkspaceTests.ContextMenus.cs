@@ -5,6 +5,9 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using Testumgebung.Desktop.Views;
 using Testumgebung.Persistence;
+using Testumgebung.Persistence.Results;
+using Testumgebung.Contracts;
+using Testumgebung.Engine;
 using Testumgebung.Presentation.ViewModels;
 
 namespace Testumgebung.Desktop.UiTests;
@@ -135,13 +138,143 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Contains(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Im Ablaufeditor anzeigen"));
             Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), entry => Equals(entry.Header, "Löschen") || Equals(entry.Header, "Danach einfügen"));
             shell.Page = ShellPage.Debug;
-            menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+            // A finished run retains its own project identity, while the debug tree displays the editor's project.
+            var station = shell.SelectedStation;
+            var projectField = typeof(StationViewModel).GetField("_runningProject", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var versionField = typeof(StationViewModel).GetField("_runningVersion", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var previous = new TestProject(new Testumgebung.Domain.Definitions.TestDefinition("Vorheriges Programm", "9.0",
+                new("old-init", "Start"), new("old-loop", "Prüfen"), new("old-exit", "Ende")));
+            projectField.SetValue(station, previous);
+            versionField.SetValue(station, "9.0");
+            Assert.Equal("Vorheriges Programm", station.RunningProgram);
+            try
+            {
+                menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+                Assert.Null(editor.Notice);
+                Assert.Equal(node.Id, shell.PendingEditorNodeId);
+                shell.ShowDebugNodeInEditor(node.Id, node.Name);
+                Assert.Contains("Vorheriges Programm", editor.Notice);
+                Assert.Null(shell.PendingEditorNodeId);
+            }
+            finally
+            {
+                projectField.SetValue(station, null);
+                versionField.SetValue(station, "");
+            }
+            shell.ShowDebugTreeNodeInEditor(node.Id, node.Name);
             menu.IsOpen = false;
             Sta.Flush(dispatcher);
             Assert.Equal(ShellPage.Editor, shell.Page);
             Assert.Same(node, editor.SelectedNode);
+            VerifyProtocolNavigation(host, shell, node, dispatcher);
+            VerifyResultNavigation(host, shell, node, dispatcher);
+            VerifyDebugPositionNavigation(host, shell, node, dispatcher);
+            host.Content = view;
+            Layout(view, dispatcher);
+            Assert.Null(shell.PendingEditorNodeId);
+            editor.GraphView = false;
+            shell.ShowNodeInEditor(node.Id, editor.ProjectName, editor.Version, node.Name);
+            Layout(view, dispatcher);
+            Assert.Null(shell.PendingEditorNodeId);
         }
         finally { host.Close(); Sta.Flush(dispatcher); }
+    }
+
+    private static void VerifyProtocolNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        host.DataContext = shell;
+        var station = shell.SelectedStation;
+        var entry = new ProtocolEntry(DateTimeOffset.Now, ProtocolKind.Step, node.Name, "-", "", "", null, "OK")
+        {
+            NodeId = node.Id, NodePath = NodeContextActions.PathOf(node), Program = shell.Editor.ProjectName, Version = shell.Editor.Version
+        };
+        station.Protocol.Add(entry);
+        var protocol = new ProtocolGrid { DataContext = station, EnableDeveloperNavigation = true };
+        host.Content = protocol;
+        Layout(protocol, dispatcher);
+        var grid = (DataGrid)protocol.FindName("ProtocolTable");
+        var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(entry));
+        shell.Page = ShellPage.Protocol;
+        shell.Editor.SelectedNode = shell.Editor.FindNode("init");
+        var right = RightMouse(row);
+        typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, right]);
+        Assert.True(right.Handled);
+        var menu = Assert.IsType<ContextMenu>(row.ContextMenu);
+        Assert.True(menu.IsOpen);
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+        menu.IsOpen = false;
+        Sta.Flush(dispatcher);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Same(node, shell.Editor.SelectedNode);
+
+        shell.Page = ShellPage.Protocol;
+        var twice = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent, Source = row };
+        typeof(MouseButtonEventArgs).GetProperty(nameof(MouseButtonEventArgs.ClickCount))!.SetValue(twice, 2);
+        typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, twice]);
+        Assert.True(twice.Handled);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        protocol.EnableDeveloperNavigation = false;
+        shell.Page = ShellPage.Operator;
+        twice.Handled = false;
+        typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, twice]);
+        Assert.False(twice.Handled);
+        Assert.Equal(ShellPage.Operator, shell.Page);
+    }
+
+    private static void VerifyResultNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        var document = new ResultDocumentViewModel(new ResultRun
+        {
+            RunId = "navigation", TestName = shell.Editor.ProjectName, TestVersion = shell.Editor.Version,
+            Events = [new(1, ResultEventKind.Step, node.Id, node.Name, 1, DateTimeOffset.UnixEpoch),
+                new(2, ResultEventKind.Diagnostic, null, "", 1, DateTimeOffset.UnixEpoch)]
+        });
+        var grid = new DataGrid { DataContext = document, ItemsSource = document.Events };
+        var view = new ResultsView { DataContext = shell, Content = grid };
+        host.Content = view; Layout(view, dispatcher);
+        var row = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(document.Events[0]));
+        var handle = typeof(ResultsView).GetMethod("OnEventMouse", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        shell.Page = ShellPage.Results;
+        var right = RightMouse(row);
+        handle.Invoke(view, [grid, right]);
+        Assert.True(right.Handled);
+        var menu = Assert.IsType<ContextMenu>(row.ContextMenu);
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+        menu.IsOpen = false; Sta.Flush(dispatcher);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Same(node, shell.Editor.SelectedNode);
+        shell.Page = ShellPage.Results;
+        var twice = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent, Source = row };
+        typeof(MouseButtonEventArgs).GetProperty(nameof(MouseButtonEventArgs.ClickCount))!.SetValue(twice, 2);
+        handle.Invoke(view, [grid, twice]);
+        Assert.True(twice.Handled);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        var general = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(document.Events[1]));
+        right = RightMouse(general);
+        handle.Invoke(view, [grid, right]);
+        menu = Assert.IsType<ContextMenu>(general.ContextMenu);
+        Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), item => Equals(item.Header, "Im Ablaufeditor anzeigen"));
+        menu.IsOpen = false; Sta.Flush(dispatcher);
+    }
+
+    private static void VerifyDebugPositionNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        var debug = new DebugView { DataContext = shell };
+        host.Content = debug; Layout(debug, dispatcher);
+        var model = shell.SelectedStation.Debug;
+        var method = typeof(DebugView).GetMethod("OnShowPosition", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        shell.Page = ShellPage.Debug;
+        method.Invoke(debug, [debug, new RoutedEventArgs()]);
+        Assert.Equal(ShellPage.Debug, shell.Page);
+        var handle = typeof(DebugViewModel).GetMethod("Handle", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        handle.Invoke(model, [new Paused(new PauseInfo(node.Id, node.Name, node.Name, 1, false,
+            ResultRating.Pass, ResultRating.Pass, 1, null)) { Time = DateTimeOffset.UnixEpoch, RunId = "navigation" }]);
+        method.Invoke(debug, [debug, new RoutedEventArgs()]);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Same(node, shell.Editor.SelectedNode);
+        handle.Invoke(model, [new Resumed(DebugCommand.Continue) { Time = DateTimeOffset.UnixEpoch, RunId = "navigation" }]);
     }
 
     private static void Layout(FrameworkElement element, Dispatcher dispatcher)

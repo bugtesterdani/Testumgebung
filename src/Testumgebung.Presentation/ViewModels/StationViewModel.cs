@@ -125,6 +125,9 @@ public sealed record ProtocolEntry(
     public string TimeText => Time.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public string RatingText => Rating?.ToDisplay() ?? "—";
     public string? NodeId { get; init; }
+    public string NodePath { get; init; } = "";
+    public string Program { get; init; } = "";
+    public string Version { get; init; } = "";
     public int Occurrences { get; init; } = 1;
     public string StatusText => Occurrences == 1 ? Status : $"{Status} ({Occurrences.ToString("N0", CultureInfo.GetCultureInfo("de-DE"))}×)";
 }
@@ -475,6 +478,8 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
         private set => SetProperty(ref _currentOrder, value);
     }
 
+    public string RunningProgram => _runningProject?.Definition.Name ?? "";
+
     public string RunningVersion
     {
         get => _runningVersion;
@@ -560,3 +565,4 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
 
     public OperatorContentViewModel? ActiveContent => Contents.LastOrDefault(operatorContentViewModel => operatorContentViewModel.IsAwaiting) ?? Contents.LastOrDefault();
 }
+

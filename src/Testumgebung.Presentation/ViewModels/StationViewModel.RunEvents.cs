@@ -27,6 +27,9 @@ public sealed partial class StationViewModel
                 HandleOperatorContentShown(os);
                 break;
 
+            case OperatorAnswered answer:
+                AddProtocol(new(answer.Time, ProtocolKind.Info, Last(answer.Path), "-", "", "", null, "Werkereingabe") { NodeId = answer.NodeId, NodePath = answer.Path });
+                break;
             case OperatorContentCleared cl:
                 HandleOperatorContentCleared(cl);
                 break;
@@ -172,6 +175,7 @@ public sealed partial class StationViewModel
     {
         if (_overviewByNode.TryGetValue(ge.NodeId, out var gi) && gi.NodeId == ge.NodeId) gi.State = ItemState.Running;
         SetExitState(ge.NodeId, ItemState.Running, null);
+        AddProtocol(new(ge.Time, ProtocolKind.Info, Last(ge.Path), "-", "", "", null, "Gruppe betreten") { NodeId = ge.NodeId, NodePath = ge.Path });
     }
 
     private void HandleDisabledNode(NodeSkipped skipped)
@@ -183,7 +187,7 @@ public sealed partial class StationViewModel
             if (_overviewByNode.TryGetValue(id, out var item)) item.State = ItemState.Skipped;
             SetExitState(id, ItemState.Skipped, null);
         }
-        AddProtocol(new ProtocolEntry(skipped.Time, ProtocolKind.Info, Last(skipped.Path), "—", "", "", null, "Deaktiviert"));
+        AddProtocol(new ProtocolEntry(skipped.Time, ProtocolKind.Info, Last(skipped.Path), "—", "", "", null, "Deaktiviert") { NodeId = skipped.NodeId, NodePath = skipped.Path });
         OnPropertiesChanged(nameof(ProgressText), nameof(DutProgress));
     }
 
@@ -191,6 +195,7 @@ public sealed partial class StationViewModel
     {
         if (_overviewByNode.TryGetValue(gn.NodeId, out var ni) && ni.NodeId == gn.NodeId) ni.State = ItemState.Skipped;
         SetExitState(gn.NodeId, ItemState.Skipped, null);
+        AddProtocol(new(gn.Time, ProtocolKind.Info, Last(gn.Path), "-", "", "", null, gn.Reason) { NodeId = gn.NodeId, NodePath = gn.Path });
     }
 
     private void HandleGroupResultReset(GroupIterationStarted iteration)
@@ -224,6 +229,7 @@ public sealed partial class StationViewModel
 
     private void HandleGroupCompleted(GroupCompleted gc)
     {
+        AddProtocol(new(gc.Time, ProtocolKind.Info, Last(gc.Path), "-", "", "", gc.Rating, "Gruppe abgeschlossen") { NodeId = gc.NodeId, NodePath = gc.Path });
         if (_overviewByNode.TryGetValue(gc.NodeId, out var ci) && ci.NodeId == gc.NodeId)
         {
             ci.State = ItemState.Done;
@@ -239,6 +245,7 @@ public sealed partial class StationViewModel
     private void HandleExitGroupAborted(ExitGroupAborted ea)
     {
         SetExitState(ea.NodeId, ItemState.Aborted, null);
+        AddProtocol(new(ea.Time, ProtocolKind.Abort, Last(ea.Path), "-", "", "", null, "Exit-Gruppe abgebrochen") { NodeId = ea.NodeId, NodePath = ea.Path });
     }
 
     private void HandleStepCompleted(StepCompleted sc)
@@ -250,6 +257,7 @@ public sealed partial class StationViewModel
     private void HandleOperatorContentShown(OperatorContentShown os)
     {
         ShowContent(os.Prompt);
+        AddProtocol(new(os.Time, ProtocolKind.Info, Last(os.Path), "-", "", "", null, "Werkeranzeige") { NodeId = os.NodeId, NodePath = os.Path });
     }
 
     private void HandleOperatorContentCleared(OperatorContentCleared cl)
@@ -287,12 +295,12 @@ public sealed partial class StationViewModel
     private void HandleResourceNotAcquired(ResourceNotAcquired rn)
     {
         _waitingResource = null;
-        AddProtocol(new ProtocolEntry(rn.Time, ProtocolKind.Error, $"{Last(rn.Path)}: Ressourcen nicht erhalten", "—", "", "", rn.Reason.Contains("Zeitlimit") ? ResultRating.Error : null, rn.Reason));
+        AddProtocol(new ProtocolEntry(rn.Time, ProtocolKind.Error, $"{Last(rn.Path)}: Ressourcen nicht erhalten", "—", "", "", rn.Reason.Contains("Zeitlimit") ? ResultRating.Error : null, rn.Reason) { NodeId = rn.NodeId, NodePath = rn.Path });
     }
 
     private void HandleDiagnostic(Diagnostic dg)
     {
-        AddProtocol(new ProtocolEntry(dg.Time, ProtocolKind.Info, dg.Message, "—", "", "", null, "Hinweis"));
+        AddProtocol(new ProtocolEntry(dg.Time, ProtocolKind.Info, dg.Message, "—", "", "", null, "Hinweis") { NodeId = dg.NodeId, NodePath = dg.Path ?? "" });
     }
 
     private void HandleDevelopmentEvent(DevelopmentEvent dev)
@@ -368,7 +376,7 @@ public sealed partial class StationViewModel
         }
 
         AddProtocol(new ProtocolEntry(sc.Time, isMeasurement ? ProtocolKind.Measure : ProtocolKind.Step, Last(sc.Path), value, sc.Unit ?? "—", limits,
-            sc.Rating, StepStatus(sc), Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : "") { NodeId = sc.NodeId },
+            sc.Rating, StepStatus(sc), Iteration: sc.Iteration > 1 ? sc.Iteration.ToString(CultureInfo.InvariantCulture) : "") { NodeId = sc.NodeId, NodePath = sc.Path },
             summarize: _eventPump?.IsBacklogged == true);
         OnPropertiesChanged(nameof(ProgressText), nameof(DutProgress));
     }
@@ -417,6 +425,7 @@ public sealed partial class StationViewModel
 
     private void AddProtocol(ProtocolEntry entry, bool summarize = false)
     {
+        if (entry.NodeId is not null) entry = entry with { Program = RunningProgram, Version = RunningVersion };
         if (summarize && Protocol.LastOrDefault() is { } previous && SameProtocolLine(previous, entry))
         {
             Protocol[^1] = entry with { Occurrences = previous.Occurrences + entry.Occurrences };
@@ -427,7 +436,7 @@ public sealed partial class StationViewModel
     }
 
     private static bool SameProtocolLine(ProtocolEntry previous, ProtocolEntry next)
-        => previous.NodeId == next.NodeId && previous.Kind == next.Kind && previous.Text == next.Text
+        => previous.NodeId == next.NodeId && previous.Program == next.Program && previous.Version == next.Version && previous.Kind == next.Kind && previous.Text == next.Text
         && previous.Value == next.Value && previous.Unit == next.Unit && previous.Limits == next.Limits
         && previous.Rating == next.Rating && previous.Status == next.Status;
 
@@ -447,3 +456,4 @@ public sealed partial class StationViewModel
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "",
     };
 }
+

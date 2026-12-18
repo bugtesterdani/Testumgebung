@@ -209,6 +209,8 @@ return Pass()
 
 ## Debuggen
 
+Über **Aktuelle Position im Editor** oder das Kontextmenü im Debug-Baum kann der pausierte Knoten im Ablaufeditor angezeigt werden.
+
 Haltepunkt mit **F9**, dann **Simulation starten**. Im Debugger: **F5** fortsetzen, **F11** Einzelschritt (nächstes fertiges
 Element, auch in Gruppen), **F10** Prozedurschritt (nächstes Element derselben oder einer äußeren Ebene), **Umschalt+F11** bis
 Gruppenende. Abmelden während einer Pause setzt den Lauf nicht fort. Pause vor der Ergebnisrückgabe: Variablen ansehen/ändern, Schritt
@@ -228,6 +230,8 @@ Konto mit Recht **Freigeben**. Pakete sind unveränderlich (Hashes), alles steht
 neue Freigaben ab dem nächsten Prüfling. „Entwurf testen“ (Kopfzeile) prüft den Editorstand als Entwicklungslauf.
 
 ## Ergebnisse und Auswertung
+
+Ein Rechts- oder Doppelklick auf ein Ereignis mit Knoten-ID führt mit Entwicklerrecht zum zugehörigen Ablaufknoten; auch das Protokoll unterstützt diesen Sprung.
 
 **Ergebnisse**: Ergebnisdateien mit Reader (Ereignisse, Kurven), **Prüfbericht (PDF)** und CSV je Prüfling, Outbox und
 Meldungen, unvollständige Prüfläufe nach Absturz (als abgebrochen speichern oder verwerfen). War der Ergebnisordner beim
@@ -451,3 +455,22 @@ Bei **Ergebnis vor Wiederholung → NRESULT** setzt die Werkeranzeige vor der n�
 Mit **Nächsten Lauf aufzeichnen** in der Entwicklerleiste wird ausschließlich der nächste tatsächlich gestartete Lauf am gewählten Platz aufgezeichnet. Der Haken ist unabhängig von Entwurf testen; auch freigegebene Prüfprogramme können aufgezeichnet werden, ohne zu Entwicklungsläufen zu werden. Startfehler verbrauchen den Haken nicht. Abmelden oder Benutzerwechsel löscht ihn. Im Doppelplatz aktiviert der gemeinsame Haken beide Seiten für den nächsten Auftrag.
 
 Die native Anzeige **● Aufzeichnung** zeigt den laufenden Recorder und im Tooltip den Dateipfad. Nach dem Schließen lässt sich die Datei aus dem Status, Entwicklerbereich oder einem Ergebnis mit lokal verfügbarer Datei öffnen. Der Betrachter lädt einen Zeilenindex im Hintergrund, erlaubt Filter, Fehlernavigation, Variablenverlauf, JSON-Details, Aktualisieren, Kopieren und ZIP-Export. Eine Datei ohne Fußzeile ist möglicherweise noch nicht vollständig.
+
+
+
+## Vom Protokoll, Ergebnis oder Debug zum Ablaufeditor
+
+Mit Entwicklerrecht öffnet ein Rechtsklick auf eine zu einem Knoten gehörende
+Protokoll- oder Ergebniszeile das Menü **Im Ablaufeditor anzeigen**. Auch ein
+Doppelklick springt direkt zum Knoten. Die Eltern werden aufgeklappt, der Knoten
+wird sichtbar und kurz hervorgehoben. Über das Menü lassen sich auch die Zeile
+und der Ablaufpfad kopieren. In der Werkeransicht bleibt das Protokoll unverändert.
+
+Der Editor weist auf abweichende Versionen und fehlende Knoten hin. Bei einer
+verfügbaren Freigabe lässt sich die passende Version explizit öffnen; dabei gilt
+die übliche Rückfrage bei ungespeicherten Änderungen. Im Debug-Baum und über
+**Aktuelle Position im Editor** ist der Sprung ebenfalls verfügbar, auch während
+des Laufs. Der Sprung selbst ändert den Ablauf nicht.
+
+Für A2 (Betrachter der Ablaufaufzeichnung): dieselbe Navigation ist als
+Folgeerweiterung vorgesehen.

@@ -59,7 +59,7 @@ public sealed class ResultDocumentBoundaryTests
     {
         foreach (var low in new double?[] { null, 0 }) foreach (var high in new double?[] { null, 5 })
         {
-            var ev = Event(value: 2.5) with { Path = "Group > Measurement", Iteration = 2, Unit = "V", LowLimit = low, HighLimit = high, Cancelled = cancelled, Message = message, AttachmentId = attachment, WaveformIds = ["curve"] };
+            var ev = Event(value: 2.5) with { Path = "Group > Measurement", NodeId = "measurement-id", Iteration = 2, Unit = "V", LowLimit = low, HighLimit = high, Cancelled = cancelled, Message = message, AttachmentId = attachment, WaveformIds = ["curve"] };
             var document = new ResultDocumentViewModel(new ResultRun { RunId = "r", Events = [ev, Event(ResultEventKind.Group)] });
             var row = Assert.Single(document.Events);
             Assert.Equal(low is null && high is null ? "Schritt" : "Messung", row.Kind);
@@ -67,6 +67,7 @@ public sealed class ResultDocumentBoundaryTests
             Assert.Equal("2", row.Iteration);
             Assert.Equal("V", row.Unit);
             Assert.Equal(ev.Path, row.Path);
+            Assert.Equal(ev.NodeId, row.NodeId);
             var expected = cancelled ? "Abgebrochen" + (message is null ? "" : ": " + message) : message ?? "";
             if (attachment is not null) expected = (expected + " [Bild eingebettet]").Trim();
             Assert.Equal(expected, row.Message);

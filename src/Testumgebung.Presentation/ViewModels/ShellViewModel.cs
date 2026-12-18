@@ -344,6 +344,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     private void RefreshSelectedStationState(StationViewModel station, string? propertyName)
     {
+        if (propertyName == nameof(StationViewModel.IsRunning)) OpenNavigationVersionCommand?.RaiseCanExecuteChanged();
         if (ReferenceEquals(station, SelectedStation) && propertyName == nameof(StationViewModel.IsRunning))
         {
             ExecuteSelectedCommand?.RaiseCanExecuteChanged();
@@ -712,3 +713,4 @@ public sealed partial class ShellViewModel : ObservableObject
         StartSimulationCommand.RaiseCanExecuteChanged();
     }
 }
+
