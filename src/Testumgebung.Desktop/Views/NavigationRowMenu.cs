@@ -1,0 +1,36 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Testumgebung.Presentation.Mvvm;
+using Testumgebung.Presentation.ViewModels;
+
+namespace Testumgebung.Desktop.Views;
+
+internal static class NavigationRowMenu
+{
+    internal static void Highlight(FrameworkElement element)
+    {
+        var animation = new System.Windows.Media.Animation.DoubleAnimation(0.45, 1, TimeSpan.FromMilliseconds(500))
+        {
+            AutoReverse = true, RepeatBehavior = new System.Windows.Media.Animation.RepeatBehavior(2),
+            FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop
+        };
+        element.BeginAnimation(UIElement.OpacityProperty, animation);
+    }
+
+    internal static ShellViewModel? Shell(FrameworkElement owner) => Window.GetWindow(owner)?.DataContext as ShellViewModel;
+
+    internal static DataGridRow? Row(DataGrid grid, MouseButtonEventArgs args) =>
+        ItemsControl.ContainerFromElement(grid, args.OriginalSource as DependencyObject) as DataGridRow;
+
+    internal static void Open(DataGridRow row, ShellViewModel shell, string? id, string program, string version, string path, string text)
+    {
+        row.IsSelected = true;
+        var entries = new List<NodeContextEntry>();
+        if (shell.Session.CanDevelop && !string.IsNullOrEmpty(id))
+            entries.Add(new("Im Ablaufeditor anzeigen", new RelayCommand(() => shell.ShowNodeInEditor(id, program, version, path), () => shell.Session.CanDevelop)));
+        entries.Add(new("Zeile kopieren", new RelayCommand(() => NodeContextMenu.CopyText(text))));
+        entries.Add(new("Ablaufpfad kopieren", new RelayCommand(() => NodeContextMenu.CopyText(path), () => !string.IsNullOrEmpty(path))));
+        NodeContextMenu.OpenEntries(row, entries);
+    }
+}

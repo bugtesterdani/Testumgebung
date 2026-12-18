@@ -712,6 +712,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="190" MinWidth="150" />
@@ -870,10 +871,7 @@
                         <Button Style="{StaticResource ToolButton}" Command="{Binding ShowProjectCommand}" Content="Projekt" Margin="0" />
                     </WrapPanel>
                 </DockPanel>
-                <Border DockPanel.Dock="Bottom" Style="{StaticResource InfoBox}" Margin="0,8,0,0"
-                        Visibility="{Binding Notice, Converter={StaticResource NullVis}}">
-                    <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
-                </Border>
+
                 <Border DockPanel.Dock="Bottom" Style="{StaticResource ErrorBox}" Margin="0,8,0,0" MaxHeight="120"
                         Visibility="{Binding HasDiagnostics, Converter={StaticResource BoolVis}}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -916,5 +914,14 @@
                 <ContentControl x:Name="PropertyEditor" Content="{Binding Properties}" />
             </ScrollViewer>
         </Border>
+                <Border Grid.Row="2" Grid.ColumnSpan="5" Style="{StaticResource InfoBox}" Margin="0,8,0,0"
+                        Visibility="{Binding Notice, Converter={StaticResource NullVis}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
+                        <Button Content="{Binding DataContext.NavigationVersionLabel, RelativeSource={RelativeSource AncestorType={x:Type views:EditorView}}}" Command="{Binding DataContext.OpenNavigationVersionCommand, RelativeSource={RelativeSource AncestorType={x:Type views:EditorView}}}"
+                                Visibility="{Binding DataContext.OpenNavigationVersionCommand, RelativeSource={RelativeSource AncestorType={x:Type views:EditorView}}, Converter={StaticResource NullVis}}" />
+                    </StackPanel>
+                </Border>
     </Grid>
 </UserControl>
+

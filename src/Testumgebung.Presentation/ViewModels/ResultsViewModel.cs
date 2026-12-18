@@ -30,7 +30,7 @@ public sealed record ResultEventRow(
     string Limits,
     ResultRating? Rating,
     string Message,
-    string Iteration)
+    string Iteration, string? NodeId = null)
 {
     public string RatingText => Rating?.ToDisplay() ?? "—";
 }
@@ -163,7 +163,7 @@ public sealed class ResultDocumentViewModel : ObservableObject
         var message = resultEvent.Cancelled ? "Abgebrochen" + (resultEvent.Message is null ? "" : ": " + resultEvent.Message) : resultEvent.Message ?? "";
         if (resultEvent.AttachmentId is not null) message = (message + " [Bild eingebettet]").Trim();
         return new ResultEventRow(resultEvent.Time.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture), kind, resultEvent.Path == "" ? "—" : resultEvent.Path, value,
-            resultEvent.Unit ?? "", limits, resultEvent.Rating, message, resultEvent.Iteration > 1 ? resultEvent.Iteration.ToString(CultureInfo.InvariantCulture) : "");
+            resultEvent.Unit ?? "", limits, resultEvent.Rating, message, resultEvent.Iteration > 1 ? resultEvent.Iteration.ToString(CultureInfo.InvariantCulture) : "", resultEvent.NodeId);
     }
 
     private static string EventKindText(ResultEvent resultEvent)
@@ -502,3 +502,4 @@ public sealed class ResultsViewModel : ObservableObject
         RetryNowCommand.RaiseCanExecuteChanged();
     }
 }
+

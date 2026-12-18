@@ -70,8 +70,13 @@ internal static class NodeContextMenu
             shell.ExecuteSelectedCommand,
             selected => ShowHistory(target, shell, selected.Id, selected.Name),
             CopyText,
-            () => RevealEditorNode(target, shell, node.Id));
+            () => { if (location == NodeContextLocation.Debug) shell.ShowDebugNodeInEditor(node.Id, NodeContextActions.PathOf(node)); else RevealEditorNode(target, shell, node.Id); });
         var entries = NodeContextActions.For(shell.Editor, node, location, services);
+        return OpenEntries(target, entries, keyboard);
+    }
+
+    internal static ContextMenu OpenEntries(FrameworkElement target, IReadOnlyList<NodeContextEntry> entries, bool keyboard = false)
+    {
         var menu = Create(entries);
         var previous = target.ContextMenu;
         target.ContextMenu = menu;
@@ -126,7 +131,7 @@ internal static class NodeContextMenu
         return item;
     }
 
-    private static void CopyText(string text)
+    internal static void CopyText(string text)
     {
         try { Clipboard.SetText(text); }
         catch (System.Runtime.InteropServices.ExternalException ex) { MessageBox.Show(ex.Message, "Zwischenablage"); }
@@ -138,3 +143,4 @@ internal static class NodeContextMenu
         new NodeHistoryWindow(model) { Owner = Window.GetWindow(owner) }.Show();
     }
 }
+

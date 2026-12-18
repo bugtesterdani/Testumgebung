@@ -14,6 +14,12 @@ public partial class DebugView : UserControl
 {
     public DebugView() => InitializeComponent();
 
+    private void OnShowPosition(object sender, RoutedEventArgs args)
+    {
+        if (DataContext is ShellViewModel shell && shell.SelectedStation.Debug.Pause is { } pause)
+            shell.ShowDebugNodeInEditor(pause.NodeId, pause.Path);
+    }
+
     private void OnTreeContextMouse(object sender, MouseButtonEventArgs args)
     {
         if (NodeContextMenu.IsInput(args.OriginalSource as DependencyObject)) return;
@@ -32,3 +38,4 @@ public partial class DebugView : UserControl
         if ((sender as FrameworkElement)?.DataContext is DebugVariableRowViewModel row) row.Commit();
     }
 }
+

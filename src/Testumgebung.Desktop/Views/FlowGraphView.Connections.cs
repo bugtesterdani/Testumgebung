@@ -154,7 +154,11 @@ public partial class FlowGraphView
     internal void RevealNode(NodeViewModel node)
     {
         RefreshScene();
-        if (Scene is not null && PausedCard(node.Id, node.IsGroup) is { } card) CenterCard(card);
+        if (Scene is not null && PausedCard(node.Id, node.IsGroup) is { } card)
+        {
+            CenterCard(card);
+            NavigationRowMenu.Highlight(_cards[card.Id]);
+        }
     }
 
     private void FocusCard(GraphCard card)
@@ -172,3 +176,4 @@ public partial class FlowGraphView
         ApplyCamera();
     }
 }
+

@@ -5,6 +5,7 @@
 
 using System.Collections.Specialized;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Testumgebung.Presentation.ViewModels;
 
@@ -14,6 +15,24 @@ namespace Testumgebung.Desktop.Views;
 public partial class ProtocolGrid : UserControl
 {
     private INotifyCollectionChanged? _source;
+    public bool EnableDeveloperNavigation { get; set; }
+
+    private void OnRowMouse(object sender, MouseButtonEventArgs args)
+    {
+        if (!EnableDeveloperNavigation || NavigationRowMenu.Shell(this) is not { } shell ||
+            NavigationRowMenu.Row(ProtocolTable, args) is not { DataContext: ProtocolEntry entry } row) return;
+        if (args.ChangedButton == MouseButton.Right)
+        {
+            NavigationRowMenu.Open(row, shell, entry.NodeId, entry.Program, entry.Version, entry.NodePath,
+                string.Join("\t", entry.TimeText, entry.Text, entry.Value, entry.Unit, entry.Limits, entry.RatingText, entry.StatusText));
+            args.Handled = true;
+        }
+        else if (args.ClickCount == 2 && shell.Session.CanDevelop && entry.NodeId is not null)
+        {
+            shell.ShowNodeInEditor(entry.NodeId, entry.Program, entry.Version, entry.NodePath);
+            args.Handled = true;
+        }
+    }
 
     public ProtocolGrid()
     {

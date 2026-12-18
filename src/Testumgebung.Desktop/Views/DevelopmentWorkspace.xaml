@@ -12,7 +12,7 @@
         <GridSplitter Grid.Row="1" Height="6" HorizontalAlignment="Stretch" Background="{StaticResource BorderBrush}" />
         <TabControl Grid.Row="2" Margin="16,0,16,8" SelectedIndex="{Binding WorkspaceToolTab}">
             <TabItem Header="Protokoll">
-                <views:ProtocolGrid DataContext="{Binding SelectedStation}" />
+                <views:ProtocolGrid EnableDeveloperNavigation="True" DataContext="{Binding SelectedStation}" />
             </TabItem>
             <TabItem Header="Variablen">
                 <DockPanel Margin="10" DataContext="{Binding SelectedStation.Debug}">

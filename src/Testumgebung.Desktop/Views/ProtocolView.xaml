@@ -11,7 +11,7 @@
             </StackPanel>
             <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Caption}" Margin="0,8,0,0"
                        Text="Ergebnisdatei und Datenbankübertragung folgen in Etappe 5 und 6." />
-            <views:ProtocolGrid />
+            <views:ProtocolGrid EnableDeveloperNavigation="True" />
         </DockPanel>
     </Border>
 </UserControl>

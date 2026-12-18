@@ -24,7 +24,7 @@ Anmelden (oben rechts) mit dem Recht **Entwickeln**. Die Entwickleransicht öffn
 
 Rechtsklick auf einen Schritt, eine Gruppe oder einen Abschnitt markiert zuerst genau diesen Knoten und öffnet das gemeinsame Menü. Das gilt im Ablaufbaum, in der Block-/Grafikansicht und für die dort verfügbaren Aktionen im Debug-Baum. Alternativ öffnet die **Menütaste** oder **Umschalt+F10** das Menü für den ausgewählten Knoten. ESC schließt es, ohne einen Werkerabbruch auszulösen. Eingabefelder behalten ihr normales Text-Kontextmenü.
 
-![Kontextmenü am ausgewählten Ablaufknoten mit Einfügen nach und vor einem Schritt und den Palettenkategorien](bilder/knoten-kontextmenue.png)
+![Kontextmenü am ausgewählten Ablaufknoten mit Einfügen nach und vor einem Schritt und den Palettenkategorien](bilder/knoten-kontextmenue.svg)
 
 *Illustration der Menüführung; die tatsächliche Palette richtet sich nach den verfügbaren Bausteinen.*
 
@@ -451,3 +451,22 @@ Bei **Ergebnis vor Wiederholung → NRESULT** setzt die Werkeranzeige vor der n�
 Mit **Nächsten Lauf aufzeichnen** in der Entwicklerleiste wird ausschließlich der nächste tatsächlich gestartete Lauf am gewählten Platz aufgezeichnet. Der Haken ist unabhängig von Entwurf testen; auch freigegebene Prüfprogramme können aufgezeichnet werden, ohne zu Entwicklungsläufen zu werden. Startfehler verbrauchen den Haken nicht. Abmelden oder Benutzerwechsel löscht ihn. Im Doppelplatz aktiviert der gemeinsame Haken beide Seiten für den nächsten Auftrag.
 
 Die native Anzeige **● Aufzeichnung** zeigt den laufenden Recorder und im Tooltip den Dateipfad. Nach dem Schließen lässt sich die Datei aus dem Status, Entwicklerbereich oder einem Ergebnis mit lokal verfügbarer Datei öffnen. Der Betrachter lädt einen Zeilenindex im Hintergrund, erlaubt Filter, Fehlernavigation, Variablenverlauf, JSON-Details, Aktualisieren, Kopieren und ZIP-Export. Eine Datei ohne Fußzeile ist möglicherweise noch nicht vollständig.
+
+
+
+### Vom Protokoll, Ergebnis oder Debug zum Ablaufeditor
+
+Mit Entwicklerrecht öffnet ein Rechtsklick auf eine zu einem Knoten gehörende
+Protokoll- oder Ergebniszeile das Menü **Im Ablaufeditor anzeigen**. Auch ein
+Doppelklick springt direkt zum Knoten. Die Eltern werden aufgeklappt, der Knoten
+wird sichtbar und kurz hervorgehoben. Über das Menü lassen sich auch die Zeile
+und der Ablaufpfad kopieren. In der Werkeransicht bleibt das Protokoll unverändert.
+
+Der Editor weist auf abweichende Versionen und fehlende Knoten hin. Bei einer
+verfügbaren Freigabe lässt sich die passende Version explizit öffnen; dabei gilt
+die übliche Rückfrage bei ungespeicherten Änderungen. Im Debug-Baum und über
+**Aktuelle Position im Editor** ist der Sprung ebenfalls verfügbar, auch während
+des Laufs. Der Sprung selbst ändert den Ablauf nicht.
+
+Für A2 (Betrachter der Ablaufaufzeichnung): dieselbe Navigation ist als
+Folgeerweiterung vorgesehen.
