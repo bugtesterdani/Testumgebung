@@ -167,6 +167,7 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Equal(ShellPage.Editor, shell.Page);
             Assert.Same(node, editor.SelectedNode);
             VerifyProtocolNavigation(host, shell, node, dispatcher);
+            VerifyAdditionalNavigation(host, shell, node, dispatcher);
             VerifyResultNavigation(host, shell, node, dispatcher);
             VerifyDebugPositionNavigation(host, shell, node, dispatcher);
             host.Content = view;
@@ -220,6 +221,35 @@ public sealed partial class DevelopmentWorkspaceTests
         typeof(ProtocolGrid).GetMethod("OnRowMouse", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(protocol, [grid, twice]);
         Assert.False(twice.Handled);
         Assert.Equal(ShellPage.Operator, shell.Page);
+    }
+
+    private static void VerifyAdditionalNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        var releases = new ReleasesView { DataContext = shell };
+        var difference = new Border { DataContext = new DiffEntry(DiffKind.Changed, "Schritt", node.Name, "Name")
+            { NodeId = node.Id, Program = shell.Editor.ProjectName, Version = shell.Editor.Version, NodePath = node.Name } };
+        releases.Content = difference; host.Content = releases; Layout(releases, dispatcher);
+        var args = RightMouse(difference);
+        typeof(ReleasesView).GetMethod("OnDifferenceMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(releases, [difference, args]);
+        Assert.True(args.Handled);
+        InvokeNavigationMenu(difference, shell, node, dispatcher);
+        var editor = new EditorView { DataContext = shell };
+        var diagnostic = new TextBlock { DataContext = new Testumgebung.Domain.Definitions.DefinitionDiagnostic("Prüfmeldung", node.Id) };
+        editor.Content = diagnostic; host.Content = editor; Layout(editor, dispatcher);
+        args = RightMouse(diagnostic);
+        typeof(EditorView).GetMethod("OnDiagnosticMenu", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(editor, [diagnostic, args]);
+        Assert.True(args.Handled);
+        InvokeNavigationMenu(diagnostic, shell, node, dispatcher);
+        Assert.False(NavigationRowMenu.OpenNode(diagnostic, shell, null, shell.Editor.ProjectName, shell.Editor.Version, null));
+    }
+
+    private static void InvokeNavigationMenu(FrameworkElement target, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)
+    {
+        var menu = Assert.IsType<ContextMenu>(target.ContextMenu);
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+        menu.IsOpen = false; Sta.Flush(dispatcher);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Same(node, shell.Editor.SelectedNode);
     }
 
     private static void VerifyResultNavigation(Window host, ShellViewModel shell, NodeViewModel node, Dispatcher dispatcher)

@@ -201,7 +201,7 @@
                         </ItemsControl.Template>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,4">
+                                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,4" PreviewMouseRightButtonUp="OnDifferenceMenu">
                                     <StackPanel>
                                         <TextBlock FontSize="12" TextWrapping="Wrap">
                                             <Run Text="{Binding KindText, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource PrimaryDarkBrush}" />

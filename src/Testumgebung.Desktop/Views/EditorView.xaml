@@ -875,10 +875,10 @@
                 <Border DockPanel.Dock="Bottom" Style="{StaticResource ErrorBox}" Margin="0,8,0,0" MaxHeight="120"
                         Visibility="{Binding HasDiagnostics, Converter={StaticResource BoolVis}}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Diagnostics}">
+                        <ItemsControl ItemsSource="{Binding DiagnosticRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding}" Style="{StaticResource ErrorText}" />
+                                    <TextBlock Text="{Binding Text}" Style="{StaticResource ErrorText}" PreviewMouseRightButtonUp="OnDiagnosticMenu" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

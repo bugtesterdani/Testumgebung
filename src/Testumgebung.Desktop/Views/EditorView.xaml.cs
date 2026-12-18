@@ -19,6 +19,13 @@ namespace Testumgebung.Desktop.Views;
 /// </summary>
 public partial class EditorView : UserControl
 {
+    private void OnDiagnosticMenu(object sender, MouseButtonEventArgs args)
+    {
+        if (sender is not FrameworkElement { DataContext: Testumgebung.Domain.Definitions.DefinitionDiagnostic row } target || DataContext is not ShellViewModel shell) return;
+        if (row.NodeId is not { } id || shell.Editor.FindNode(id) is not { } node) return;
+        args.Handled = NavigationRowMenu.OpenNode(target, shell, id, shell.Editor.ProjectName, shell.Editor.Version, NodeContextActions.PathOf(node));
+    }
+
     private void OnOperatorViewPreview(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement source) return;

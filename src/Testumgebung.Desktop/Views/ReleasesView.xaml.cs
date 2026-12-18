@@ -22,5 +22,11 @@ public partial class ReleasesView : UserControl
         window.ShowDialog();
     }
 
+    private void OnDifferenceMenu(object sender, System.Windows.Input.MouseButtonEventArgs args)
+    {
+        if (sender is not System.Windows.FrameworkElement { DataContext: Testumgebung.Persistence.DiffEntry row } target || DataContext is not Testumgebung.Presentation.ViewModels.ShellViewModel shell) return;
+        args.Handled = NavigationRowMenu.OpenNode(target, shell, row.NodeId, row.Program, row.Version, row.NodePath);
+    }
+
     public ReleasesView() => InitializeComponent();
 }

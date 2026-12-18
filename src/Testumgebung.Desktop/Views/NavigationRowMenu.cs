@@ -23,6 +23,13 @@ internal static class NavigationRowMenu
     internal static DataGridRow? Row(DataGrid grid, MouseButtonEventArgs args) =>
         ItemsControl.ContainerFromElement(grid, args.OriginalSource as DependencyObject) as DataGridRow;
 
+    internal static bool OpenNode(FrameworkElement target, ShellViewModel shell, string? id, string? program, string? version, string? path, Action? afterNavigate = null)
+    {
+        if (!shell.Session.CanDevelop || string.IsNullOrEmpty(id) || string.IsNullOrEmpty(program) || string.IsNullOrEmpty(version)) return false;
+        NodeContextMenu.OpenEntries(target, [new("Im Ablaufeditor anzeigen", new RelayCommand(() => { shell.ShowNodeInEditor(id, program, version, path ?? ""); afterNavigate?.Invoke(); }, () => shell.Session.CanDevelop))]);
+        return true;
+    }
+
     internal static void Open(DataGridRow row, ShellViewModel shell, string? id, string program, string version, string path, string text)
     {
         row.IsSelected = true;

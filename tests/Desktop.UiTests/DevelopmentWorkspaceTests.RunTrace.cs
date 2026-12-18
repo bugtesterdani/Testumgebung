@@ -68,6 +68,7 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.NotNull(Assert.IsType<RunTraceViewerViewModel>(viewer.DataContext).Rows);
                 var copy = Descendants(viewer).OfType<Button>().First(item => Equals(item.Content, "Auswahl kopieren"));
                 copy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); // empty selection: no clipboard write
+                VerifyTraceNavigation(viewer, shell, dispatcher);
                 shell.Logout();
                 WaitTraceUi(dispatcher, () => !viewer.IsVisible);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -81,6 +82,23 @@ public sealed partial class DevelopmentWorkspaceTests
             finally { owner.Close(); }
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    private static void VerifyTraceNavigation(RunTraceViewerWindow viewer, ShellViewModel shell, Dispatcher dispatcher)
+    {
+        var grid = (DataGrid)viewer.FindName("RowsGrid");
+        var entry = grid.Items.OfType<Testumgebung.Persistence.Results.TraceRow>().First(row => row.Node == "trace-wait");
+        grid.ScrollIntoView(entry); viewer.UpdateLayout(); Sta.Flush(dispatcher);
+        var container = Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(entry));
+        var args = RightMouse(container);
+        typeof(RunTraceViewerWindow).GetMethod("OnTraceMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(viewer, [grid, args]);
+        Assert.True(args.Handled);
+        var menu = Assert.IsType<ContextMenu>(container.ContextMenu);
+        menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Im Ablaufeditor anzeigen")).Command!.Execute(null);
+        menu.IsOpen = false; Sta.Flush(dispatcher);
+        Assert.Equal(ShellPage.Editor, shell.Page);
+        Assert.Equal("trace-wait", shell.Editor.SelectedNode?.Id);
     }
 
     private static void WaitTraceUi(Dispatcher dispatcher, Func<bool> condition)
