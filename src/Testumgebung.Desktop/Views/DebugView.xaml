@@ -35,7 +35,7 @@
                 <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="4,0,0,8"
                            Text="Haltepunkte im Ablaufeditor setzen (F9). Blau = läuft, rot = pausiert." />
                 <TreeView x:Name="DebugTree" Style="{StaticResource FlowTree}" FontSize="14" ItemsSource="{Binding Editor.Nodes}"
-                          PreviewMouseRightButtonUp="OnTreeContextMouse" KeyDown="OnTreeContextKey"
+                          PreviewMouseRightButtonUp="OnTreeContextMouse" PreviewKeyDown="OnTreeContextKey"
                           ItemTemplate="{StaticResource FlowNodeTemplate}" ItemContainerStyle="{StaticResource FlowItemStyle}" />
             </DockPanel>
         </Border>
