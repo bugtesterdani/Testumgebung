@@ -17,6 +17,7 @@ namespace Testumgebung.Engine;
 public sealed class TestRunOptions
 {
     public IRunTraceSink? Trace { get; init; }
+    public IFlightRecorder? FlightRecorder { get; init; }
     public string? TraceFile { get; init; }
     public Func<bool>? TraceIsAvailable { get; init; }
     public LoopWatchdogOptions LoopWatchdog { get; init; } = new();
@@ -139,6 +140,7 @@ public sealed partial class TestRun
         RunId = runId ?? $"Run-{Interlocked.Increment(ref _runCounter):D3}";
         _patcher = new RunPatcher(this, Options.Catalog ?? Blocks.BlockCatalog.Default);
         if (Options.Debugger is { } dbg) dbg.Run = this;
+        if (Options.FlightRecorder is not null) EventRaised += RecordFlightEvent;
         Options.EmergencyRegistry?.Register(this);
     }
 
@@ -180,7 +182,7 @@ public sealed partial class TestRun
             CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         await Task.WhenAny(execution, _emergencyCompletion.Task).ConfigureAwait(false);
         if (IsEmergencyStopped) return await _emergencyCompletion.Task.ConfigureAwait(false);
-        return await execution.ConfigureAwait(false);
+        return await ObserveFlightExecutionAsync(execution).ConfigureAwait(false);
     }
 
     private async Task<RunStatus> RunCoreAsync()
@@ -219,9 +221,14 @@ public sealed partial class TestRun
     /// <summary>Werkerabbruch (nummeriertes Ereignis). Wirkung siehe <see cref="AbortCoordinator"/>.</summary>
     public void RequestAbort()
     {
-        ReportOperatorAbort();
-        var (number, effect, _) = _abort.RequestAbort();
-        Emit(new OperatorAbortRequested(number, effect) { Time = Clock.Now, RunId = RunId });
+        BeginAbortPublication();
+        try
+        {
+            ReportOperatorAbort();
+            var (number, effect, _) = _abort.RequestAbort();
+            Emit(new OperatorAbortRequested(number, effect) { Time = Clock.Now, RunId = RunId });
+        }
+        finally { EndAbortPublication(); }
     }
 
     // ------------------------------------------------------------------ gezielte Ausführung (Abschnitt 6.3)

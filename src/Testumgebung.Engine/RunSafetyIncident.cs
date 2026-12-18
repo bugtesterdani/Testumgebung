@@ -5,7 +5,10 @@ namespace Testumgebung.Engine;
 /// <summary>A lock-free snapshot captured at a detected limit, before the step can unwind.</summary>
 public sealed record RunSafetyIncident(string Kind, DateTimeOffset Time, string Message, string NodeId,
     string RunId, string Station, string Program, string Version, IReadOnlyList<ExecutionFrame> Stack,
-    IReadOnlyList<HardwareAccess> OpenAccesses);
+    IReadOnlyList<HardwareAccess> OpenAccesses)
+{
+    public string? FlightRecorderFile { get; init; }
+}
 
 public sealed partial class TestRun
 {
@@ -14,10 +17,14 @@ public sealed partial class TestRun
             Definition.Version, SafetyStack, Options.AccessJournal?.Open ?? []);
 
     internal void PublishSafetyIncident(RunSafetyIncident incident)
-        => Options.EmergencyRegistry?.ReportSafetyIncident(incident);
+    {
+        if (!IsEmergencyStopped && CaptureFlightRecorder(incident.Kind, incident) is { } path)
+            incident = incident with { FlightRecorderFile = path };
+        Options.EmergencyRegistry?.ReportSafetyIncident(incident);
+    }
 
     internal void ReportSafetyIncident(string kind, string nodeId, string message)
     {
-        if (Options.EmergencyRegistry is not null) PublishSafetyIncident(CaptureSafetyIncident(kind, nodeId, message));
+        if (Options.EmergencyRegistry is not null || Options.FlightRecorder is not null) PublishSafetyIncident(CaptureSafetyIncident(kind, nodeId, message));
     }
 }

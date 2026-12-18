@@ -54,6 +54,7 @@ public sealed class StationRunTraceTests
             Assert.False(station.RecordNextRun);
             Assert.False(station.IsRecording);
             Assert.False(station.Run!.IsDevelopmentRun);
+            Assert.Null(station.Run.Options.FlightRecorder);
             var entry = Assert.Single(audit);
             Assert.Equal("Dani", entry.User);
             Assert.Equal(entry.Path, station.LastTraceFile);
@@ -69,9 +70,37 @@ public sealed class StationRunTraceTests
             var second = Start(station, project, release);
             await ui.Until(() => second.IsCompleted, "zweiter Lauf beendet");
             await second;
-            Assert.Null(station.Run!.Options.Trace);
+            Assert.NotNull(station.Run!.Options.FlightRecorder);
+            Assert.Same(station.Run.Options.FlightRecorder, station.Run.Options.Trace);
+            Assert.Null(station.Run.Options.TraceFile);
             Assert.Single(Directory.GetFiles(directory.FullName, "*.jsonl"));
             Assert.Single(audit);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task Disabled_flight_recorder_has_no_sink_and_no_files()
+    {
+        var directory = Directory.CreateTempSubdirectory("a3-disabled-");
+        try
+        {
+            var project = Project();
+            var dut = (GroupDefinition)project.Definition.Loop.Children[0];
+            dut.Children[0] = BlockCatalog.Default.Create(BlockCatalog.SetRating, "error", parameters: new Dictionary<string, string> { ["Bewertung"] = "ERROR" });
+            var setup = StationSetup.Default(project, ["P1"]);
+            setup.Diagnose.Flugschreiber.Eintraege = 0;
+            var resources = new ResourceManager();
+            var ui = new QueueDispatcher();
+            var station = new StationViewModel("P1", () => project, resources, ui, clock: new VirtualClock(),
+                coordinator: new StationCoordinator(setup, resources)) { FlightRecorderDirectory = directory.FullName };
+            var task = Start(station, project);
+            await ui.Until(() => task.IsCompleted && station.LastStatus is not null, "Prüfung abgeschlossen");
+            await task;
+            Assert.Equal(ResultRating.Error, station.LastStatus!.Value.Rating);
+            Assert.Null(station.Run!.Options.FlightRecorder);
+            Assert.Null(station.Run.Options.Trace);
+            Assert.Empty(Directory.GetFiles(directory.FullName));
         }
         finally { directory.Delete(recursive: true); }
     }

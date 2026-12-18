@@ -26,6 +26,8 @@ public partial class App : Application
                 var setup = new Testumgebung.Persistence.Stations.StationSetupStore(Testumgebung.Persistence.Stations.StationSetupStore.DefaultPath).Load();
                 Testumgebung.Persistence.Results.RunTraceFiles.Cleanup(Testumgebung.Persistence.Results.RunTraceFiles.DefaultDirectory,
                     setup?.Diagnose?.Ablaufaufzeichnung ?? new());
+                Testumgebung.Persistence.Results.RunTraceFiles.Cleanup(Testumgebung.Persistence.Results.RunTraceFiles.DiagnosisDirectory,
+                    setup?.Diagnose?.Ablaufaufzeichnung ?? new());
             }
             catch (Exception) { /* Diagnose darf den Start nicht verhindern. */ }
         }) { IsBackground = true, Name = "Ablaufaufzeichnung aufräumen" }.Start();

@@ -309,6 +309,8 @@ public sealed partial class ShellViewModel : ObservableObject
     {
         var station = new StationViewModel(name, () => Editor.Project, Resources, _ui, _serializer, _clockForStations,
             () => Session.User?.Upn ?? "Werker", _codeRuntime, _results, Releases, Coordinator, _operatorAudio, canRecordTrace: () => Session.CanDevelop);
+        if (_flightDiagnosisDirectory is not null) station.FlightRecorderDirectory = _flightDiagnosisDirectory;
+        station.FlightRecorderCompleted += () => Results?.Document?.RefreshTraceLink();
         station.TraceStarted += entry => Audit(entry.User, "Ablaufaufzeichnung eingeschaltet", $"{station.Name} · {entry.Path}");
         station.DevelopmentRecorded += developmentEvent => Audit(developmentEvent.User, "Entwicklungseingriff: " + developmentEvent.Kind, $"{station.Name} · {developmentEvent.Details}");
         station.Debug.MarkNode = (id, marker) =>

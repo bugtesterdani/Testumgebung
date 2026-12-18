@@ -94,6 +94,7 @@ public sealed class ResultDocumentViewModel : ObservableObject
     public IReadOnlyList<ResultHeaderItem> Header { get; }
     public IReadOnlyList<string> Problems { get; }
     public string? TraceFile => RunTraceFiles.FindLocalResultTrace(Content.Run);
+    internal void RefreshTraceLink() => OnPropertyChanged(nameof(TraceFile));
     public bool IsIntact => Problems.Count == 0;
     public string IntegrityText => IsIntact ? "Integrität geprüft (CRC aller Chunks)" : $"{Problems.Count} Problem(e) – beschädigte Teile übersprungen";
     public ResultRating Rating => Content.Run.Rating;

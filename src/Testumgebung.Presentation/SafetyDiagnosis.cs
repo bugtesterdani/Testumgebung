@@ -9,7 +9,10 @@ namespace Testumgebung.Presentation;
 public sealed record SafetyStationDiagnosis(string Station, string RunId, string Program, string ProgramVersion,
     int EventBacklog, IReadOnlyList<ExecutionFrame> Stack, ExecutionFrame? CurrentStep);
 public sealed record SafetyDiagnosis(EmergencyCause Cause, TimeSpan ProbeWait, string ApplicationVersion,
-    IReadOnlyList<SafetyStationDiagnosis> Stations, IReadOnlyList<HardwareAccess> OpenAccesses);
+    IReadOnlyList<SafetyStationDiagnosis> Stations, IReadOnlyList<HardwareAccess> OpenAccesses)
+{
+    public IReadOnlyDictionary<string, string> FlightRecorderFiles { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>Called after device shutdown. A slow or broken destination cannot hold the emergency thread indefinitely.</summary>
 public sealed class SafetyDiagnosisWriter(string directory, Action<Exception> log,

@@ -12,6 +12,7 @@ public sealed record EmergencyStopResult(EmergencyCause Cause, EmergencyStopOpti
     IReadOnlyList<string> Problems, IReadOnlyList<string> FirstAttemptProblems)
 {
     public IReadOnlyList<ProcessTerminationResult> Processes { get; init; } = [];
+    public IReadOnlyDictionary<string, string> FlightRecorderFiles { get; init; } = new Dictionary<string, string>();
 }
 
 /// <summary>One instance per application. Neither shutdown orchestration nor device invocation uses the pool.</summary>
@@ -29,6 +30,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
     private bool _logging;
     public EmergencyCause? Cause => Volatile.Read(ref _cause);
     public EmergencyStopResult? Result => Volatile.Read(ref _result);
+    public IReadOnlyDictionary<string, string> FlightRecorderFiles { get; private set; } = new Dictionary<string, string>();
     public Task<EmergencyStopResult>? Completion { get; private set; }
     public bool IsActive => Cause is not null;
     public event Action? Changed;
@@ -48,6 +50,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
         var completed = new TaskCompletionSource<EmergencyStopResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         Completion = completed.Task;
         Volatile.Write(ref _result, null);
+        FlightRecorderFiles = new Dictionary<string, string>();
         coordinator.BeginEmergency(cause);
         try { prepareWorkers?.Invoke(); } catch (Exception ex) { QueueLog(ex); }
         var runs = coordinator.EmergencyRuns.FenceAll(cause);
@@ -89,6 +92,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
         var budget = TimeSpan.FromSeconds(options.Gesamtbudget);
         var problems = new List<string>();
         IReadOnlyList<string> first = [];
+        var safeRoundFinished = false;
         var processResults = new ConcurrentQueue<ProcessTerminationResult>();
         try
         {
@@ -105,6 +109,7 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
                 Worker("Code-Worker", () => RecordProcesses(terminateWorkers(grace), processResults))
             };
             first = SafeRound(runs, Remaining(watch, budget), options);
+            safeRoundFinished = true;
             foreach (var problem in first) QueueLog(new InvalidOperationException("Erster Abschaltversuch: " + problem));
             var processRemaining = grace + TimeSpan.FromSeconds(EmergencyStopOptions.ProcessCleanupReserveSeconds) - (watch.Elapsed - processesStarted);
             JoinAll(processes, Min(processRemaining > TimeSpan.Zero ? processRemaining : TimeSpan.Zero, Remaining(watch, budget)), problems);
@@ -113,14 +118,26 @@ public sealed class EmergencyStop(StationCoordinator coordinator,
             problems.AddRange(SafeRound(runs, Remaining(watch, budget), options));
         }
         catch (Exception ex) { problems.Add("Notabschaltung: " + ex.Message); }
+        if (safeRoundFinished) FlightRecorderFiles = CaptureFlightRecorders(runs, cause);
         if (AfterShutdown is { } afterShutdown)
             Attempt("Notabschaltungsdiagnose", () => afterShutdown(cause), TimeSpan.FromSeconds(1.2), []);
-        var result = new EmergencyStopResult(cause, options, problems.ToArray(), first) { Processes = processResults.ToArray() };
+        var result = new EmergencyStopResult(cause, options, problems.ToArray(), first) { Processes = processResults.ToArray(), FlightRecorderFiles = FlightRecorderFiles };
         Volatile.Write(ref _result, result);
         foreach (var problem in problems) QueueLog(new InvalidOperationException(problem));
         QueueLog(new InvalidOperationException($"Notabschaltung abgeschlossen: {cause}; {problems.Count} nicht bestätigte Vorgänge."));
         completion.TrySetResult(result);
         Notify();
+    }
+
+    private static IReadOnlyDictionary<string, string> CaptureFlightRecorders(IReadOnlyList<TestRun> runs, EmergencyCause cause)
+    {
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var run in runs)
+        {
+            if (run.CaptureFlightRecorder("Notabschaltung", cause) is { } path) files[run.RunId] = path;
+            run.CloseFlightRecorder();
+        }
+        return files;
     }
 
     private void RecordProcesses(IReadOnlyList<ProcessTerminationResult> results, ConcurrentQueue<ProcessTerminationResult> destination)
