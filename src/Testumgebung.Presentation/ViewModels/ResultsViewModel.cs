@@ -14,7 +14,16 @@ namespace Testumgebung.Presentation.ViewModels;
 public sealed record PlotPoint(double X, double Y);
 
 /// <summary>Kurve für die Anzeige, bereits auf die Zeichenfläche (<see cref="ResultDocumentViewModel.PlotWidth"/> × <see cref="ResultDocumentViewModel.PlotHeight"/>) skaliert.</summary>
-public sealed record PlotSeries(string Channel, int ColorIndex, IReadOnlyList<PlotPoint> Points, string Info);
+public sealed record PlotSeries(string Channel, int ColorIndex, IReadOnlyList<PlotPoint> Points, string Info) : System.ComponentModel.INotifyPropertyChanged
+{
+    private IReadOnlyList<PlotPoint> _points = Points;
+    public IReadOnlyList<PlotPoint> Points
+    {
+        get => _points;
+        set { _points = value; PropertyChanged?.Invoke(this, new(nameof(Points))); }
+    }
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+}
 
 public sealed record ResultHeaderItem(string Label, string Value);
 

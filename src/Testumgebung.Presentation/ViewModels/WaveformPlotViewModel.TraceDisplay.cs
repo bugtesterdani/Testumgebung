@@ -58,34 +58,58 @@ public sealed partial class WaveformPlotViewModel
 
     private void ResetPanes() { if (!IsPane) Panes.Clear(); }
 
+    internal Func<string?, EnvelopeTraceMetadata?> DecodeTraceMetadata { get; set; } = EnvelopeTraceMetadata.Decode;
+
     private void SetTraceData(WaveformSet input)
     {
-        var remembered = Panes.SelectMany(pane => pane.Channels).ToDictionary(channel => channel.Id, channel => channel.IsVisible);
+        var metadata = input.Channels.ToDictionary(wave => wave.Channel, wave => DecodeTraceMetadata(wave.Quality));
+        if (DeferData(() => ApplyTraceData(input, metadata), metadata.Values.Any(value => value?.Violations.Length > 0))) return;
+        ApplyTraceData(input, metadata);
+    }
+
+    private void ApplyTraceData(WaveformSet input, Dictionary<string, EnvelopeTraceMetadata?> metadata)
+    {
         var set = TraceRecordingSnapshot.ForDisplay(input);
         var waves = set.Channels.Where(wave => wave.Count > 0).ToArray();
         if (waves.Length == 0) { Clear(); return; }
-        var times = waves.SelectMany(wave => Enumerable.Range(0, wave.Count).Select(wave.TimeOf)).Distinct().Order().ToArray();
-        SetWaveChannels(waves, times);
+        foreach (var wave in waves)
+            if (!metadata.ContainsKey(wave.Channel)) metadata.Add(wave.Channel, DecodeTraceMetadata(wave.Quality));
+        var times = CommonTimes(waves);
+        var sources = waves.Select(wave => Resample(wave, times, metadata[wave.Channel])).ToArray();
         var groups = waves.GroupBy(wave => wave.Unit).ToArray();
-        if (!IsPane && groups.Length > 1)
-        {
-            foreach (var group in groups)
-            {
-                var pane = new WaveformPlotViewModel { _parent = this, PaneTitle = group.Key, TimeOrigin = TimeOrigin };
-                CopyFilters(pane);
-                pane.SetWaveChannels(group.ToArray(), times);
-                foreach (var channel in pane.Channels)
-                    if (remembered.TryGetValue(channel.Id, out var visible)) channel.IsVisible = visible;
-                Panes.Add(pane);
-            }
-            SynchronizePanes(pane => { pane.SetView(ViewStart, ViewEnd); pane.CursorTime = CursorTime; });
-        }
+        var reuse = groups.Length > 1 && Panes.Count == groups.Length &&
+            Panes.Zip(groups).All(pair => pair.First.PaneTitle == pair.Second.Key &&
+                pair.First.Channels.Select(channel => channel.Id).SequenceEqual(pair.Second.Select(wave => wave.Channel)));
+        var remembered = reuse ? null : Panes.SelectMany(pane => pane.Channels).ToDictionary(channel => channel.Id, channel => channel.IsVisible);
+        if (!reuse) ResetPanes();
+        SetWaveChannels(waves, sources, times, metadata);
+        if (!IsPane && groups.Length > 1) UpdatePanes(groups, sources, times, metadata, reuse, remembered);
         OnPropertiesChanged(nameof(HasPanes), nameof(PreferredHeight), nameof(ShowContentFilters), nameof(ReplayWarning), nameof(HasReplayWarning));
     }
 
-    private void SetWaveChannels(IReadOnlyList<Waveform> waves, double[] times)
+    private void UpdatePanes(IGrouping<string, Waveform>[] groups, PlotSource[] sources, double[] times,
+        Dictionary<string, EnvelopeTraceMetadata?> metadata, bool reuse, Dictionary<string, bool>? remembered)
     {
-        var metadata = waves.ToDictionary(wave => wave.Channel, wave => EnvelopeTraceMetadata.Decode(wave.Quality));
+        for (var index = 0; index < groups.Length; index++)
+        {
+            var group = groups[index];
+            var pane = reuse ? Panes[index] : new WaveformPlotViewModel { _parent = this, PaneTitle = group.Key, TimeOrigin = TimeOrigin };
+            CopyFilters(pane);
+            pane.SetWaveChannels(group.ToArray(), sources.Where(source => source.Unit == group.Key).ToArray(), times, metadata);
+            if (!reuse)
+            {
+                foreach (var channel in pane.Channels)
+                    if (remembered?.TryGetValue(channel.Id, out var visible) == true) channel.IsVisible = visible;
+                Panes.Add(pane);
+            }
+        }
+        SynchronizePanes(pane => { pane.SetView(ViewStart, ViewEnd); pane.CursorTime = CursorTime; });
+    }
+
+    private void SetWaveChannels(IReadOnlyList<Waveform> waves, IReadOnlyList<PlotSource> sources, double[] times,
+        Dictionary<string, EnvelopeTraceMetadata?> allMetadata)
+    {
+        var metadata = waves.ToDictionary(wave => wave.Channel, wave => allMetadata[wave.Channel]);
         var violations = metadata.ToDictionary(pair => pair.Key, pair => pair.Value?.Violations ?? []);
         var samples = metadata.Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => pair.Value!.OriginalTimes);
         foreach (var raw in waves.Where(wave => wave.Channel.EndsWith(" · Messwert", StringComparison.Ordinal)
@@ -94,14 +118,53 @@ public sealed partial class WaveformPlotViewModel
         var suppressed = metadata.SelectMany(pair => (pair.Value?.SuppressedSlopes ?? []).Select(sample => new SuppressedSlopeRow(pair.Key, sample))).ToArray();
         _hasTraceData = metadata.Values.Any(value => value is not null) || samples.Count > 0;
         ReplayWarning = string.Join(" ", waves.Select(wave => wave.DisplayWarning).Where(warning => !string.IsNullOrWhiteSpace(warning)).Distinct());
-        SetData(waves.Select(wave => Resample(wave, times)).ToArray(), 0, times, keepView: true,
-            violations: violations, pointTrace: samples.Count > 0, sampleTimes: samples, suppressedSlopes: suppressed);
+        ApplyPlotData(sources, 0, times, true, violations, samples.Count > 0, samples, suppressed);
         PartialWindowHint = string.Join("; ", metadata.SelectMany(pair => (pair.Value?.PartialWindowTimes ?? [])
             .Select(time => $"{pair.Key}: verkürztes Steigungs-Restfenster bei t={time:G6} s")));
         OnPropertiesChanged(nameof(PartialWindowHint), nameof(HasPartialWindowHint));
     }
 
-    private static PlotSource Resample(Waveform wave, double[] times)
+    private static double[] CommonTimes(IReadOnlyList<Waveform> waves)
+    {
+        var first = Axis(waves[0]);
+        if (waves.Skip(1).All(wave => SameAxis(waves[0], wave))) return first;
+        foreach (var wave in waves.Skip(1))
+            if (!SameAxis(waves[0], wave)) first = MergeTimes(first, Axis(wave));
+        return first;
+    }
+
+    private static bool SameAxis(Waveform first, Waveform other)
+    {
+        if (first.Count != other.Count) return false;
+        if (first.TimeValues is null && other.TimeValues is null) return first.SampleRate == other.SampleRate;
+        for (var i = 0; i < first.Count; i++) if (first.TimeOf(i) != other.TimeOf(i)) return false;
+        return true;
+    }
+
+    private static double[] Axis(Waveform wave)
+    {
+        var times = Enumerable.Range(0, wave.Count).Select(wave.TimeOf).ToArray();
+        for (var i = 1; i < times.Length; i++)
+            if (times[i - 1] >= times[i]) return times.Distinct().Order().ToArray(); // legacy unsorted/duplicate timestamps
+        return times;
+    }
+
+    private static double[] MergeTimes(double[] left, double[] right)
+    {
+        var merged = new double[left.Length + right.Length];
+        int i = 0, j = 0, count = 0;
+        while (i < left.Length && j < right.Length)
+        {
+            if (left[i] < right[j]) merged[count++] = left[i++];
+            else if (right[j] < left[i]) merged[count++] = right[j++];
+            else { merged[count++] = left[i++]; j++; }
+        }
+        Array.Copy(left, i, merged, count, left.Length - i); count += left.Length - i;
+        Array.Copy(right, j, merged, count, right.Length - j); count += right.Length - j;
+        return merged[..count];
+    }
+
+    private static PlotSource Resample(Waveform wave, double[] times, EnvelopeTraceMetadata? metadata)
     {
         var values = new double[times.Length];
         var index = 0;
@@ -117,7 +180,7 @@ public sealed partial class WaveformPlotViewModel
                 values[target] = wave.Values[index] * (1 - weight) + wave.Values[index + 1] * weight;
             }
         }
-        var slope = EnvelopeTraceMetadata.Decode(wave.Quality)?.Curve == "Steigung" || wave.Channel.Contains("(Steigung)", StringComparison.Ordinal);
+        var slope = metadata?.Curve == "Steigung" || wave.Channel.Contains("(Steigung)", StringComparison.Ordinal);
         return new(wave.Channel, wave.Unit, values)
         {
             Kind = Classify(wave, slope), SlopeRelated = slope, FirstTime = wave.TimeOf(0), LastTime = wave.TimeOf(wave.Count - 1)
