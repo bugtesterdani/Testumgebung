@@ -84,8 +84,12 @@ public sealed class WaveformRenderingPerformanceTests
         Assert.True(plot.RenderVersion > revision);
         plot.SetPresentationVisible(second, false);
         revision = plot.RenderVersion;
-        plot.SetData(Data(300));
+        var violating = Data(300);
+        var wave = violating.Channels[0] with { Quality = new EnvelopeTraceMetadata("band", "hash", "U", [0], [0], 1, 1, false).Encode() };
+        plot.SetData(new WaveformSet([wave]));
+        Assert.True(plot.HasEnvelopeViolation);
         plot.SetData(Data(4000));
+        Assert.False(plot.HasEnvelopeViolation);
         Assert.Equal(revision, plot.RenderVersion);
         plot.SetPresentationVisible(first, true);
         Assert.Equal(revision + 1, plot.RenderVersion);

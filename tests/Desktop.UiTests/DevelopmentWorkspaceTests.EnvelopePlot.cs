@@ -66,19 +66,19 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Equal(27, model.SampleMarkers.Count);
             Assert.All(model.Channels, channel => Assert.Equal("V", channel.Unit));
             CaptureVisual(window, "messwert-steigung-live-vor-fenster.png");
+            WaveformSet? latest = null;
             for (var i = 27; i <= 51; i++)
             {
                 var preview = liveSlopes.Add("owner", "preview", i * 0.01, [5], DateTimeOffset.UnixEpoch.AddMilliseconds(i * 10));
-                if (preview is not null) model.SetData(preview.Data);
+                if (preview is not null) { latest = preview.Data; model.SetData(preview.Data); }
             }
             Sta.Flush(dispatcher); window.UpdateLayout();
             Assert.Contains(model.Panes, pane => pane.PaneTitle == "V/s");
             Assert.Contains(model.Panes, pane => pane.PaneTitle == "V" && pane.SampleMarkers.Count == 52);
             var panes = Descendants(plot).OfType<WaveformPlot>().ToArray();
             var models = model.Panes.ToArray();
-            var samePreview = liveSlopes.Add("owner", "preview", 0.52, [5], DateTimeOffset.UnixEpoch.AddMilliseconds(520));
-            Assert.NotNull(samePreview);
-            model.SetData(samePreview.Data);
+            Assert.NotNull(latest);
+            model.SetData(latest);
             Sta.Flush(dispatcher); window.UpdateLayout();
             Assert.Equal(models, model.Panes.ToArray());
             Assert.Equal(panes, Descendants(plot).OfType<WaveformPlot>().ToArray());

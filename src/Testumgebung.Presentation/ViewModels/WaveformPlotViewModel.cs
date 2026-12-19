@@ -49,6 +49,8 @@ public sealed class PlotChannel : ObservableObject
         set { if (SetProperty(ref _isVisible, value)) _changed(); }
     }
 
+    internal void ResetVisibility() => SetProperty(ref _isVisible, true, nameof(IsVisible));
+
     /// <summary>Wert am Cursor.</summary>
     public string CursorText
     {
@@ -214,7 +216,11 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
 
     private void UpdateChannels(IReadOnlyList<PlotSource> sources, bool keepView)
     {
-        if (keepView && Channels.Count == sources.Count && Channels.Zip(sources).All(pair => pair.First.Id == pair.Second.Id && pair.First.Unit == pair.Second.Unit)) return;
+        if (Channels.Count == sources.Count && Channels.Zip(sources).All(pair => pair.First.Id == pair.Second.Id && pair.First.Unit == pair.Second.Unit))
+        {
+            if (!keepView) foreach (var channel in Channels) channel.ResetVisibility();
+            return;
+        }
         var visible = Channels.ToDictionary(channel => channel.Id, channel => channel.IsVisible);
         Channels.Clear();
         for (var index = 0; index < sources.Count; index++)
