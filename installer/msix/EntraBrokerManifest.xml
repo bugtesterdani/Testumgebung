@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap uap10 desktop6 rescap">
+  <Identity Name="Testumgebung.EntraBroker" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Testumgebung Entra-Broker</DisplayName>
+    <PublisherDisplayName>Testumgebung</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources><Resource Language="de-de" /></Resources>
+  <Applications>
+    <Application Id="Setup" Executable="Testumgebung.EntraBroker.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--setup-msix">
+      <uap:VisualElements DisplayName="Testumgebung – Entra-Broker einrichten" Description="Geschützte Einstellungen für den lokalen Anmeldebroker"
+          BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+    <Application Id="Broker" Executable="Testumgebung.EntraBroker.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--standalone">
+      <uap:VisualElements DisplayName="Testumgebung – Entra-Broker starten" Description="Lokaler Entra-Anmeldebroker unter dem vorgesehenen Standardkonto"
+          BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="allowElevation" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>

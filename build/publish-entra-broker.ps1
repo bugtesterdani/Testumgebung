@@ -2,7 +2,9 @@
 param(
     [Parameter(Mandatory)]
     [ValidatePattern('^\d+\.\d+\.\d+\.\d+$')]
-    [string]$Version
+    [string]$Version,
+    [switch]$CreateMsix,
+    [string]$CertificatePath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +57,12 @@ try {
     [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
     $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $(Split-Path -Leaf $zip)" -Encoding ascii
+    if ($CreateMsix) {
+        & (Join-Path $PSScriptRoot 'pack-entra-broker-msix.ps1') -Version $Version -Layout $stage -Output $output -CertificatePath $CertificatePath
+        Get-ChildItem $output -File | Where-Object Extension -in '.msixbundle','.cer','.zip' | ForEach-Object {
+            "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+        } | Set-Content (Join-Path $output 'SHA256SUMS.txt') -Encoding utf8
+    }
     Write-Host "Fertig: $zip"
 }
 finally {

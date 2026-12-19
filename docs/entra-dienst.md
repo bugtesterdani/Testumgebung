@@ -5,13 +5,27 @@ Die separate Lösung `Testumgebung.EntraBroker.slnx` enthält die separat baubar
 ## Voraussetzungen
 
 - Die bestehende Entra-App ist als **Web** registriert. Anwendungs-ID, Mandanten-ID und die vollständige registrierte Adresse einschließlich Pfad müssen bekannt sein.
-- Windows und die x64 ASP.NET-Core-Runtime 10.0.16 oder ein neuerer Sicherheitsstand derselben Hauptversion. Der Dienst wird separat gebaut und installiert.
+- Windows und die x64 ASP.NET-Core- sowie Windows-Desktop-Runtime 10.0.16 oder ein neuerer Sicherheitsstand derselben Hauptversion. Der Dienst wird separat gebaut und installiert.
 - Port 5001 ist lokal frei. Ein vertrauenswürdiges TLS-Zertifikat für `localhost` liegt mit privatem Schlüssel in **Lokaler Computer → Eigene Zertifikate**. Der Browser und Windows müssen dessen Kette vertrauen.
 - Als App-Nachweis entweder ein in Entra registriertes RSA-App-Zertifikat mit privatem Schlüssel im selben Windows-Speicher oder der Wert eines Entra-Client-Secrets. Für den App-Nachweis empfiehlt sich ein anderes Zertifikat als für TLS. Entra erwartet pro Tokenanfrage einen dieser Nachweise.
 
 ## Offizieller Download
 
-Im GitHub-Release das MSIX für die Testumgebung und das separate ZIP Testumgebung-EntraBroker-<Version>-win-x64.zip herunterladen. Die mitgelieferte SHA-256-Datei gilt für das ZIP. Wer die Anwendung aus dem Quellcode bauen möchte, verwendet die separate Lösung.
+Im GitHub-Release stehen das MSIXBundle der Hauptanwendung und zwei gleichversionierte Broker-Pakete bereit:
+
+- `Testumgebung-EntraBroker_<Version>_x64.msixbundle`: signiertes eigenständiges Windows-Paket für den Standalone-Betrieb. Es verwendet denselben Publisher und dasselbe Codesignaturzertifikat (`Testumgebung-Signer.cer`) wie die Hauptanwendung, aber eine eigene Paketidentität.
+- `Testumgebung-EntraBroker-<Version>-win-x64.zip`: für die optionale Windows-Dienstregistrierung mit eigenem virtuellen Dienstkonto oder die bisherige manuelle Standalone-Installation.
+
+Die Prüfsummen stehen in `SHA256SUMS.txt`; für das ZIP gibt es zusätzlich eine eigene SHA-256-Datei. Wer die Anwendung aus dem Quellcode bauen möchte, verwendet die separate Lösung. Das Signierzertifikat ersetzt weder das HTTPS- noch das Entra-App-Zertifikat.
+
+### MSIXBundle installieren und einrichten
+
+1. Dem vorhandenen öffentlichen Codesignaturzertifikat auf dem Prüfplatz vertrauen, sofern nicht bereits für die Hauptanwendung erfolgt. Das Broker-MSIXBundle im administrierenden Windows-Konto installieren. Die oben genannten .NET-Runtimes bleiben erforderlich.
+2. Im Startmenü **Testumgebung – Entra-Broker einrichten** öffnen und die administrative Bestätigung erteilen. Mandant, Anwendung, Zertifikate bzw. Client-Secret und das vorhandene separate Windows-Standardkonto auswählen wie unten beschrieben. Die MSIX-Einrichtung schreibt nur die rechnerweite geschützte Konfiguration und Schlüsselrechte; die Programmdateien bleiben in der Windows-Paketverwaltung. Die Dienstoption ist hier nicht verfügbar.
+3. Das gleiche Broker-MSIXBundle auch unter dem vorgesehenen Standardkonto installieren bzw. durch die IT für dieses Konto bereitstellen. Unter diesem Konto **Testumgebung – Entra-Broker starten** im Startmenü wählen. Nicht als Administrator und nicht als Werker starten.
+4. Für Updates eine höhere Version mit derselben Paketidentität installieren; bei der Versionierung beide Konten aktualisieren. Vor dem Wechsel zwischen ZIP-Dienst und MSIX den bisherigen Broker stoppen; einen vorhandenen Dienst muss die IT vor dem Wechsel entfernen. Port 5001 darf nur einmal belegt sein.
+
+Die Paketdeinstallation entfernt die jeweilige App-Registrierung, nicht die bewusst rechnerweit abgelegte Konfiguration, Zertifikate oder erteilte Schlüsselrechte. Diese bei endgültiger Außerbetriebnahme durch die IT prüfen und gezielt entfernen.
 
 ## Separat bauen
 
@@ -24,7 +38,21 @@ dotnet publish src/Testumgebung.EntraBroker/Testumgebung.EntraBroker.csproj -c R
 
 Für die Ausführung gibt es zwei Möglichkeiten. Eine separat gestartete Anwendung braucht keinen Eintrag in der Windows-Dienstverwaltung. Beide Modi verwenden denselben Publish-Build und dieselbe Verbindung zur Desktop-App. Pro Prüfplatz kann nur einer der Modi Port 5001 belegen.
 
-## Ohne Windows-Dienst starten
+## Grafische Einrichtung aus ZIP (auch als Dienst)
+
+Das verifizierte Release-ZIP in einen nur für die IT änderbaren lokalen Ordner entpacken. `Testumgebung.EntraBroker.exe --setup` (oder Doppelklick ohne Argument bei manuellem Start) öffnet den Einrichtungsassistenten. Die Einrichtung fordert Administratorrechte an; der spätere Broker läuft weiterhin unter einem eigenen Dienst- bzw. Standardkonto ohne Administratorrechte.
+
+1. Mandanten-ID, Anwendungs-ID und exakt registrierte HTTPS-Rückrufadresse eingeben. Eine vorhandene Broker-Konfiguration wird soweit möglich übernommen.
+2. **HTTPS-Zertifikat für localhost:** ein bereits installiertes Zertifikat aus **Lokaler Computer → Eigene Zertifikate** auswählen oder die vorhandene PFX/P12-Datei mit Kennwort beziehungsweise PEM-Zertifikat und zugehörige Private-Key-Datei wählen. Ein kombinierter PEM-Inhalt kann als Zertifikat und Schlüssel ausgewählt werden. Das TLS-Zertifikat muss zeitlich gültig sein, einen privaten Schlüssel und den DNS-Namen localhost im SAN enthalten; bei expliziter EKU muss Serverauthentifizierung erlaubt sein.
+3. **Entra-App-Zertifikat:** getrennt auswählen/importieren (RSA, in der Entra-App registriert). Alternativ Client-Secret wählen und verdeckt eingeben; leer behält einen vorhandenen geschützten Wert. Das Assistentenfenster zeigt keine gespeicherten Secrets an. PFX-/PEM-Kennwörter werden nur zum Import verwendet.
+4. Eine vertrauenswürdige TLS-Kette ist erforderlich. Ein bereits vertrauenswürdiges localhost-Zertifikat wird wiederverwendet. Ein ausgewähltes selbstsigniertes localhost-Endzertifikat kann nach ausdrücklicher Bestätigung dem Computer-Vertrauensspeicher hinzugefügt werden; fremde Stamm- oder Zwischenzertifikate muss die IT ggf. separat installieren.
+5. **Als Windows-Dienst registrieren** wählen (virtuelles Konto `NT SERVICE\TestumgebungEntra`, optional automatischer Start) oder ohne Dienst den Namen eines eigenen vorhandenen Windows-Standardkontos eingeben. Der Assistent prüft vor der Rechtevergabe, ob der Name ein einzelnes Benutzerkonto bezeichnet und ob es (auch indirekt) Mitglied der lokalen Administratorengruppe ist. Gruppen, Systemkonten, das einrichtende Konto und bei nicht verifizierbarer Mitgliedschaft auch das betroffene Konto werden abgelehnt. Keine Freigabe für das normale Werkerkonto erteilen.
+6. **Einrichtung übernehmen** prüft die Angaben, importiert Zertifikate im Maschinenkontext ohne Exportoption, erteilt dem vorgesehenen Konto Leserechte an unterstützten privaten CNG/CAPI-Schlüsseln, richtet die festen Programm- und Konfigurationsordner mit geschützten ACLs ein und schreibt `broker.json` sowie bei Bedarf den DPAPI-Blob. Die Programmdateien werden nach `%ProgramFiles%\TestumgebungEntra` kopiert; Private-Key-, PFX- und Konfigurationsdateien werden nicht in den Programmordner kopiert. Ein bestehender laufender Broker muss vorher beendet werden. Bei einem vorhandenen Dienst mit anderem Installationspfad oder einem Wechsel vom Dienst zu Standalone die IT-Migration zuerst durchführen; der Assistent entfernt keinen Dienst automatisch.
+7. Den ausgegebenen **TLS-SHA-256-Fingerabdruck** in der Testumgebung unter **Einstellungen → Zugang und Rechte** eintragen. Im Dienstmodus den Dienst über die Schaltfläche starten; im Standalone-Modus unter dem eingerichteten Standardkonto `Testumgebung.EntraBroker.exe --standalone` aus dem Installationsordner starten.
+
+Bei einem Fehler bleibt die Einrichtung ohne automatischen Dienststart; den gemeldeten Schritt korrigieren und erneut übernehmen. Bereits installierte Zertifikate und ihre anderen Schlüsselberechtigungen werden nicht pauschal gelöscht. Bei Kontowechsel oder Rotation muss die IT nicht mehr benötigte Schlüsselrechte kontrollieren und ggf. entfernen. Die Windows-Zertifikatsprüfung und das TLS-Pinning der Desktop-Anwendung bleiben unverändert.
+
+## Ohne Windows-Dienst starten (manuelle Alternative)
 
 1. Die IT erstellt ein eigenes Windows-Standardkonto für die Anmeldeanwendung. Prüfplatzbenutzer erhalten keinen Zugriff auf dieses Konto. Die EXE und ihre DLLs liegen in einem Ordner, den nur die IT ändern kann.
 2. Den geschützten Konfigurationsordner `%ProgramData%\TestumgebungEntra` und die Konfiguration wie unten einrichten. Beim `icacls`-Befehl das virtuelle Dienstkonto durch das eigene Windows-Konto ersetzen. Die Administratorengruppe und SYSTEM behalten Vollzugriff. Das Konto der Anmeldeanwendung erhält nur Lesen und Ausführen. Bei einem Wechsel von einem bestehenden Dienst muss die alte Lesefreigabe entfernt werden.
@@ -33,7 +61,7 @@ Für die Ausführung gibt es zwei Möglichkeiten. Eine separat gestartete Anwend
 
 Das Windows-Konto der Anmeldeanwendung muss sich vom normalen Prüfplatzkonto unterscheiden. Der Prozess prüft die Zugriffsregeln anhand seines tatsächlichen Windows-Kontos. Die Anmeldeanwendung kann auch ohne sichtbares Fenster aus der Aufgabenplanung laufen.
 
-## Alternativ als Windows-Dienst installieren
+## Alternativ als Windows-Dienst installieren (manuell)
 
 Die IT kopiert den Publish-Inhalt nach `C:\Program Files\TestumgebungEntra`. Der Ordner und die ausführbaren Dateien dürfen nur durch Administratoren oder SYSTEM geändert werden. Anschließend in einer erhöhten PowerShell den Dienst anlegen und auf das eigene virtuelle Dienstkonto umstellen:
 
