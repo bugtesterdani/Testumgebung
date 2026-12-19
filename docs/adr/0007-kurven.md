@@ -76,8 +76,12 @@ Abbruchgrenze die regulären Schritte des aktuellen Prüflings. Das Ergebnis ble
   Dateiimport, Messkurve mit Datenvorschau, Kanalzuordnung, Zeitbasis und Kanalinformationen; Vorschau mit
   Kanalauswahl, Zoom (Aufziehen, Mausrad, Schaltflächen), Verschieben und Cursor; Bearbeitung mit Rückgängig;
   „Version speichern“; Geräteeignung je Ausgabegerät; Testausgabe in vier Schritten gegen die Simulation mit Rückmessung.
-* Werkeransicht: Kurven der letzten Aufnahme (L1–L3) mit Cursor und Effektivwerten im sichtbaren Fenster.
+* Werkeransicht: Live-Kurven und Endstand der aktuellen Aufnahme (z. B. L1–L3) mit Cursor und Effektivwerten im sichtbaren Fenster; der neue Prüfling verwirft den vorherigen Datenstand.
 * Die Darstellung reduziert große Kurven je Pixelspalte auf Minimum und Maximum, damit Spitzen sichtbar bleiben.
+
+### Ergänzung vom 19.12.2026: Anzeigeaufwand (D1/D2)
+
+Die native Prüfplatzanzeige übernimmt nur den neuesten Vorschau-Datensatz und zeichnet regulär im PC-weit eingestellten Abstand (Standard 500 ms); Aufnahmebeginn, erste Grenzverletzung und Endstand haben Vorrang. Die Messdaten, Bewertung und Speicherung bleiben unverändert. Gleichbleibende Kanal-/Einheitengruppen und Linien verwenden dieselben ViewModel-Objekte, Metadaten werden einmal je Kanal dekodiert und gemeinsame Zeitachsen ohne globale Sortierung verarbeitet. Die WPF-Marker werden als gebündelte Geometrien in einer Rendering-Ebene statt als einzelne Shapes gezeichnet. Bei mehr als etwa 166 sichtbaren Originalpunkten je Kanal bleiben nur Linien sichtbar, bis hineingezoomt wird. Verborgene Ansichten zeichnen erst mit dem neuesten Stand beim Sichtbarwerden. Details und reproduzierbarer Benchmark: [Ereignispumpe](../ereignispumpe.md#native-live-kurve-und-zeichenaufwand).
 
 ## Abnahme W01
 

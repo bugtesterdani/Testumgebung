@@ -172,4 +172,4 @@ Die Vorschau ist nicht mit einem realen Prüflauf verbunden.
 
 `simulate <Szenario> --aufzeichnung <Datei>` schreibt zusätzlich eine JSONL-Datei.
 `test <Pfad> --aufzeichnung <Ordner>` schreibt je simuliertem Szenario eine separate Datei.
-Die Exitcodes bleiben unverändert. KI-Agenten können die JSONL-Datei verwenden, um Variablenänderungen, Bedingungen, Gerätezugriffe und die Ereignisfolge eines fehlgeschlagenen Szenarios nachzuvollziehen. Die Aufzeichnung ist kein freigegebenes Ergebnis. Siehe [Ablaufaufzeichnung](ablaufaufzeichnung.md).
+Die Exitcodes bleiben unverändert. Neue Dateien tragen den Prüfprogrammnamen aus der Projektdefinition und die Version im Aufzeichnungskopf; mit Entwicklerrecht lassen sich konkrete Ereignisse im Desktop-Betrachter zum Ablaufeditor navigieren. KI-Agenten können die JSONL-Datei verwenden, um Variablenänderungen, Bedingungen, Gerätezugriffe und die Ereignisfolge eines fehlgeschlagenen Szenarios nachzuvollziehen. Die Aufzeichnung ist kein freigegebenes Ergebnis. Siehe [Ablaufaufzeichnung](ablaufaufzeichnung.md).

@@ -9,7 +9,7 @@ Das Beispiel benötigt einen Build aus **PR #76** oder eine spätere Version mit
 1. Eine laufende Prüfung beziehungsweise aktive Auftragsauswahl vorher beenden. Als Entwickler anmelden, den **Ablaufeditor** öffnen und über **Projekt öffnen** die Projektdatei laden.
 2. **Simulation starten** wählen und anschließend links zu **Prüfen** wechseln. Für diese lokale Demonstration ist keine Release-Freigabe erforderlich.
 3. Die Demo-Seriennummer `DEMO-001` übernehmen oder eine eigene eingeben.
-4. Einen der vier Fälle auswählen. Während der Aufnahme die Live-Kurve in der Werkeransicht beobachten.
+4. Einen der vier Fälle auswählen. Während der Aufnahme die Live-Kurve in der Werkeransicht beobachten. Die native Anzeige aktualisiert regulär alle 500 ms (PC-weit einstellbar); erste Grenzverletzung und Endstand werden sofort verarbeitet. Zoomen zeigt die tatsächlichen Messpunktmarker, wenn sie ausreichend weit auseinanderliegen.
 5. Am letzten Hinweis Kurve und Protokoll ansehen und bestätigen. Das Projekt führt genau einen Prüfling durch; zum nächsten Vergleich erneut starten.
 
 ## Fälle und erwartete Ergebnisse

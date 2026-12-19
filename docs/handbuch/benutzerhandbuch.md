@@ -477,9 +477,13 @@ Die Seite **Kurven** dient dem Import und der Untersuchung von Kurvendaten. Im A
 4. Gerätezuordnung und Ausgabeparameter prüfen.
 5. Anzeige und Speicherung der Kurven im Projekt bewusst einstellen.
 
+Die native Live-Anzeige aktualisiert standardmäßig alle 500 ms; der Administrator kann den Takt einstellen. Erster Aufnahmestand, erste Grenzverletzung und Endstand werden sofort verarbeitet. Bei dichten Kurven bleiben die Linien sichtbar; zum Anzeigen der einzelnen Messpunktmarker hineinzoomen. [Messwertverläufe](../messwertverlaeufe.md#live-diagramm-und-gespeicherte-daten) erläutert Anzeige, Erfassung und Speicherung getrennt.
+
 Im Ablauf für jede Aktion den Baustein **Kurvenausgabe** mit **Laden**, **Übertragen**, **Starten** oder **Stoppen** einsetzen. Beim Laden Kurven-ID und bei Bedarf Version angeben. Eine Vorschau ist noch keine tatsächliche Kurvenausgabe am Gerät. Vor Hardwarebetrieb Wertebereich und sichere Ausgangszustände prüfen.
 
 ## 15. Einstellungen, Sicherung und Betrieb
+
+Die PC-weite [Kurvenaktualisierung](administrator.md#anzeige--live-kurve) wird unter **Einstellungen → Anzeige · Live-Kurve** verwaltet (100–5000 ms; Standard 500 ms).
 
 Unter **Prüfplatz → Konfiguration** lassen sich bei realen Geräten Seriennummer, Kalibrierdatum, Intervall und Vorwarnzeit hinterlegen. Die Systemprüfung meldet fällige und überfällige Kalibrierungen. Die optionale Startsperre prüft vor dem Werkerstart alle dem Prüfplatz zugeordneten realen Geräte, da CodeBlocks auch auf Ressourcen ohne statischen Verweis im Ablauf zugreifen können. Der Fälligkeitstag zählt noch zur Frist. Entwurfsprüfungen bleiben möglich. Ergebnisdatei und Prüfbericht enthalten die bis zum jeweiligen Ergebnis im Lauf angesprochenen realen Geräte samt Kalibrierstand.
 

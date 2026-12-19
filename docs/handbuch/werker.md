@@ -29,6 +29,12 @@ Start, eigenen Werkerabbruch und eine eigene Anzeige. Geprüft wird nur mit **fr
 
 Bei Endlosschleifen zeigt der Fortschritt den aktuellen Prüfling und die Durchlaufzahl, keinen Gesamtprozentsatz.
 
+## Messkurven ansehen
+
+Die native Live-Kurve wird regulär ungefähr zweimal pro Sekunde aktualisiert; der Administrator kann das Intervall ändern. Die erste Kurve, erste Grenzverletzung und der Endstand erscheinen ohne diese zusätzliche Wartezeit. **FAIL festgestellt** bedeutet eine erkannte Grenzverletzung, auch wenn die Aufnahme weiterläuft. Beim nächsten Prüfling wird die vorherige Kurve geleert.
+
+Mit den Haken einzelne Kanäle ausblenden, mit dem Mausrad oder durch Aufziehen in die Kurve hineinzoomen und per Klick den Cursor setzen. Bei vielen eng liegenden Messpunkten sind nur die Linien sichtbar; einzelne Punktmarker erscheinen beim Vergrößern. Das verändert weder die aufgenommenen Daten noch die Bewertung. In der Doppelplatzansicht hat jeder Platz seine eigene Live-Kurve. Eigene HTML-Werkeransichten können eine andere Darstellung verwenden.
+
 ## Werkerabbruch
 
 ### ESC-Taste

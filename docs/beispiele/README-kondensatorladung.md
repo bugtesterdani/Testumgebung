@@ -42,7 +42,7 @@ Der Kondensator hat **0,1 F (100.000 µF)** und startet entladen. Das Netzteil a
 
 Bei idealer Konstantstromladung steigt die Spannung linear. Nach Erreichen des Spannungslimits bleibt sie konstant. Eine exponentielle RC-Ladekurve würde ein anderes Modell, etwa eine Spannungsquelle mit Serienwiderstand, erfordern.
 
-Die Aufzeichnung wird zuerst vorbereitet. Unmittelbar danach schaltet der Ablauf das Netzteil ein; dieser Punkt ist die Modellzeit **t = 0**. Der erste Messpunkt folgt ohne Warteblock. Danach werden alle **200 ms** Punkte aufgenommen, insgesamt **41 Punkte einschließlich 0 und 8 s**. Die manuell gesetzte Zeitachse bezeichnet die Modellzeit. Tatsächliche Ablaufzeiten können durch Bedienoberfläche oder Debugger länger werden; dies ist kein Beispiel für eine hardwareseitig synchronisierte Erfassung.
+Die Aufzeichnung wird zuerst vorbereitet. Unmittelbar danach schaltet der Ablauf das Netzteil ein; dieser Punkt ist die Modellzeit **t = 0**. Der erste Messpunkt folgt ohne Warteblock. Danach werden alle **200 ms** Punkte aufgenommen, insgesamt **41 Punkte einschließlich 0 und 8 s**. Die native Kurve wird regulär im konfigurierten Anzeigeintervall aktualisiert (500 ms Standard), nicht für jeden erfassten Punkt. Mit Zoom lassen sich einzelne Messpunktmarker betrachten; das Ergebnis enthält alle 41 Messpunkte. Die manuell gesetzte Zeitachse bezeichnet die Modellzeit. Tatsächliche Ablaufzeiten können durch Bedienoberfläche oder Debugger länger werden; dies ist kein Beispiel für eine hardwareseitig synchronisierte Erfassung.
 
 ## Bewertung
 
