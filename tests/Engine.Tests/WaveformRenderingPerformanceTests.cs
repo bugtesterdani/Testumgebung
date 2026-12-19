@@ -28,7 +28,8 @@ public sealed class WaveformRenderingPerformanceTests
     {
         var plot = new WaveformPlotViewModel();
         var decodes = 0;
-        plot.DecodeTraceMetadata = quality => { decodes++; return EnvelopeTraceMetadata.Decode(quality); };
+        Func<string?, EnvelopeTraceMetadata?> decoder = quality => { decodes++; return EnvelopeTraceMetadata.Decode(quality); };
+        typeof(WaveformPlotViewModel).GetProperty("DecodeTraceMetadata", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(plot, decoder);
         plot.SetData(Data(4000));
         Assert.Equal(5, decodes);
         var panes = plot.Panes.ToArray();
