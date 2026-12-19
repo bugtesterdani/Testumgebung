@@ -49,7 +49,9 @@ internal sealed class StepContext(
     }
     public Testumgebung.Domain.Curves.EnvelopeRecordings Recordings => run.Recordings;
     public bool IsOperatorAborted => run.OperatorAborted;
-    public void ReportTrace(WaveformSet data) => run.Emit(new TraceUpdated(data) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration });
+    public void ReportTrace(WaveformSet data) => ReportTraceCore(data, null);
+    public void ReportTrace(WaveformSet data, bool hasEnvelopeViolation) => ReportTraceCore(data, hasEnvelopeViolation);
+    private void ReportTraceCore(WaveformSet data, bool? hasEnvelopeViolation) => run.Emit(new TraceUpdated(data) { Time = run.Clock.Now, RunId = run.RunId, NodeId = step.Id, Path = path, Iteration = iteration, HasEnvelopeViolation = hasEnvelopeViolation });
     public string RunId => run.RunId;
     public IReadOnlyList<Testumgebung.Domain.Code.ManagedAssembly> ManagedAssemblies => run.Definition.Assemblies;
     public string StepId => step.Id;

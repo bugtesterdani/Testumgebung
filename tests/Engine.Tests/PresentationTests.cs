@@ -10,14 +10,27 @@ using Testumgebung.Presentation.ViewModels;
 namespace Testumgebung.Engine.Tests;
 
 /// <summary>UI-Thread-Ersatz: Aktionen werden gesammelt und vom Test „gepumpt“ (wie der WPF-Dispatcher).</summary>
-internal sealed class QueueDispatcher : IUiDispatcher
+internal sealed class QueueDispatcher(IClock? delayClock = null) : IUiDispatcher
 {
     private readonly ConcurrentQueue<Action> _queue = new();
+    private readonly ConcurrentQueue<(DateTimeOffset Due, Action Work)> _delayed = new();
 
     public void Post(Action action) => _queue.Enqueue(action);
 
+    public void PostBackground(Action action, TimeSpan delay)
+    {
+        if (delayClock is null) Post(action);
+        else _delayed.Enqueue((delayClock.Now + delay, action));
+    }
+
     public void Pump()
     {
+        var pending = _delayed.Count;
+        for (var i = 0; i < pending && _delayed.TryDequeue(out var item); i++)
+        {
+            if (item.Due <= delayClock!.Now) Post(item.Work);
+            else _delayed.Enqueue(item);
+        }
         while (_queue.TryDequeue(out var a)) a();
     }
 
@@ -272,6 +285,18 @@ public class StationViewModelTests
         Assert.True(s.AbortCommand.CanExecute(null));
         Assert.Equal(9, s.Overview.Count);
 
+        var curveObserved = false;
+        s.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName != nameof(StationViewModel.LiveWaveformTitle) || !s.HasLiveWaveform) return;
+            // Observe the completed curve before the next DUT-start event clears the plot.
+            Assert.StartsWith("Netzkurven aufnehmen", s.LiveWaveformTitle);
+            Assert.Equal(["Spannung_L1", "Spannung_L2", "Spannung_L3"], s.LiveWaveform.Channels.Select(c => c.Id));
+            Assert.All(s.LiveWaveform.Channels, c => Assert.StartsWith("229.8", c.RmsText));
+            s.LiveWaveform.SetCursorAtX(125);
+            Assert.Equal("325 V", s.LiveWaveform.Channels[0].CursorText);
+            curveObserved = true;
+        };
         await CompleteDut(ui, s, "SN-10482");
         await ui.Until(() => s.Protocol.Any(p => p.Text.Contains("SN-10482 abgeschlossen")), "Prüfling abgeschlossen");
 
@@ -281,18 +306,14 @@ public class StationViewModelTests
         Assert.Contains(s.Protocol, p => p.Text == "Messung Spannung" && p.Kind == ProtocolKind.Measure && p.Unit == "V" && p.Limits == "220 – 240" && p.Rating == ResultRating.Pass);
         Assert.Contains(s.Protocol, p => p.Text == "Gehäusetemperatur erfassen" && p.Value == "22,5" && p.Unit == "°C");
         Assert.Contains(s.Protocol, p => p.Text == "Messung unter Last" && p.Iteration == "3");
-        // Kurvenanzeige der Werkeransicht: L1–L3 der Aufnahme, Effektivwerte (Rückmessung der Ausgabekurve AC_Profil: 325 V Scheitel)
-        Assert.True(s.HasLiveWaveform);
-        Assert.StartsWith("Netzkurven aufnehmen", s.LiveWaveformTitle);
-        Assert.Equal(["Spannung_L1", "Spannung_L2", "Spannung_L3"], s.LiveWaveform.Channels.Select(c => c.Id));
-        Assert.All(s.LiveWaveform.Channels, c => Assert.StartsWith("229.8", c.RmsText));
-        s.LiveWaveform.SetCursorAtX(125);                                        // 5 ms: Scheitel L1
-        Assert.Equal("325 V", s.LiveWaveform.Channels[0].CursorText);
+        Assert.True(curveObserved);
 
         // Zweiter Durchlauf beginnt, Übersicht zurückgesetzt
         await ui.Until(() => s.DutCount == 2 && s.ActiveContent is { IsAwaiting: true }, "zweiter Durchlauf");
         Assert.StartsWith("Durchlauf 2 • Schritt 1 von 9", s.ProgressText);
         Assert.Equal("Wartet auf Werker", s.StatusText);
+        Assert.False(s.HasLiveWaveform);
+        Assert.False(s.LiveWaveform.HasData);
 
         // Werkerabbruch während der Eingabe
         s.AbortCommand.Execute(null);

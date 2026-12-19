@@ -456,6 +456,7 @@ public sealed partial class StationViewModel
         foreach (var safeProblem in safeProblems)
             AddProtocol(new ProtocolEntry(DateTimeOffset.Now, ProtocolKind.Error, "Sicherer Zustand", "—", "", "", ResultRating.Error, safeProblem));
         if (safeProblems.Count > 0) Error = "Sicherer Zustand nicht für alle Geräte bestätigt – Geräte prüfen: " + string.Join(" ", safeProblems);
+        FlushLiveTrace();
         ResetHtmlViews();
         LastStatus = status;
         State = EngineState.Completed;
@@ -543,8 +544,7 @@ public sealed partial class StationViewModel
     {
         _liveResults.Clear();
         LiveOutputs.Clear();
-        LiveWaveform.Clear();
-        LiveWaveformTitle = null;
+        ResetLiveTrace();
         Overview.Clear();
         _overviewByNode.Clear();
         ExitSequence.Clear();

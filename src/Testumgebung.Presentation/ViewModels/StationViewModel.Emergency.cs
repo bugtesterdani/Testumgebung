@@ -68,6 +68,7 @@ public sealed partial class StationViewModel
         {
             if (!ReferenceEquals(_displayedEmergency, cause))
             {
+                FlushLiveTrace();
                 _displayedEmergency = cause;
                 EmergencyReason = "";
                 _eventPump?.Dispose();

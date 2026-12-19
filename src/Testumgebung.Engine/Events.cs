@@ -125,6 +125,7 @@ public sealed record NodeSkipped(string Reason) : NodeEvent;
 /// <summary>Transient plot snapshot, excluded from retained history and result storage.</summary>
 public sealed record TraceUpdated(WaveformSet Data) : EngineEvent
 {
+    public bool? HasEnvelopeViolation { get; init; }
     public string? NodeId { get; init; }
     public string? Path { get; init; }
     public int Iteration { get; init; }

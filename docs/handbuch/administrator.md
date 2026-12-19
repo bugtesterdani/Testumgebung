@@ -11,7 +11,7 @@ Installation, Ablageorte und Rechte: `docs/installation.md`.
    (Datei fehlt = Entwicklungsmodus) – für den Pilot immer eine Zugangsdatei anlegen.
 4. **Prüfplatzkonfiguration**: Anzahl Prüfplätze, Geräte (Adapter, Modell, Ressource, Zeitlimit, Optionen), Zuordnung
    abstrakter Namen zu Gerät/Kanal, gemeinsame Geräte nur mit Reservierung. **Gerät testen** und **Geräte suchen**
-   (VISA/DAQmx). Geräteliste: `docs/geraete.md`.
+   (VISA/DAQmx). Geräteliste: `docs/geraete.md`. Unter **Einstellungen → Anzeige · Live-Kurve** gilt PC-weit `Anzeige.KurveAktualisierungMs` (Standard 500 ms, erlaubt 100–5000 ms). Kleinere Werte belasten die Oberfläche stärker. Die erste Kurve, die erste Grenzverletzung und der Endstand erscheinen sofort; Ergebnisdaten, Bewertung und Aufzeichnung werden nicht gedrosselt.
 5. **Auswahl & Auftrag** je Prüfplatz, falls Prüflinge über Kennung/Auftrag zugeordnet werden.
 6. **Verwaltung → Datenbank** (je Windows-Benutzer): Ergebnisordner, Datenbank (Verbindungstest, Vertragsprüfung) und Outbox. Unter **Verwaltung → Meldewege** MQTT, HTTP-Webhook und OPC UA konfigurieren.
 7. **Verwaltung → Sicherung → Systemprüfung** (mit „Reale Geräte ansprechen“) – keine Fehler mehr.

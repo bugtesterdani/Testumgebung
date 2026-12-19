@@ -91,18 +91,18 @@ public sealed partial class StationViewModel
         switch (engineEvent)
         {
             case TraceUpdated trace:
-                LastHtmlTrace = trace.Data;
-                LiveWaveform.SetData(trace.Data);
-                LiveWaveformTitle = LiveWaveform.HasEnvelopeViolation ? "Messwertverlauf · FAIL festgestellt · Aufnahme läuft" : "Messwertverlauf · Aufnahme läuft";
+                ReceiveLiveTrace(trace);
                 break;
             case StateChanged stateChanged:
                 HandleStateChanged(stateChanged);
                 break;
             case DutRunStarted dutRunStarted:
                 LastHtmlTrace = null;
+                ResetLiveTrace();
                 HandleDutRunStarted(dutRunStarted);
                 break;
             case StepStarted st:
+                BeginTraceStep(st);
                 HandleStepStarted(st);
                 break;
             case StepCompleted sc:
@@ -144,6 +144,7 @@ public sealed partial class StationViewModel
 
     private void HandleStateChanged(StateChanged stateChanged)
     {
+        if (stateChanged.State is EngineState.Completed or EngineState.Finalizing) FlushLiveTrace();
         State = stateChanged.State;
         UpdateStatus();
     }
@@ -273,6 +274,7 @@ public sealed partial class StationViewModel
 
     private void HandleOperatorAbortRequested(OperatorAbortRequested operatorAbortRequested)
     {
+        FlushLiveTrace();
         AbortCount = operatorAbortRequested.Number;
         DutWerror = true;
         Hint = operatorAbortRequested.Number == 1
@@ -318,6 +320,7 @@ public sealed partial class StationViewModel
 
     private void HandleDutRunCompleted(DutRunCompleted dc)
     {
+        FlushLiveTrace();
         Selection.RecordDut(dc);
         DutRating = dc.Status.Rating;
         DutWerror = dc.Status.OperatorAbort;
@@ -328,7 +331,7 @@ public sealed partial class StationViewModel
 
     private void OnStepCompleted(StepCompleted sc)
     {
-        UpdateLiveWaveform(sc);
+        FinishTraceStep(sc);
         if (_overviewByNode.TryGetValue(sc.NodeId, out var item))
         {
             var current = sc.GroupScopeId.Length > 0 ? _liveResults.ForNode(item.NodeId) : null;
@@ -348,15 +351,6 @@ public sealed partial class StationViewModel
         }
 
         DisplayStepResult(sc, value);
-    }
-
-    private void UpdateLiveWaveform(StepCompleted sc)
-    {
-        if (sc.Value is WaveformSet { Channels.Count: > 0 } waves)
-        {
-            LiveWaveform.SetData(waves);
-            LiveWaveformTitle = $"{Last(sc.Path)} · {sc.Time.ToLocalTime():HH:mm:ss} · {waves}";
-        }
     }
 
     private void UpdateRunIdentifiers(StepCompleted sc)

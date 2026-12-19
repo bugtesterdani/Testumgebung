@@ -535,9 +535,10 @@ public sealed class EnvelopeTraceTests
             Block(BlockCatalog.Operator, "wait2", ("Art", "Anweisung"), ("Text", "Fertig"), ("Warten", "true")),
             Block(TraceBlocks.Stop, "stop"));
         var definition = Test(loop); definition.Curves.Add(Band()); var project = new TestProject(definition);
-        var ui = new QueueDispatcher();
-        var first = new StationViewModel("A", () => project, new Testumgebung.Hardware.ResourceManager(), ui);
-        var second = new StationViewModel("B", () => project, new Testumgebung.Hardware.ResourceManager(), ui);
+        var clock = SystemClock.Instance;
+        var ui = new QueueDispatcher(clock);
+        var first = new StationViewModel("A", () => project, new Testumgebung.Hardware.ResourceManager(), ui, clock: clock);
+        var second = new StationViewModel("B", () => project, new Testumgebung.Hardware.ResourceManager(), ui, clock: clock);
         var run1 = first.StartSimulationAsync(); var run2 = second.StartSimulationAsync();
         try
         {
@@ -546,7 +547,8 @@ public sealed class EnvelopeTraceTests
             Assert.Single(first.LiveWaveform.SampleMarkers); Assert.Single(second.LiveWaveform.SampleMarkers);
             Assert.Contains("Aufnahme läuft", first.LiveWaveformTitle); Assert.False(run1.IsCompleted);
             first.ActiveContent!.ConfirmCommand.Execute(null);
-            await ui.Until(() => first.LiveWaveform.SampleMarkers.Count == 2 && first.ActiveContent is { IsAwaiting: true }, "second live point");
+            await ui.Until(() => first.LastHtmlTrace?.Channels[0].Count >= 2 && first.ActiveContent is { IsAwaiting: true }, "second sample received");
+            await ui.Until(() => first.LiveWaveform.SampleMarkers.Count == 2, "second live point");
             Assert.Single(second.LiveWaveform.SampleMarkers); Assert.False(run2.IsCompleted);
             first.ActiveContent!.ConfirmCommand.Execute(null);
             await ui.Until(() => run1.IsCompleted, "first recording completed"); await run1;

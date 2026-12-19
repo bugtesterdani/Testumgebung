@@ -49,6 +49,10 @@
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12"
                             DataContext="{Binding DataContext.StationsPage, RelativeSource={RelativeSource AncestorType=UserControl}}">
                         <StackPanel IsEnabled="{Binding DataContext.CanManage, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="Anzeige · Live-Kurve" />
+                            <TextBlock Style="{StaticResource Label}" Text="Kurvenaktualisierung [ms] (100 bis 5000)" />
+                            <TextBox Text="{Binding CurveUpdateMs, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Kurvenaktualisierung" Margin="0,0,0,8" />
+                            <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,12" Text="Standard 500 ms. Kleinere Werte belasten die Oberfläche stärker. Erste Kurve, Grenzverletzung und Endstand werden sofort angezeigt." />
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Sicherheit · Schleifenwächter" />
                             <CheckBox Content="Wiederholungen ohne Fortschritt überwachen" IsChecked="{Binding WatchdogEnabled}" Margin="0,0,0,8" />
                             <TextBlock Style="{StaticResource Label}" Text="Aufeinanderfolgende Runden ohne Fortschritt (10 bis 1.000.000)" />

@@ -287,7 +287,7 @@ internal sealed class TimedTraceAction : IStepAction
                 if ((requested - started).TotalSeconds - time > _settings.MaxGap) throw new TimeoutException("Abfragetakt zu stark überschritten.");
                 var preview = await _reader.AppendAsync(ctx, _settings.Name, time, _settings.MaxGap).ConfigureAwait(false);
                 ctx.ReportProgress();
-                if (preview is not null) ctx.ReportTrace(preview.Data);
+                if (preview is not null) ctx.ReportTrace(preview.Data, preview.Channels.Any(channel => channel.Violations.Length > 0));
                 if (ctx.Recordings.IsEnded(ctx.ProcessOwner, _settings.Name)) break;
                 time = Math.Min(_duration, Math.Max(time + _interval, (ctx.Clock.Now - started).TotalSeconds));
             }
