@@ -87,7 +87,7 @@ internal static class BrokerSetup
 
         // Validate existing service and certificate trust before changing the protected files.
         if (existingService) ValidateServicePath();
-        var standaloneReader = request.AsService ? null : ResolveAccount(request.Account);
+        var standaloneReader = request.AsService ? null : BrokerAccount.Resolve(request.Account);
         EnsureTrust(tls, request.TrustLocalhost);
         using var installedTls = InstallCertificate(request.Tls, tls);
         using var installedApp = request.App is null ? null : InstallCertificate(request.App, app!);
@@ -257,15 +257,6 @@ internal static class BrokerSetup
         var bytes = Encoding.UTF8.GetBytes(request.Secret);
         try { WriteProtected("client-secret.dpapi", ProtectedData.Protect(bytes, null, DataProtectionScope.LocalMachine), reader); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
-    }
-
-    private static SecurityIdentifier ResolveAccount(string account)
-    {
-        var sid = (SecurityIdentifier)new NTAccount(account).Translate(typeof(SecurityIdentifier));
-        using var current = WindowsIdentity.GetCurrent();
-        if (sid == Admin || sid == SystemSid || sid == current.User)
-            throw new InvalidOperationException("Ein separates Standardkonto ist erforderlich, nicht das administrierende Konto.");
-        return sid;
     }
 
     internal static bool ServiceExists()

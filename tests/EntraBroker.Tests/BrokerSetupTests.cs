@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Security.Principal;
 using System.Text.Json;
 using Xunit;
 
@@ -11,6 +12,28 @@ public sealed class BrokerSetupTests
     private static SetupRequest Request(bool asService = true) => new(
         "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "11111111-2222-3333-4444-555555555555",
         "https://localhost:5001/Anmeldung", Empty, Empty, "secret-not-for-config", false, asService, true, "Machine\\Broker");
+
+    [Theory]
+    [InlineData(WellKnownSidType.BuiltinUsersSid)]
+    [InlineData(WellKnownSidType.BuiltinAdministratorsSid)]
+    [InlineData(WellKnownSidType.AuthenticatedUserSid)]
+    [InlineData(WellKnownSidType.WorldSid)]
+    public void Standalone_never_accepts_group_identities(WellKnownSidType type)
+    {
+        var sid = new SecurityIdentifier(type, null);
+        var account = (NTAccount)sid.Translate(typeof(NTAccount));
+        Assert.Throws<InvalidOperationException>(() => BrokerAccount.LookupUser(sid));
+        Assert.Throws<InvalidOperationException>(() => BrokerAccount.Resolve(account.Value));
+    }
+
+    [Fact]
+    public void Standalone_rejects_the_current_account_and_system_identities()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        Assert.Throws<InvalidOperationException>(() => BrokerAccount.Resolve(identity.Name));
+        var system = (NTAccount)new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null).Translate(typeof(NTAccount));
+        Assert.Throws<InvalidOperationException>(() => BrokerAccount.Resolve(system.Value));
+    }
 
     [Fact]
     public void Configuration_contains_only_canonical_ids_callback_and_fingerprints()
