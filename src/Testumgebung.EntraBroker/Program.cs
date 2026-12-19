@@ -13,11 +13,17 @@ const string attemptItem = "tu_attempt";
 var standalone = args is ["--standalone"];
 if (args is ["--help"])
 {
+    Console.WriteLine("Testumgebung.EntraBroker --setup");
     Console.WriteLine("Testumgebung.EntraBroker --standalone");
     Console.WriteLine("Als separate Anwendung unter dem vorgesehenen Windows-Konto starten. Ohne Argument startet der Windows-Dienst.");
     return;
 }
-if ((!standalone && args.Length != 0) || (!standalone && !WindowsServiceHelpers.IsWindowsService()))
+if (args is ["--setup"] || (args.Length == 0 && !WindowsServiceHelpers.IsWindowsService()))
+{
+    BrokerSetupWindow.Run();
+    return;
+}
+if (!standalone && args.Length != 0)
 {
     Console.Error.WriteLine("Über die Windows-Dienstverwaltung starten oder --standalone verwenden. Hilfe: --help");
     Environment.ExitCode = 2;
