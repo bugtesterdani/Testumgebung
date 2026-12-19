@@ -31,6 +31,14 @@ public sealed class BrokerSetupTests
         Assert.Throws<ArgumentException>(() => BrokerSetup.ValidateRequest(Request(false) with { Account = "" }));
     }
 
+    [Fact]
+    public void Packaged_setup_only_supports_standalone_with_separate_account()
+    {
+        BrokerSetup.ValidateRequest(Request(false) with { Packaged = true });
+        Assert.Throws<ArgumentException>(() => BrokerSetup.ValidateRequest(Request() with { Packaged = true }));
+        Assert.Throws<ArgumentException>(() => BrokerSetup.ValidateRequest(Request(false) with { Packaged = true, Account = "" }));
+    }
+
     [Theory]
     [InlineData("localhost", true)]
     [InlineData("wrong.example.test", false)]

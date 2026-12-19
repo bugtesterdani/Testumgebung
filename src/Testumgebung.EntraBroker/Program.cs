@@ -14,13 +14,14 @@ var standalone = args is ["--standalone"];
 if (args is ["--help"])
 {
     Console.WriteLine("Testumgebung.EntraBroker --setup");
+    Console.WriteLine("Testumgebung.EntraBroker --setup-msix");
     Console.WriteLine("Testumgebung.EntraBroker --standalone");
     Console.WriteLine("Als separate Anwendung unter dem vorgesehenen Windows-Konto starten. Ohne Argument startet der Windows-Dienst.");
     return;
 }
-if (args is ["--setup"] || (args.Length == 0 && !WindowsServiceHelpers.IsWindowsService()))
+if (args is ["--setup"] or ["--setup-msix"] || (args.Length == 0 && !WindowsServiceHelpers.IsWindowsService()))
 {
-    BrokerSetupWindow.Run();
+    BrokerSetupWindow.Run(args is ["--setup-msix"]);
     return;
 }
 if (!standalone && args.Length != 0)

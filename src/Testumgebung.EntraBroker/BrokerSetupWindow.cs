@@ -23,7 +23,9 @@ internal sealed class BrokerSetupWindow : Form
     private readonly TextBox _result = new() { ReadOnly = true };
     private readonly Button _start = new() { Text = "Dienst jetzt starten", AutoSize = true, Enabled = false };
 
-    internal static void Run()
+    private readonly bool _packaged;
+
+    internal static void Run(bool packaged)
     {
         try { BrokerSetup.RequireAdministrator(); }
         catch (InvalidOperationException)
@@ -36,7 +38,7 @@ internal sealed class BrokerSetupWindow : Form
             }
             try
             {
-                using var process = Process.Start(new ProcessStartInfo(executable, "--setup") { UseShellExecute = true, Verb = "runas" });
+                using var process = Process.Start(new ProcessStartInfo(executable, packaged ? "--setup-msix" : "--setup") { UseShellExecute = true, Verb = "runas" });
             }
             catch (Win32Exception ex) { Console.Error.WriteLine("Einrichtung nicht gestartet: " + ex.Message); }
             return;
@@ -47,7 +49,7 @@ internal sealed class BrokerSetupWindow : Form
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            using var window = new BrokerSetupWindow();
+            using var window = new BrokerSetupWindow(packaged);
             Application.Run(window);
         });
         thread.SetApartmentState(ApartmentState.STA);
@@ -55,8 +57,9 @@ internal sealed class BrokerSetupWindow : Form
         thread.Join();
     }
 
-    private BrokerSetupWindow()
+    private BrokerSetupWindow(bool packaged)
     {
+        _packaged = packaged;
         Text = "Testumgebung – Entra-Anmeldedienst einrichten";
         Width = 900; Height = 820;
         MinimumSize = new Size(720, 600);
@@ -82,7 +85,13 @@ internal sealed class BrokerSetupWindow : Form
         buttons.Controls.AddRange([apply, _start, copy]);
         Add(table, buttons);
         AddField(table, "SHA-256 für die Testumgebung (Zugang und Rechte)", _result);
-        _service.Checked = BrokerSetup.ServiceExists();
+        _service.Checked = !_packaged && BrokerSetup.ServiceExists();
+        _service.Enabled = !_packaged;
+        if (_packaged)
+        {
+            _service.Text = "Windows-Dienst: separates Broker-ZIP verwenden";
+            _start.Visible = false;
+        }
         _service.CheckedChanged += (_, _) => UpdateMode();
         _useSecret.CheckedChanged += (_, _) => UpdateMode();
         LoadExisting();
@@ -133,18 +142,18 @@ internal sealed class BrokerSetupWindow : Form
 
     private void ApplySetup()
     {
-        if (MessageBox.Show(this, "Broker-Dateien und geschützte Konfiguration in den festen Windows-Ordnern einrichten bzw. aktualisieren?" +
+        if (MessageBox.Show(this, (_packaged ? "Geschützte Broker-Konfiguration für den MSIX-Standalone-Betrieb einrichten bzw. aktualisieren?" : "Broker-Dateien und geschützte Konfiguration in den festen Windows-Ordnern einrichten bzw. aktualisieren?") +
                 (_trust.Checked ? "\nDas ausgewählte selbstsignierte localhost-Zertifikat darf ausdrücklich dem Computerkonto als vertrauenswürdig hinzugefügt werden." : ""),
                 Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) != DialogResult.OK) return;
         try
         {
             UseWaitCursor = true;
             var request = new SetupRequest(_tenant.Text.Trim(), _client.Text.Trim(), _callback.Text.Trim(), _tls.Choice,
-                _useSecret.Checked ? null : _app.Choice, _secret.Text, _trust.Checked, _service.Checked, _automatic.Checked, _account.Text.Trim());
+                _useSecret.Checked ? null : _app.Choice, _secret.Text, _trust.Checked, _service.Checked, _automatic.Checked, _account.Text.Trim(), _packaged);
             _result.Text = BrokerSetup.Apply(request);
             _start.Enabled = _service.Checked;
             MessageBox.Show(this, "Einrichtung abgeschlossen. TLS-Fingerabdruck in der Testumgebung hinterlegen. " +
-                (_service.Checked ? "Dienst bei Bedarf jetzt starten." : "Broker unter dem angegebenen Standardkonto aus dem Installationsordner mit --standalone starten."),
+                (_service.Checked ? "Dienst bei Bedarf jetzt starten." : _packaged ? "MSIX unter dem angegebenen Standardkonto installieren und den Startmenüeintrag Entra-Broker starten verwenden." : "Broker unter dem angegebenen Standardkonto aus dem Installationsordner mit --standalone starten."),
                 Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, "Einrichtung nicht abgeschlossen", MessageBoxButtons.OK, MessageBoxIcon.Error); }

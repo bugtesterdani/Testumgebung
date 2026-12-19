@@ -47,3 +47,7 @@ Prüfsummen zum Download. In der Anwendung öffnet **Lizenzen & Quellen** jederz
 die Hinweise und den Ordner mit Originaltexten und passenden Toolchain-Quellen.
 Details: [Öffentliche Veröffentlichung](oeffentliche-veroeffentlichung.md).
 
+
+## Entra-Broker-Paket
+
+Die Release-Pipeline erzeugt zusätzlich `Testumgebung-EntraBroker_<Version>_x64.msixbundle` mit eigener Paketidentität und demselben Codesignaturzertifikat wie die Hauptanwendung sowie das Broker-ZIP für den Dienstbetrieb. Beide stehen in der gemeinsamen Prüfsummenliste. Lokal nach dem Hauptbundle: `pwsh -File build/publish-entra-broker.ps1 -Version <Version> -CreateMsix` (für ein abweichendes Codesignaturzertifikat zusätzlich `-CertificatePath` und `TESTUMGEBUNG_SIGN_PASSWORD`). Einzelheiten zur Administration und den Betriebsarten: [Entra-Anmeldedienst](entra-dienst.md).

@@ -16,7 +16,7 @@ internal sealed record CertificateChoice(string Fingerprint, string File, string
 }
 internal sealed record SetupRequest(string TenantId, string ClientId, string Callback,
     CertificateChoice Tls, CertificateChoice? App, string Secret, bool TrustLocalhost,
-    bool AsService, bool StartAutomatically, string Account);
+    bool AsService, bool StartAutomatically, string Account, bool Packaged = false);
 
 internal static class BrokerSetup
 {
@@ -40,6 +40,8 @@ internal static class BrokerSetup
             throw new ArgumentException("Mandanten-ID und Anwendungs-ID müssen GUIDs sein.");
         if (!EntraBrokerProtocol.IsCallback(request.Callback))
             throw new ArgumentException("Die Rückrufadresse muss die registrierte HTTPS-Adresse localhost:5001 sein.");
+        if (request.Packaged && request.AsService)
+            throw new ArgumentException("Für die Dienstregistrierung bitte das separate Broker-ZIP verwenden.");
         if (!request.AsService && string.IsNullOrWhiteSpace(request.Account))
             throw new ArgumentException("Für den Betrieb ohne Dienst ein separates Windows-Standardkonto angeben.");
     }
@@ -92,7 +94,7 @@ internal static class BrokerSetup
         var reader = standaloneReader ?? EnsureService();
         GrantKeyRead(installedTls, reader);
         if (installedApp is not null) GrantKeyRead(installedApp, reader);
-        InstallProgram(reader);
+        if (!request.Packaged) InstallProgram(reader);
         ProtectDirectory(ConfigDirectory, reader);
         WriteSecret(request, reader, installedApp is null);
         var fingerprint = installedTls.GetCertHashString(HashAlgorithmName.SHA256);

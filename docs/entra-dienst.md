@@ -11,7 +11,21 @@ Die separate Lösung `Testumgebung.EntraBroker.slnx` enthält die separat baubar
 
 ## Offizieller Download
 
-Im GitHub-Release das MSIX für die Testumgebung und das separate ZIP Testumgebung-EntraBroker-<Version>-win-x64.zip herunterladen. Die mitgelieferte SHA-256-Datei gilt für das ZIP. Wer die Anwendung aus dem Quellcode bauen möchte, verwendet die separate Lösung.
+Im GitHub-Release stehen das MSIXBundle der Hauptanwendung und zwei gleichversionierte Broker-Pakete bereit:
+
+- `Testumgebung-EntraBroker_<Version>_x64.msixbundle`: signiertes eigenständiges Windows-Paket für den Standalone-Betrieb. Es verwendet denselben Publisher und dasselbe Codesignaturzertifikat (`Testumgebung-Signer.cer`) wie die Hauptanwendung, aber eine eigene Paketidentität.
+- `Testumgebung-EntraBroker-<Version>-win-x64.zip`: für die optionale Windows-Dienstregistrierung mit eigenem virtuellen Dienstkonto oder die bisherige manuelle Standalone-Installation.
+
+Die Prüfsummen stehen in `SHA256SUMS.txt`; für das ZIP gibt es zusätzlich eine eigene SHA-256-Datei. Wer die Anwendung aus dem Quellcode bauen möchte, verwendet die separate Lösung. Das Signierzertifikat ersetzt weder das HTTPS- noch das Entra-App-Zertifikat.
+
+### MSIXBundle installieren und einrichten
+
+1. Dem vorhandenen öffentlichen Codesignaturzertifikat auf dem Prüfplatz vertrauen, sofern nicht bereits für die Hauptanwendung erfolgt. Das Broker-MSIXBundle im administrierenden Windows-Konto installieren. Die oben genannten .NET-Runtimes bleiben erforderlich.
+2. Im Startmenü **Testumgebung – Entra-Broker einrichten** öffnen und die administrative Bestätigung erteilen. Mandant, Anwendung, Zertifikate bzw. Client-Secret und das vorhandene separate Windows-Standardkonto auswählen wie unten beschrieben. Die MSIX-Einrichtung schreibt nur die rechnerweite geschützte Konfiguration und Schlüsselrechte; die Programmdateien bleiben in der Windows-Paketverwaltung. Die Dienstoption ist hier nicht verfügbar.
+3. Das gleiche Broker-MSIXBundle auch unter dem vorgesehenen Standardkonto installieren bzw. durch die IT für dieses Konto bereitstellen. Unter diesem Konto **Testumgebung – Entra-Broker starten** im Startmenü wählen. Nicht als Administrator und nicht als Werker starten.
+4. Für Updates eine höhere Version mit derselben Paketidentität installieren; bei der Versionierung beide Konten aktualisieren. Vor dem Wechsel zwischen ZIP-Dienst und MSIX den bisherigen Broker stoppen; einen vorhandenen Dienst muss die IT vor dem Wechsel entfernen. Port 5001 darf nur einmal belegt sein.
+
+Die Paketdeinstallation entfernt die jeweilige App-Registrierung, nicht die bewusst rechnerweit abgelegte Konfiguration, Zertifikate oder erteilte Schlüsselrechte. Diese bei endgültiger Außerbetriebnahme durch die IT prüfen und gezielt entfernen.
 
 ## Separat bauen
 
@@ -24,7 +38,7 @@ dotnet publish src/Testumgebung.EntraBroker/Testumgebung.EntraBroker.csproj -c R
 
 Für die Ausführung gibt es zwei Möglichkeiten. Eine separat gestartete Anwendung braucht keinen Eintrag in der Windows-Dienstverwaltung. Beide Modi verwenden denselben Publish-Build und dieselbe Verbindung zur Desktop-App. Pro Prüfplatz kann nur einer der Modi Port 5001 belegen.
 
-## Grafische Einrichtung (empfohlen)
+## Grafische Einrichtung aus ZIP (auch als Dienst)
 
 Das verifizierte Release-ZIP in einen nur für die IT änderbaren lokalen Ordner entpacken. `Testumgebung.EntraBroker.exe --setup` (oder Doppelklick ohne Argument bei manuellem Start) öffnet den Einrichtungsassistenten. Die Einrichtung fordert Administratorrechte an; der spätere Broker läuft weiterhin unter einem eigenen Dienst- bzw. Standardkonto ohne Administratorrechte.
 
