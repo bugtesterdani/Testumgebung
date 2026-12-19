@@ -19,7 +19,39 @@ public partial class WaveformPlot : UserControl
 
     private Point? _start;
 
-    public WaveformPlot() => InitializeComponent();
+    private WaveformPlotViewModel? _registeredVm;
+    private Window? _hostWindow;
+
+    public WaveformPlot()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => TrackPresentation();
+        Unloaded += (_, _) => DetachPresentation();
+        DataContextChanged += (_, _) => { if (IsLoaded) TrackPresentation(); };
+        IsVisibleChanged += (_, _) => UpdatePresentation();
+    }
+
+    private void TrackPresentation()
+    {
+        DetachPresentation();
+        _registeredVm = Vm;
+        _hostWindow = Window.GetWindow(this);
+        if (_hostWindow is not null) _hostWindow.StateChanged += OnWindowStateChanged;
+        UpdatePresentation();
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs args) => UpdatePresentation();
+
+    private void UpdatePresentation()
+        => _registeredVm?.SetPresentationVisible(this, IsVisible && _hostWindow?.WindowState != WindowState.Minimized);
+
+    private void DetachPresentation()
+    {
+        _registeredVm?.SetPresentationVisible(this, false);
+        _registeredVm = null;
+        if (_hostWindow is not null) _hostWindow.StateChanged -= OnWindowStateChanged;
+        _hostWindow = null;
+    }
 
     public bool ShowToolbar
     {
@@ -108,8 +140,12 @@ public partial class WaveformPlot : UserControl
             editor.MoveDrag(position.Y);
             return;
         }
+        PlotSurface.ToolTip = SuppressionTooltip(position);
         MoveGesture(position.X, eventArgs.LeftButton == MouseButtonState.Pressed);
     }
+
+    internal string? SuppressionTooltip(Point position)
+        => Vm?.SuppressionMarkers.FirstOrDefault(marker => Math.Abs(marker.X - position.X) + Math.Abs(marker.Y - position.Y) <= 7)?.Description;
 
     internal void MoveGesture(double positionX, bool pressed)
     {

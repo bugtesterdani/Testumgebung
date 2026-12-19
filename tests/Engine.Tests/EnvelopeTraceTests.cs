@@ -518,12 +518,16 @@ public sealed class EnvelopeTraceTests
         plot.SetData([new PlotSource("regular", "V", new double[] { 1, 2 })], 1, null); Assert.Empty(plot.SampleMarkers);
     }
     [Fact]
-    public void Dense_marker_display_is_bounded_but_keeps_first_and_latest_samples()
+    public void Dense_marker_display_hides_points_until_zoomed()
     {
         var recording = Start(max: 3000); var plot = new WaveformPlotViewModel();
         for (var i = 0; i <= 2500; i++) recording.Add("owner", "trace", i / 1250d, [5], Now);
         plot.SetData(recording.Stop("owner", "trace").Data);
-        Assert.Equal(1000, plot.SampleMarkers.Count); Assert.Equal(0, plot.SampleMarkers[0].X); Assert.Equal(1000, plot.SampleMarkers[^1].X);
+        Assert.Empty(plot.SampleMarkers);
+        plot.SetView(0, 0.08);
+        Assert.InRange(plot.SampleMarkers.Count, 99, 101);
+        Assert.Equal(0, plot.SampleMarkers[0].X);
+        Assert.Equal(1000, plot.SampleMarkers[^1].X, 6);
     }
     [Fact]
     public async Task Two_station_displays_update_independently_while_their_recordings_are_still_running()

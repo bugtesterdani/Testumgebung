@@ -30,12 +30,13 @@ public sealed class PlotChannel : ObservableObject
     private string _cursorText = "—";
     private string _rmsText = "—";
 
-    public PlotChannel(string id, string unit, int colorIndex, Action changed)
+    public PlotChannel(string id, string unit, int colorIndex, Action changed, bool visible = true)
     {
         Id = id;
         Unit = unit;
         ColorIndex = colorIndex;
         _changed = changed;
+        _isVisible = visible;
     }
 
     public string Id { get; }
@@ -47,6 +48,8 @@ public sealed class PlotChannel : ObservableObject
         get => _isVisible;
         set { if (SetProperty(ref _isVisible, value)) _changed(); }
     }
+
+    internal void ResetVisibility() => SetProperty(ref _isVisible, true, nameof(IsVisible));
 
     /// <summary>Wert am Cursor.</summary>
     public string CursorText
@@ -125,7 +128,7 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
     public RelayCommand PanRightCommand { get; }
     public RelayCommand ClearCursorCommand { get; }
 
-    public bool HasEnvelopeViolation => _violations.Values.Any(times => times.Length > 0);
+    public bool HasEnvelopeViolation => _deferredData is not null ? _deferredViolation : _violations.Values.Any(times => times.Length > 0);
     public bool HasData => _sources.Count > 0 && Count > 0;
     public int Count => _sources.Count == 0 ? 0 : _sources[0].Samples.Length;
 
@@ -177,6 +180,7 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
 
     public void Clear()
     {
+        if (DeferData(Clear, false)) return;
         _hasTraceData = false; _suppressedSlopes = []; ReplayWarning = ""; PartialWindowHint = "";
         OnPropertiesChanged(nameof(PartialWindowHint), nameof(HasPartialWindowHint));
         SetData([], 1, null);
@@ -186,30 +190,44 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
     /// <summary>Neue Daten. <paramref name="keepView"/> behält Zoom und Cursor, soweit noch im Bereich.</summary>
     public void SetData(IReadOnlyList<PlotSource> sources, double sampleRate, IReadOnlyList<double>? times, bool keepView = false, IReadOnlyDictionary<string, double[]>? violations = null, bool pointTrace = false, IReadOnlyDictionary<string, double[]>? sampleTimes = null, IReadOnlyList<SuppressedSlopeRow>? suppressedSlopes = null)
     {
+        if (DeferData(() => SetData(sources, sampleRate, times, keepView, violations, pointTrace, sampleTimes, suppressedSlopes), violations?.Values.Any(v => v.Length > 0) == true)) return;
         ResetPanes();
+        ApplyPlotData(sources, sampleRate, times, keepView, violations, pointTrace, sampleTimes, suppressedSlopes);
+    }
+
+    private void ApplyPlotData(IReadOnlyList<PlotSource> sources, double sampleRate, IReadOnlyList<double>? times, bool keepView, IReadOnlyDictionary<string, double[]>? violations, bool pointTrace, IReadOnlyDictionary<string, double[]>? sampleTimes, IReadOnlyList<SuppressedSlopeRow>? suppressedSlopes)
+    {
         PartialWindowHint = "";
         OnPropertiesChanged(nameof(PartialWindowHint), nameof(HasPartialWindowHint));
         var wasFullView = _viewStart == 0 && Math.Abs(_viewEnd - Duration) < 1e-9;
         _pointTrace = pointTrace;
         _suppressedSlopes = suppressedSlopes ?? [];
         _sampleTimes = sampleTimes ?? new Dictionary<string, double[]>();
-        var visible = Channels.ToDictionary(channel => channel.Id, channel => channel.IsVisible);
         _sources = sources;
         _violations = violations ?? new Dictionary<string, double[]>();
         _sampleRate = sampleRate > 0 ? sampleRate : 1;
         _times = times;
-        Channels.Clear();
-        var index = 0;
-        foreach (var plotSource in sources)
-        {
-            var ch = new PlotChannel(plotSource.Id, plotSource.Unit, index++, Render);
-            if (keepView && visible.TryGetValue(plotSource.Id, out var flag)) ch.IsVisible = flag;
-            Channels.Add(ch);
-        }
+        UpdateChannels(sources, keepView);
         RestoreView(keepView, wasFullView);
         foreach (var relayCommand in new[] { ZoomInCommand, ZoomOutCommand, ZoomAllCommand, PanLeftCommand, PanRightCommand, ClearCursorCommand })
             relayCommand.RaiseCanExecuteChanged();
         Render();
+    }
+
+    private void UpdateChannels(IReadOnlyList<PlotSource> sources, bool keepView)
+    {
+        if (Channels.Count == sources.Count && Channels.Zip(sources).All(pair => pair.First.Id == pair.Second.Id && pair.First.Unit == pair.Second.Unit))
+        {
+            if (!keepView) foreach (var channel in Channels) channel.ResetVisibility();
+            return;
+        }
+        var visible = Channels.ToDictionary(channel => channel.Id, channel => channel.IsVisible);
+        Channels.Clear();
+        for (var index = 0; index < sources.Count; index++)
+        {
+            var source = sources[index];
+            Channels.Add(new(source.Id, source.Unit, index, Render, !keepView || visible.GetValueOrDefault(source.Id, true)));
+        }
     }
 
     private void RestoreView(bool keepView, bool wasFullView)
@@ -238,7 +256,9 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
         if (end - start > durationValue) { start = 0; end = durationValue; }
         if (start < 0) { end -= start; start = 0; }
         if (end > durationValue) { start -= end - durationValue; end = durationValue; }
-        _viewStart = Math.Max(0, start);
+        var newStart = Math.Max(0, start);
+        if (_viewStart == newStart && _viewEnd == end) return;
+        _viewStart = newStart;
         _viewEnd = end;
         Render();
         SynchronizePanes(pane => pane.SetView(start, end));
@@ -334,12 +354,15 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
         }
     }
 
+    public int RenderVersion { get; private set; }
+
     private void Render()
     {
+        if (!IsPresentationVisible) { _renderPending = true; return; }
+        _renderPending = false;
         ViolationMarkers.Clear();
         SuppressionMarkers.Clear();
         SampleMarkers.Clear();
-        Series.Clear();
         YLabels.Clear();
         var visible = Channels.Where(EffectiveVisible).ToList();
         if (HasData && visible.Count > 0)
@@ -359,12 +382,15 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
 
             RenderSeries(visible);
         }
+        else Series.Clear();
         UpdateSampleMarkers();
         ShowSingleSampleMarkers();
         UpdateViolationMarkers();
         UpdateSuppressionMarkers();
         UpdateRmsLabels();
         UpdateCursor();
+        RenderVersion++;
+        OnPropertyChanged(nameof(RenderVersion));
         OnPropertiesChanged(nameof(HasData), nameof(Count), nameof(Duration), nameof(ViewStart), nameof(ViewEnd), nameof(ViewText),
             nameof(RangeText), nameof(ZeroY), nameof(ShowZero), nameof(YTopText), nameof(YMidText), nameof(YBottomText));
     }
@@ -374,6 +400,7 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
             var i0 = IndexAt(_viewStart);
             var i1 = Math.Min(Count - 1, IndexAt(_viewEnd) + 1);
             var span = Math.Max(_viewEnd - _viewStart, 1e-12);
+            var next = 0;
             foreach (var channel in visible)
             {
                 var sampleBuffer = _sources[channel.ColorIndex].Samples;
@@ -405,8 +432,21 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
                         if (highIndex != lowIndex) points.Add(new PlotPoint(X(highIndex), Y(sampleBuffer[highIndex])));
                     }
                 }
-                Series.Add(new PlotSeries(channel.Id, channel.ColorIndex, points, $"{channel.Id} [{channel.Unit}]"));
+                UpdateSeries(next++, channel, points);
             }
+            while (Series.Count > next) Series.RemoveAt(Series.Count - 1);
+    }
+
+    private void UpdateSeries(int index, PlotChannel channel, IReadOnlyList<PlotPoint> points)
+    {
+        var existing = Series.FirstOrDefault(series => series.Channel == channel.Id && series.ColorIndex == channel.ColorIndex && series.Info == $"{channel.Id} [{channel.Unit}]");
+        if (existing is null) Series.Insert(index, new(channel.Id, channel.ColorIndex, points, $"{channel.Id} [{channel.Unit}]"));
+        else
+        {
+            var previous = Series.IndexOf(existing);
+            if (previous != index) Series.Move(previous, index);
+            existing.Points = points;
+        }
     }
 
     /// <summary>Mark actual sample times, never synthetic interpolation points. Bound display work per channel.</summary>
@@ -417,12 +457,10 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
         {
             if (!_sampleTimes.TryGetValue(channel.Id, out var original)) continue;
             var times = original.Where(original2 => original2 >= _viewStart && original2 <= _viewEnd).ToArray();
-            var count = Math.Min(1000, times.Length);
-            for (var index2 = 0; index2 < count; index2++)
+            if (times.Length > PlotWidth / 6) continue;
+            foreach (var time in times)
             {
-                // Preserve first and newest points when reducing a dense marker cloud.
-                var index = times.Length <= 1000 ? index2 : (int)((long)index2 * (times.Length - 1) / (count - 1));
-                var time = times[index]; var value = ValueAt(_sources[channel.ColorIndex].Samples, time);
+                var value = ValueAt(_sources[channel.ColorIndex].Samples, time);
                 SampleMarkers.Add(new((time - _viewStart) / span * PlotWidth, Y(value), channel.ColorIndex));
             }
         }

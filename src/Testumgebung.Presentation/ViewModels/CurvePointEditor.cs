@@ -88,13 +88,10 @@ public sealed class CurvePointEditor : ObservableObject
         var anchors = new[] { drag.Left, drag.Point.SampleIndex, drag.Right }
             .Select(index => new PlotPoint(_plot.XAtTime(curve.TimeOf(index)), _plot.YAtValue(channel.Samples[index])));
         var points = series.Points.Concat(anchors).DistinctBy(sample => sample.X).OrderBy(sample => sample.X);
-        Preview = series with
+        Preview = new PlotSeries(series.Channel, series.ColorIndex, points.Select(sample => sample with
         {
-            Points = points.Select(sample => sample with
-            {
-                Y = sample.Y + (y - drag.StartY) * CurveOps.PointMoveWeight(sample.X, point, left, right),
-            }).ToArray(),
-        };
+            Y = sample.Y + (y - drag.StartY) * CurveOps.PointMoveWeight(sample.X, point, left, right),
+        }).ToArray(), series.Info);
         OnPropertyChanged(nameof(Preview));
     }
 

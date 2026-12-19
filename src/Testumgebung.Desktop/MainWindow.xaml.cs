@@ -82,6 +82,14 @@ public partial class MainWindow : Window
             if (coordinator.HardwareWatchdogEnabled) Shell.StopHardwareWatchdog();
             return Task.FromResult(coordinator.SafeStateAllEmergency(TimeSpan.FromSeconds(2.5)));
         };
+        // A station can start while no operator page has been instantiated. Mark its plot
+        // as presentation-managed before any view binds it; headless hosts remain unaffected.
+        void TrackStationPlots()
+        {
+            foreach (var station in Shell.Stations) station.LiveWaveform.SetPresentationVisible(this, false);
+        }
+        TrackStationPlots();
+        Shell.Stations.CollectionChanged += (_, _) => TrackStationPlots();
         Shell.DevelopmentMode = developmentMode;
         var escapeHook = new EscapeKeyHook();
         try { escapeHook.Start(); Shell.StartSafetyWatchdog(escape: escapeHook); }
