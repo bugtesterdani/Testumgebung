@@ -221,7 +221,7 @@ Ergebnis gekennzeichnet.
 
 **Kurven**: Import (CSV, COMTRADE, Excel, `.tres`), Messkurve übernehmen, Editor (Sinus, Rampe, Sprung, Formel).
 Änderungen erzeugen neue, unveränderliche Versionen; Ausgabe über Laden → Übertragen → Starten → Stoppen mit
-Eignungsprüfung des Geräts. Details: `docs/adr/0007-kurven.md`.
+Eignungsprüfung des Geräts. Details: [Kurven-ADR](../adr/0007-kurven.md) und [Messwertverläufe](../messwertverlaeufe.md). Die gemeinsame Kurvenansicht verwendet stabile Teilansichten, Legenden und Linien; bei dichten Messpunkten erscheinen die Marker erst im Zoom. Der native Live-Takt (500 ms Standard) ist von der Messdauer und dem Abfrageintervall im Baustein unabhängig.
 
 ## Freigabe
 
@@ -454,7 +454,7 @@ Bei **Ergebnis vor Wiederholung → NRESULT** setzt die Werkeranzeige vor der n�
 
 Mit **Nächsten Lauf aufzeichnen** in der Entwicklerleiste wird ausschließlich der nächste tatsächlich gestartete Lauf am gewählten Platz aufgezeichnet. Der Haken ist unabhängig von Entwurf testen; auch freigegebene Prüfprogramme können aufgezeichnet werden, ohne zu Entwicklungsläufen zu werden. Startfehler verbrauchen den Haken nicht. Abmelden oder Benutzerwechsel löscht ihn. Im Doppelplatz aktiviert der gemeinsame Haken beide Seiten für den nächsten Auftrag.
 
-Die native Anzeige **● Aufzeichnung** zeigt den laufenden Recorder und im Tooltip den Dateipfad. Nach dem Schließen lässt sich die Datei aus dem Status, Entwicklerbereich oder einem Ergebnis mit lokal verfügbarer Datei öffnen. Der Betrachter lädt einen Zeilenindex im Hintergrund, erlaubt Filter, Fehlernavigation, Variablenverlauf, JSON-Details, Aktualisieren, Kopieren und ZIP-Export. Eine Datei ohne Fußzeile ist möglicherweise noch nicht vollständig.
+Die native Anzeige **● Aufzeichnung** zeigt den laufenden Recorder und im Tooltip den Dateipfad. Nach dem Schließen lässt sich die Datei aus dem Status, Entwicklerbereich oder einem Ergebnis mit lokal verfügbarer Datei öffnen. Der Betrachter lädt einen Zeilenindex im Hintergrund, erlaubt Filter, Fehlernavigation, Variablenverlauf, JSON-Details, Aktualisieren, Kopieren und ZIP-Export. Auch Flugschreiber-Dateien lassen sich öffnen; mit Entwicklerrecht springt das Kontextmenü oder ein Doppelklick zum zugehörigen Ablaufknoten, sofern Knoten-ID und Herkunft bekannt sind. Details: [Ablaufaufzeichnung](../ablaufaufzeichnung.md). Eine Datei ohne Fußzeile ist möglicherweise noch nicht vollständig.
 
 
 

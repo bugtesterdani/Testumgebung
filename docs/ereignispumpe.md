@@ -37,6 +37,20 @@ weiterhin. Die Zusammenfassung betrifft ausschließlich die Anzeige.
 `RecordReferenceProgress` empfangen weiterhin die ursprünglichen Ereignisse
 direkt im Engine-Kontext. An Datenformaten und Freigabeidentitäten ändert sich nichts.
 
+## Native Live-Kurve und Zeichenaufwand
+
+Die Vorschau aus dem Aufnahmebaustein, das Zusammenfassen von `TraceUpdated` innerhalb des Pumpenstapels und das Neuzeichnen der nativen Kurve sind verschiedene Ebenen. Die Engine bewertet weiterhin sämtliche Messpunkte. `StationViewModel` merkt sich den letzten empfangenen Vorschau-Datensatz je Prüfplatz. Regulär gilt `Anzeige.KurveAktualisierungMs` (500 ms, 100–5000); ein ausstehender Termin wird über `IUiDispatcher.PostBackground(action, delay)` mit der vorhandenen Uhr geplant. Erstes Snapshot, erste Grenzverletzung, Aufnahme-/Laufende und Abbruch umgehen das Intervall. Beim DUT-Start werden geplante alte Daten verworfen. Manuelle Einzelpunkt-Schrittabschlüsse allein umgehen den Takt nicht. `LastHtmlTrace` bleibt von der nativen Drosselung unabhängig.
+
+`WaveformPlotViewModel` verwendet bei gleicher Kanal-/Einheitenstruktur dieselben Teilansichten, Legenden- und Linienserien. Die Zeitachse wird bei identischen Zeitrastern einmal aufgebaut; unterschiedliche Raster werden sortiert zusammengeführt. Metadaten werden je Kanal einmal dekodiert und für Resampling sowie Teilansichten gemeinsam verwendet. Linien werden für große sichtbare Bereiche mit Min-/Max-Spitzen je Plotspalte gezeichnet. Messpunktmarker erscheinen nur bis etwa ein Marker je sechs logische Pixel, interpolierte Punkte bleiben Linien. Die WPF-Ebene `WaveformMarkerLayer` bündelt Messpunkt-, Verletzungs- und Ausnahme-Marker in Geometrien; die Ausnahme-Tooltip-Suche nutzt die Mauskoordinate. Ein einmal registrierter verborgener oder minimierter View hält nur den letzten Datenstand; mehrere tatsächlich sichtbare Bindings desselben Modells werden berücksichtigt. Headless-Verbraucher berechnen die Kurve weiterhin unmittelbar.
+
+Reproduzierbarer lokaler Benchmark (Release, 4000 Punkte, fünf Kanäle, zwei Einheiten, 15 Aktualisierungen nach Initialaufbau):
+
+```powershell
+dotnet test tests/Engine.Tests/Engine.Tests.csproj -c Release --filter FullyQualifiedName~Benchmark_4000_points_two_units_reports_median_and_reuses_all_objects --logger "console;verbosity=detailed"
+```
+
+Die Messung in [PR #361](https://github.com/bugtesterdani/Testumgebung/pull/361) ergab lokal 5,84 ms Median, 12,79 ms Maximum und keine neuen Pane-, Kanal- oder Linieninstanzen bei unveränderter Struktur. Rechner, Build und Instrumentierung beeinflussen die Zeiten; dies ist keine Echtzeitgarantie. Windows-UI-Tests prüfen die Wiederverwendung tatsächlicher WPF-Elemente, Zoommarker und Ausnahme-Tooltip.
+
 ## Werkerabbruch und Laufabschluss
 
 Der Klick fordert den Abbruch direkt bei der Engine an und zeigt die Anforderung

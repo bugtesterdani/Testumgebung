@@ -11,12 +11,28 @@ Installation, Ablageorte und Rechte: `docs/installation.md`.
    (Datei fehlt = Entwicklungsmodus) – für den Pilot immer eine Zugangsdatei anlegen.
 4. **Prüfplatzkonfiguration**: Anzahl Prüfplätze, Geräte (Adapter, Modell, Ressource, Zeitlimit, Optionen), Zuordnung
    abstrakter Namen zu Gerät/Kanal, gemeinsame Geräte nur mit Reservierung. **Gerät testen** und **Geräte suchen**
-   (VISA/DAQmx). Geräteliste: `docs/geraete.md`. Unter **Einstellungen → Anzeige · Live-Kurve** gilt PC-weit `Anzeige.KurveAktualisierungMs` (Standard 500 ms, erlaubt 100–5000 ms). Kleinere Werte belasten die Oberfläche stärker. Die erste Kurve, die erste Grenzverletzung und der Endstand erscheinen sofort; Ergebnisdaten, Bewertung und Aufzeichnung werden nicht gedrosselt.
+   (VISA/DAQmx). Geräteliste: `docs/geraete.md`. Die [Live-Kurvenanzeige](#anzeige--live-kurve) wird ebenfalls PC-weit konfiguriert.
 5. **Auswahl & Auftrag** je Prüfplatz, falls Prüflinge über Kennung/Auftrag zugeordnet werden.
 6. **Verwaltung → Datenbank** (je Windows-Benutzer): Ergebnisordner, Datenbank (Verbindungstest, Vertragsprüfung) und Outbox. Unter **Verwaltung → Meldewege** MQTT, HTTP-Webhook und OPC UA konfigurieren.
 7. **Verwaltung → Sicherung → Systemprüfung** (mit „Reale Geräte ansprechen“) – keine Fehler mehr.
 8. **Sicherung erstellen**, ZIP extern ablegen.
 9. Abnahme nach `docs/pilot/abnahmeprotokoll.md`.
+
+## Anzeige · Live-Kurve
+
+Unter **Einstellungen → Anzeige · Live-Kurve** das Aktualisierungsintervall der nativen Live-Kurve festlegen. Standard sind 500 ms, zulässig sind ganze Millisekunden von 100 bis 5000. Kleinere Werte belasten die Oberfläche stärker; bei vielen Messpunkten oder mehreren Prüfplätzen empfiehlt sich zunächst der Standardwert. 
+
+Mit dem Recht **Verwalten** und ohne laufende Prüfung die gesamte Prüfplatzkonfiguration speichern. Die Einstellung gilt PC-weit in `%ProgramData%/Testumgebung/pruefplaetze.json`:
+
+```json
+{
+  "anzeige": {
+    "kurveAktualisierungMs": 500
+  }
+}
+```
+
+Der Ausschnitt zeigt nur den neuen Abschnitt, nicht eine vollständige Prüfplatzkonfiguration. Fehlt der Abschnitt in einer alten Datei, gilt 500 ms. Werte außerhalb des Bereichs werden bei der Konfigurationsprüfung abgelehnt. Die erste Kurve, erste Grenzverletzung und der Endstand werden sofort angezeigt; Bewertung, Messintervall, Ergebnisdaten, Diagnoseaufzeichnung und HTML-Werkeransichten werden durch diese Einstellung nicht gedrosselt. Verborgene native Kurven werden beim Sichtbarwerden einmal mit den neuesten Daten dargestellt. Weitere Details: [Messwertverläufe](../messwertverlaeufe.md#live-diagramm-und-gespeicherte-daten).
 
 ## Systemprüfung
 
