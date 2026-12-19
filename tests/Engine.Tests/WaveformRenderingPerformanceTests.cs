@@ -97,6 +97,22 @@ public sealed class WaveformRenderingPerformanceTests
     }
 
     [Fact]
+    public void Replacing_plain_curve_data_reuses_channels_and_lines_and_resets_visibility()
+    {
+        var plot = new WaveformPlotViewModel();
+        plot.SetData([new PlotSource("U", "V", [0d, 1d])], 1, null);
+        var channel = Assert.Single(plot.Channels);
+        var series = Assert.Single(plot.Series);
+        plot.SetData([new PlotSource("U", "V", [1d, 2d])], 1, null);
+        Assert.Same(channel, Assert.Single(plot.Channels));
+        Assert.Same(series, Assert.Single(plot.Series));
+        channel.IsVisible = false;
+        plot.SetData([new PlotSource("U", "V", [2d, 3d])], 1, null);
+        Assert.Same(channel, Assert.Single(plot.Channels));
+        Assert.True(channel.IsVisible);
+    }
+
+    [Fact]
     public void Different_time_axes_are_merged_without_duplicate_points()
     {
         var plot = new WaveformPlotViewModel();

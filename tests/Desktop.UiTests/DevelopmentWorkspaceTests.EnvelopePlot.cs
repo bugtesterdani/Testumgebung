@@ -115,9 +115,13 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.Equal(2, panes.Length);
         Assert.All(model.Panes, pane => Assert.Empty(pane.SampleMarkers));
         var markers = Descendants(plot).OfType<WaveformMarkerLayer>().ToArray();
+        var legends = Descendants(plot).OfType<CheckBox>().ToArray();
+        var lines = Descendants(plot).OfType<Polyline>().ToArray();
         model.SetData(data); Sta.Flush(dispatcher); window.UpdateLayout();
         Assert.Equal(panes, Descendants(plot).OfType<WaveformPlot>().ToArray());
         Assert.Equal(markers, Descendants(plot).OfType<WaveformMarkerLayer>().ToArray());
+        Assert.Equal(legends, Descendants(plot).OfType<CheckBox>().ToArray());
+        Assert.Equal(lines, Descendants(plot).OfType<Polyline>().ToArray());
         CaptureVisual(window, "messwert-4000-punkte.png");
         model.SetView(0, 0.099);
         Sta.Flush(dispatcher); window.UpdateLayout();
