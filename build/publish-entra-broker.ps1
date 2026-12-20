@@ -59,7 +59,7 @@ try {
     Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $(Split-Path -Leaf $zip)" -Encoding ascii
     if ($CreateMsix) {
         & (Join-Path $PSScriptRoot 'pack-entra-broker-msix.ps1') -Version $Version -Layout $stage -Output $output -CertificatePath $CertificatePath
-        Get-ChildItem $output -File | Where-Object Extension -in '.msixbundle','.cer','.zip' | ForEach-Object {
+        Get-ChildItem $output -File | Where-Object { $_.Extension -in '.msixbundle','.cer','.zip' -or $_.Name -like 'Testumgebung_*_KI-*.md' } | ForEach-Object {
             "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
         } | Set-Content (Join-Path $output 'SHA256SUMS.txt') -Encoding utf8
     }

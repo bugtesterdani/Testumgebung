@@ -15,6 +15,16 @@ wie das MSIX. Die enthaltene `PACKAGE-INFO.json` nennt die Buildversion;
 Paket mit `docs/ki-testprogramme.md` beginnen. PR- und Main-Buildartefakte enthalten
 das Paket ebenfalls; ältere veröffentlichte Releases werden nicht nachträglich verändert.
 
+Zusätzlich stehen die elf Markdown-Dateien `Testumgebung_X.Y.Z.Build_KI-00_Start.md`
+und `Testumgebung_X.Y.Z.Build_KI-01_…md` bis `KI-10` einzeln zum Download bereit.
+Sie enthalten keine Lizenzunterlagen oder Bilder. Lade zunächst **KI-00 und das
+Altprogramm** hoch. Die KI fordert erforderliche Themenmodule mit genauem
+Dateinamen und Grund an, bevor sie eine Projektdatei erzeugt. Reiche diese in
+derselben Paketversion nach (bei nur einer Datei pro Nachricht nacheinander).
+Falls der KI-Dienst `.md` nicht akzeptiert, benenne die Datei in `.txt` um.
+Das ZIP bleibt unverändert verfügbar; beide Varianten stammen aus demselben
+Publish-Stand und die Markdown-Dateien sind in `SHA256SUMS.txt` erfasst.
+
 ## Dem Modell mitgeben
 
 Gib der KI diese Anleitung, [bausteinkatalog.json](ki/bausteinkatalog.json),
