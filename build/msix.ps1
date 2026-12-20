@@ -132,7 +132,7 @@ try {
 $cert.Dispose()
 Copy-Item (Join-Path $root 'docs\msix-release.md') (Join-Path $out 'INSTALLATION.md')
 & (Join-Path $PSScriptRoot 'create-release-materials.ps1') -Layout $layout -Output $out -Version $Version
-Get-ChildItem $out -File | Where-Object Extension -in '.msixbundle','.cer','.zip' | ForEach-Object {
+Get-ChildItem $out -File | Where-Object { $_.Extension -in '.msixbundle','.cer','.zip' -or $_.Name -like 'Testumgebung_*_KI-*.md' } | ForEach-Object {
     "$( (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
 } | Set-Content (Join-Path $out 'SHA256SUMS.txt') -Encoding utf8
 Write-Host "Fertig: $bundle"

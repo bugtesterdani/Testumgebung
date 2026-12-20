@@ -25,3 +25,8 @@ try {
 Write-Host "Lizenztexte und passende Toolchain-Quellen: $zipPath"
 
 & (Join-Path $PSScriptRoot 'create-ai-package.ps1') -Layout $Layout -Output $Output -Version $Version
+
+$python = Join-Path (Split-Path $PSScriptRoot -Parent) 'toolchains/python/python.exe'
+if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Portable Python-Laufzeit fehlt.' }
+& $python (Join-Path $PSScriptRoot 'create-ai-markdown.py') --layout $base --output $out --version $Version
+if ($LASTEXITCODE) { throw 'KI-Markdown-Paket fehlgeschlagen.' }

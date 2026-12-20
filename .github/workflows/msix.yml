@@ -86,6 +86,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Release-Automation fehlerhaft.' }
           python -m unittest discover -s build/tests -p test_license_review.py
           if ($LASTEXITCODE) { throw 'Lizenzprüfungs-Regression fehlerhaft.' }
+          python -m unittest discover -s build/tests -p test_ai_markdown.py
+          if ($LASTEXITCODE) { throw 'KI-Markdown-Paket: Tests fehlgeschlagen.' }
           ./build/tests/verify-ai-package.ps1
       - name: Git-Historie auf ausgewählte Geheimnismuster prüfen
         shell: pwsh
@@ -262,11 +264,14 @@ jobs:
           if ($LASTEXITCODE) { throw 'CLI-Artefakt konnte nicht heruntergeladen werden.' }
           gh run download $env:GITHUB_RUN_ID --repo $env:GITHUB_REPOSITORY --name "Fernverwaltung-$env:RELEASE_VERSION" --dir release
           if ($LASTEXITCODE) { throw 'Fernverwaltungs-Artefakt konnte nicht heruntergeladen werden.' }
-          $assets=Get-ChildItem release -Recurse -File | Where-Object { $_.Extension -in '.msixbundle','.cer','.pdf','.zip','.sha256' -or $_.Name -in 'SHA256SUMS.txt','INSTALLATION.md','LICENSE-VERIFICATION.json','BUILD-INFO.json','PUBLICATION.md','LICENSE','THIRD-PARTY-TERMS.md','THIRD-PARTY-NOTICES.md' }
+          $assets=Get-ChildItem release -Recurse -File | Where-Object { $_.Extension -in '.msixbundle','.cer','.pdf','.zip','.sha256' -or $_.Name -in 'SHA256SUMS.txt','INSTALLATION.md','LICENSE-VERIFICATION.json','BUILD-INFO.json','PUBLICATION.md','LICENSE','THIRD-PARTY-TERMS.md','THIRD-PARTY-NOTICES.md' -or $_.Name -like 'Testumgebung_*_KI-*.md' }
           if (-not ($assets | Where-Object Name -EQ "Testumgebung-EntraBroker-$env:RELEASE_VERSION-win-x64.zip")) { throw 'Entra-Anmeldepaket fehlt.' }
           if (-not ($assets | Where-Object Name -EQ "Testumgebung_$($env:RELEASE_VERSION)_x64.msixbundle")) { throw 'MSIX-Bundle der Hauptanwendung fehlt.' }
           if (-not ($assets | Where-Object Name -EQ "Testumgebung-EntraBroker_$($env:RELEASE_VERSION)_x64.msixbundle")) { throw 'Entra-Broker-MSIXBundle fehlt.' }
           if (-not ($assets | Where-Object Name -EQ "Testumgebung_$($env:RELEASE_VERSION)_KI-Paket.zip")) { throw 'KI-Paket für diese Release-Version fehlt.' }
+          if (-not ($assets | Where-Object Name -EQ "Testumgebung_$($env:RELEASE_VERSION)_KI-00_Start.md")) { throw 'KI-Markdown-Startdatei fehlt.' }
+          $kiModules = @($assets | Where-Object Name -like "Testumgebung_$($env:RELEASE_VERSION)_KI-??_*.md")
+          if ($kiModules.Count -ne 11) { throw 'KI-Markdown-Paket ist unvollständig (11 Dateien erforderlich).' }
           $existingJson=gh release view $env:RELEASE_TAG --repo $env:GITHUB_REPOSITORY --json databaseId,isDraft 2>$null
           if ($LASTEXITCODE -eq 0) {
             $existing=$existingJson | ConvertFrom-Json
