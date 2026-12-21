@@ -72,6 +72,17 @@ public sealed class WebViewOperatorHostTests
         });
     }
 
+    [Theory]
+    [InlineData(true, true, true, true, true)]
+    [InlineData(false, true, true, true, false)]
+    [InlineData(true, false, true, true, false)]
+    [InlineData(true, true, false, true, false)]
+    [InlineData(true, true, true, false, false)]
+    public void Pointer_focus_recovery_requires_an_active_and_still_eligible_browser(
+        bool inputEnabled, bool pointerOverBrowser, bool buttonReleased, bool windowActive, bool expected)
+        => Assert.Equal(expected, WebViewOperatorHost.CanRecoverPointerFocus(
+            inputEnabled, pointerOverBrowser, buttonReleased, windowActive));
+
     private sealed class FocusProbe : IKeyboardInputSink
     {
         public bool Focused { get; set; }

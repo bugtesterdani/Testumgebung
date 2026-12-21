@@ -91,22 +91,40 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             Focusable = true,
             IsTabStop = true,
         };
-        // Acquire the native browser focus before forwarding its physical click.
-        // Leave the event unhandled: Chromium still needs to focus the clicked element.
-        control.AddHandler(UIElement.PreviewMouseDownEvent, (MouseButtonEventHandler)FocusOnClick, true);
+        ObserveClickRelease(control);
         control.GotKeyboardFocus += FocusOnKeyboardNavigation;
         return control;
     }
 
-    private static void FocusOnClick(object sender, MouseButtonEventArgs e)
+    private static void ObserveClickRelease(WebView2CompositionControl control)
     {
-        if (e.ChangedButton == MouseButton.Left)
-            EnterBrowser((IKeyboardInputSink)sender, FocusNavigationDirection.First);
+        // The native window can reclaim keyboard focus while WPF is still
+        // completing the click. Retry once after release, never on a refresh.
+        var settle = new DispatcherTimer(DispatcherPriority.Input, control.Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(100),
+        };
+        settle.Tick += (_, _) =>
+        {
+            settle.Stop();
+            if (CanRecoverPointerFocus(control.IsVisible && control.IsEnabled, control.IsMouseOver,
+                    Mouse.LeftButton == MouseButtonState.Released, Window.GetWindow(control)?.IsActive == true))
+                EnterBrowser(control, FocusNavigationDirection.First);
+        };
+        control.AddHandler(UIElement.PreviewMouseDownEvent, (MouseButtonEventHandler)((_, _) => settle.Stop()), true);
+        control.AddHandler(UIElement.PreviewMouseUpEvent, (MouseButtonEventHandler)((_, e) =>
+        {
+            if (e.ChangedButton == MouseButton.Left) settle.Start();
+        }), true);
+        control.Unloaded += (_, _) => settle.Stop();
     }
+
+    internal static bool CanRecoverPointerFocus(bool inputEnabled, bool pointerOverBrowser, bool buttonReleased, bool windowActive)
+        => inputEnabled && pointerOverBrowser && buttonReleased && windowActive;
 
     private static void FocusOnKeyboardNavigation(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (ReferenceEquals(e.NewFocus, sender))
+        if (ReferenceEquals(e.NewFocus, sender) && Mouse.LeftButton == MouseButtonState.Released)
             EnterBrowser((IKeyboardInputSink)sender, (Keyboard.Modifiers & ModifierKeys.Shift) != 0
                 ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next);
     }
