@@ -11,10 +11,12 @@
     <Compile Include="../Testumgebung.Desktop/EntraBrokerIdentityProvider.cs" Link="EntraBrokerIdentityProvider.cs" />
     <Compile Include="../Testumgebung.Desktop/PlatformServices.cs" Link="PlatformServices.cs" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
-    <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" Version="7.1.2" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <!-- SqlClient 8.0.0 requests 10.0.15; pin the security-serviced version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" Version="8.0.0" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
-    <PackageReference Include="MySqlConnector" Version="2.6.2" />
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
   </ItemGroup>
 </Project>

@@ -11,11 +11,13 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
     <!-- Datenbanktreiber für die Provider-Tests (laufen nur mit gesetztem Verbindungsstring) -->
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <!-- SqlClient 8.0.0 requests 10.0.15; pin the security-serviced version. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- Managed networking only: native SNI has separate redistribution terms. -->
-    <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" Version="7.1.2" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" Version="8.0.0" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
-    <PackageReference Include="MySqlConnector" Version="2.6.2" />
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <!-- Security override for the SQL client test dependency; production uses the .NET runtime implementation. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
