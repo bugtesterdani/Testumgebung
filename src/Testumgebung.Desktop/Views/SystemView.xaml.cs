@@ -19,30 +19,44 @@ public partial class SystemView : UserControl
 {
     public SystemView() => InitializeComponent();
 
+    private string? ManagedStation =>
+        DataContext is ShellViewModel { CanManage: true } shell ? shell.SelectedStation.Name : null;
+
     private void OnExportOperatorLicenseRequest(object sender, RoutedEventArgs args)
-    {
-        if (DataContext is not ShellViewModel { CanManage: true } shell) return;
-        try
-        {
-            var request = OperatorRdpLicense.Request(shell.SelectedStation.Name);
-            var dialog = new SaveFileDialog { Filter = "Lizenzanforderung (*.tureq)|*.tureq", FileName = "Testumgebung.tureq" };
-            if (dialog.ShowDialog(Window.GetWindow(this)) == true)
-                File.WriteAllBytes(dialog.FileName, OperatorLicenseCodec.WriteRequest(request));
-        }
-        catch (Exception error) when (OperatorRdpLicense.IsExpected(error)) { ShowLicenseError(error); }
-    }
+        => RunLicenseFileAction(ManagedStation, SelectLicenseRequestPath, ExportLicenseRequest, ShowLicenseError);
 
     private void OnImportOperatorLicense(object sender, RoutedEventArgs args)
+        => RunLicenseFileAction(ManagedStation, SelectLicenseImportPath, ImportLicense, ShowLicenseError);
+
+    private string? SelectLicenseRequestPath()
     {
-        if (DataContext is not ShellViewModel { CanManage: true } shell) return;
+        var dialog = new SaveFileDialog { Filter = "Lizenzanforderung (*.tureq)|*.tureq", FileName = "Testumgebung.tureq" };
+        return dialog.ShowDialog(Window.GetWindow(this)) == true ? dialog.FileName : null;
+    }
+
+    private string? SelectLicenseImportPath()
+    {
         var dialog = new OpenFileDialog { Filter = "Testumgebung-Lizenz (*.tulic)|*.tulic", CheckFileExists = true };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        return dialog.ShowDialog(Window.GetWindow(this)) == true ? dialog.FileName : null;
+    }
+
+    private static void ExportLicenseRequest(string path, string station)
+        => File.WriteAllBytes(path, OperatorLicenseCodec.WriteRequest(OperatorRdpLicense.Current.Request(station)));
+
+    private static void ImportLicense(string path, string station)
+    {
+        OperatorRdpLicense.Current.Import(path, station);
+        MessageBox.Show("Lizenz für den nächsten Lauf installiert.", "RDP-HTML-Lizenz", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    internal static void RunLicenseFileAction(string? station, Func<string?> selectPath, Action<string, string> action, Action<Exception> reportError)
+    {
+        if (station is null) return;
         try
         {
-            OperatorRdpLicense.Import(dialog.FileName, shell.SelectedStation.Name);
-            MessageBox.Show("Lizenz für den nächsten Lauf installiert.", "RDP-HTML-Lizenz", MessageBoxButton.OK, MessageBoxImage.Information);
+            if (selectPath() is { } path) action(path, station);
         }
-        catch (Exception error) when (OperatorRdpLicense.IsExpected(error)) { ShowLicenseError(error); }
+        catch (Exception error) when (OperatorRdpLicense.IsExpected(error)) { reportError(error); }
     }
 
     private static void ShowLicenseError(Exception error)

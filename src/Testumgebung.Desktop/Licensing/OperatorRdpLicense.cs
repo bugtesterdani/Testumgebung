@@ -10,17 +10,28 @@ using Testumgebung.OperatorLicensing;
 
 namespace Testumgebung.Desktop.Licensing;
 
-internal static class OperatorRdpLicense
+internal sealed class OperatorRdpLicense(string storePath, Func<short?> protocol, Func<string?> machineGuid,
+    Func<Stream?> openCertificate, TimeProvider clock)
 {
-    internal static string StorePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Testumgebung.OperatorLicensing");
-    private const string CertificateResource = "Testumgebung.OperatorLicenseCertificate";
+    internal static OperatorRdpLicense Current { get; } = new(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Testumgebung.OperatorLicensing"),
+        ClientProtocol, ReadMachineGuid, OpenEmbeddedCertificate, TimeProvider.System);
 
-    internal static string? Refusal(string station)
+    private const string CertificateResource = "Testumgebung.OperatorLicenseCertificate";
+    private static readonly Type[] ExpectedFailures =
+    [
+        typeof(IOException), typeof(InvalidDataException), typeof(UnauthorizedAccessException),
+        typeof(SecurityException), typeof(CryptographicException), typeof(ArgumentException), typeof(Win32Exception)
+    ];
+
+    private static Stream? OpenEmbeddedCertificate()
+        => typeof(OperatorRdpLicense).Assembly.GetManifestResourceStream(CertificateResource);
+
+    internal string? Refusal(string station)
     {
-        var protocol = ClientProtocol();
-        if (protocol == 0) return null;
-        if (protocol != 2) return "Der Windows-Sitzungstyp konnte nicht eindeutig bestimmt werden. HTML-Werkeransicht nicht gestartet.";
+        var currentProtocol = protocol();
+        if (currentProtocol == 0) return null;
+        if (currentProtocol != 2) return "Der Windows-Sitzungstyp konnte nicht eindeutig bestimmt werden. HTML-Werkeransicht nicht gestartet.";
 
         try
         {
@@ -29,9 +40,9 @@ internal static class OperatorRdpLicense
             var file = LicensePath(request);
             if (!File.Exists(file))
                 return "Für diesen Prüfplatz fehlt die Freischaltung „HTML-Werkeransicht über RDP“.";
-            if (!Directory.Exists(StorePath) || IsReparsePoint(StorePath) || IsReparsePoint(file))
+            if (!Directory.Exists(storePath) || IsReparsePoint(storePath) || IsReparsePoint(file))
                 return "Der Lizenzspeicher ist nicht ordnungsgemäß eingerichtet.";
-            OperatorLicenseCodec.ValidateRdpEntitlement(OperatorLicenseCodec.Verify(ReadBounded(file), verifier), request, DateTimeOffset.UtcNow);
+            OperatorLicenseCodec.ValidateRdpEntitlement(OperatorLicenseCodec.Verify(ReadBounded(file), verifier), request, clock.GetUtcNow());
         }
         catch (Exception error) when (IsExpected(error))
         {
@@ -47,11 +58,16 @@ internal static class OperatorRdpLicense
             ? "RDP-HTML ist freigeschaltet, aber für diese Sitzung ist keine Direct3D-Grafikbeschleunigung verfügbar."
             : null;
 
-    internal static LicenseRequest Request(string station)
+    private static string? ReadMachineGuid()
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = machine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
-        if (key?.GetValue("MachineGuid") is not string value || !Guid.TryParse(value, out var guid) || guid == Guid.Empty)
+        return key?.GetValue("MachineGuid") as string;
+    }
+
+    internal LicenseRequest Request(string station)
+    {
+        if (!Guid.TryParse(machineGuid(), out var guid) || guid == Guid.Empty)
             throw new InvalidDataException("Die Windows-Installations-ID ist nicht verfügbar.");
         var stationId = station.Normalize().Trim().ToUpperInvariant();
         if (stationId.Length == 0) throw new InvalidDataException("Der Prüfplatz hat keinen gültigen Namen.");
@@ -59,19 +75,19 @@ internal static class OperatorRdpLicense
             Hash($"Testumgebung/operator-rdp/v1/{guid:N}"), stationId);
     }
 
-    internal static void Import(string path, string station)
+    internal void Import(string path, string station)
     {
-        if (!Directory.Exists(StorePath) || IsReparsePoint(StorePath))
+        if (!Directory.Exists(storePath) || IsReparsePoint(storePath))
             throw new InvalidDataException("Der geschützte Lizenzordner wurde noch nicht eingerichtet.");
 
         using var verifier = CreateVerifier();
         var request = Request(station);
         var data = ReadBounded(path);
-        OperatorLicenseCodec.ValidateRdpEntitlement(OperatorLicenseCodec.Verify(data, verifier), request, DateTimeOffset.UtcNow);
+        OperatorLicenseCodec.ValidateRdpEntitlement(OperatorLicenseCodec.Verify(data, verifier), request, clock.GetUtcNow());
         var target = LicensePath(request);
         if (File.Exists(target) && IsReparsePoint(target))
             throw new InvalidDataException("Ein Lizenzpfad darf keine Verknüpfung sein.");
-        var temp = Path.Combine(StorePath, Guid.NewGuid().ToString("N") + ".tmp");
+        var temp = Path.Combine(storePath, Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
@@ -89,9 +105,9 @@ internal static class OperatorRdpLicense
         }
     }
 
-    private static RSA CreateVerifier()
+    private RSA CreateVerifier()
     {
-        using var cert = typeof(OperatorRdpLicense).Assembly.GetManifestResourceStream(CertificateResource)
+        using var cert = openCertificate()
             ?? throw new InvalidDataException("Dieser Build enthält kein öffentliches Prüfzertifikat für RDP-HTML-Lizenzen.");
         if (cert.Length is <= 0 or > 8192)
             throw new InvalidDataException("Das eingebaute Prüfzertifikat hat eine ungültige Größe.");
@@ -110,11 +126,10 @@ internal static class OperatorRdpLicense
         return data;
     }
 
-    private static string LicensePath(LicenseRequest request) => Path.Combine(StorePath, Hash(request.StationId) + ".tulic");
+    private string LicensePath(LicenseRequest request) => Path.Combine(storePath, Hash(request.StationId) + ".tulic");
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static bool IsReparsePoint(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
-    internal static bool IsExpected(Exception error) => error is IOException or InvalidDataException or UnauthorizedAccessException
-        or SecurityException or CryptographicException or ArgumentException or Win32Exception;
+    internal static bool IsExpected(Exception error) => ExpectedFailures.Any(type => type.IsInstanceOfType(error));
 
     internal static bool IsConsoleSession() => ClientProtocol() == 0;
 
