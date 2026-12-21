@@ -61,7 +61,7 @@ foreach ($manifest in Get-ChildItem -LiteralPath $base -Recurse -Filter '*.deps.
             }
         }
 
-        if ($key -like 'OPCFoundation.NetStandard.Opc.Ua.*/*' -and $key -notlike '*/2.0.3') { throw "Nicht geprüfter OPC-Stand: $key" }
+        if ($key -like 'OPCFoundation.NetStandard.Opc.Ua.*/*' -and $key -notlike '*/2.0.4') { throw "Nicht geprüfter OPC-Stand: $key" }
 
         if ($key -match '^SQLitePCLRaw\.lib\.e_sqlite3/2\.1\.(10|11)$') { throw "Veraltete SQLite-Binärversion: $key" }
 
