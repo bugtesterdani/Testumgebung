@@ -50,13 +50,13 @@ internal static class OperatorRdpLicense
     internal static LicenseRequest Request(string station)
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        using var cert = typeof(OperatorRdpLicense).Assembly.GetManifestResourceStream(CertificateResource)
-            ?? throw new InvalidDataException("Dieser Build enthält kein öffentliches Prüfzertifikat für RDP-HTML-Lizenzen.");
-        if (cert.Length is <= 0 or > 8192)
-            throw new InvalidDataException("Das eingebaute Prüfzertifikat hat eine ungültige Größe.");
-        var data = new byte[(int)cert.Length];
-        cert.ReadExactly(data);
-        return OperatorLicenseCodec.ReadVerificationCertificate(data);
+        using var key = machine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+        if (key?.GetValue("MachineGuid") is not string value || !Guid.TryParse(value, out var guid) || guid == Guid.Empty)
+            throw new InvalidDataException("Die Windows-Installations-ID ist nicht verfügbar.");
+        var stationId = station.Normalize().Trim().ToUpperInvariant();
+        if (stationId.Length == 0) throw new InvalidDataException("Der Prüfplatz hat keinen gültigen Namen.");
+        return new LicenseRequest(OperatorLicenseCodec.SchemaVersion,
+            Hash($"Testumgebung/operator-rdp/v1/{guid:N}"), stationId);
     }
 
     internal static void Import(string path, string station)
@@ -91,16 +91,13 @@ internal static class OperatorRdpLicense
 
     private static RSA CreateVerifier()
     {
-        using var key = typeof(OperatorRdpLicense).Assembly.GetManifestResourceStream(CertificateResource)
-            ?? throw new InvalidDataException("Dieser Build enthält keinen öffentlichen Prüfschlüssel für RDP-HTML-Lizenzen.");
-        using var reader = new StreamReader(key);
-        var pem = reader.ReadToEnd().Trim();
-        if (!pem.StartsWith("-----BEGIN PUBLIC KEY-----", StringComparison.Ordinal)
-            || !pem.EndsWith("-----END PUBLIC KEY-----", StringComparison.Ordinal))
-            throw new InvalidDataException("Der eingebaute Prüfschlüssel ist kein öffentlicher PEM-Schlüssel.");
-        var rsa = RSA.Create();
-        try { rsa.ImportFromPem(pem); return rsa; }
-        catch { rsa.Dispose(); throw; }
+        using var cert = typeof(OperatorRdpLicense).Assembly.GetManifestResourceStream(CertificateResource)
+            ?? throw new InvalidDataException("Dieser Build enthält kein öffentliches Prüfzertifikat für RDP-HTML-Lizenzen.");
+        if (cert.Length is <= 0 or > 8192)
+            throw new InvalidDataException("Das eingebaute Prüfzertifikat hat eine ungültige Größe.");
+        var data = new byte[(int)cert.Length];
+        cert.ReadExactly(data);
+        return OperatorLicenseCodec.ReadVerificationCertificate(data);
     }
 
     private static byte[] ReadBounded(string path)
