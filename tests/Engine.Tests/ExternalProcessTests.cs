@@ -39,6 +39,69 @@ public sealed class ExternalProcessTests : IDisposable
     }
 
     [Fact]
+    public async Task Hidden_proxy_retains_its_original_windowless_console_on_Windows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var worker = Path.Combine(Workers, "csharp", "Testumgebung.Workers.CSharp.exe");
+        var proxyStart = new ProcessStartInfo(worker, "--process-proxy")
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true
+        };
+        using var proxy = Process.Start(proxyStart)!;
+        try
+        {
+            // Keep the original console alive across preparation so replacing it
+            // with a fresh console is observable even when CI has no desktop.
+            var observerStart = new ProcessStartInfo(Probe(), $"console-members {proxy.Id}")
+            {
+                UseShellExecute = false, CreateNoWindow = true,
+                RedirectStandardInput = true, RedirectStandardOutput = true
+            };
+            using var observer = Process.Start(observerStart)!;
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                Assert.Equal("attached", await observer.StandardOutput.ReadLineAsync(timeout.Token));
+                await proxy.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
+                {
+                    Executable = Probe(), Arguments = new[] { "sleep", "60000" }, WorkingDirectory = _directory,
+                    Environment = new Dictionary<string, string>(), ShowWindow = false, CaptureOutput = false,
+                    ErrorFile = Path.Combine(_directory, "error.txt"), Encoding = "utf-8"
+                }));
+                await proxy.StandardInput.FlushAsync(timeout.Token);
+                var pidFile = Path.Combine(_directory, "target.pid");
+                var targetId = 0;
+                await Until(() =>
+                {
+                    if (proxy.HasExited) return true;
+                    try { return int.TryParse(File.ReadAllText(pidFile), out targetId); }
+                    catch (IOException) { return false; }
+                });
+                Assert.False(proxy.HasExited, File.Exists(Path.Combine(_directory, "error.txt"))
+                    ? File.ReadAllText(Path.Combine(_directory, "error.txt")) : "Proxy exited during startup");
+                Assert.True(targetId > 0);
+                await observer.StandardInput.WriteLineAsync("list");
+                await observer.StandardInput.FlushAsync(timeout.Token);
+                var members = Assert.IsType<string>(await observer.StandardOutput.ReadLineAsync(timeout.Token)).Split(',');
+                Assert.Contains(proxy.Id.ToString(), members);
+                Assert.Contains(targetId.ToString(), members);
+                await observer.WaitForExitAsync(timeout.Token);
+                Assert.Equal(0, observer.ExitCode);
+            }
+            finally
+            {
+                if (!observer.HasExited) observer.Kill();
+                await observer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        }
+        finally
+        {
+            if (!proxy.HasExited) proxy.Kill(entireProcessTree: true);
+            await proxy.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
     public async Task Bundled_python_dialog_reacts_without_sleep()
     {
         var file = Path.Combine(_directory, "dialog.py");

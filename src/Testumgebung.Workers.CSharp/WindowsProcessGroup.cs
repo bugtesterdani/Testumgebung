@@ -13,13 +13,19 @@ internal static class WindowsProcessGroup
 
     public static void PrepareConsole(int codePage, bool visible)
     {
-        var streams = new[] { GetStdHandle(-10), GetStdHandle(-11), GetStdHandle(-12) };
-        var redirected = streams.Select(handle => GetFileType(handle) is 1 or 3).ToArray();
-        FreeConsole();
-        if (!AllocConsole()) throw new Win32Exception(Marshal.GetLastWin32Error(), "Konsole anlegen: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
-        for (var i = 0; i < streams.Length; i++)
-            if (redirected[i]) SetStdHandle(-10 - i, streams[i]);
-        ShowWindow(GetConsoleWindow(), visible ? 5 : 0);
+        // A console-subsystem proxy started with CREATE_NO_WINDOW already owns an
+        // isolated, windowless console. AllocConsole would replace it with a new
+        // visible console, which Windows Terminal can show in a different window.
+        if (visible || GetConsoleCP() == 0)
+        {
+            var streams = new[] { GetStdHandle(-10), GetStdHandle(-11), GetStdHandle(-12) };
+            var redirected = streams.Select(handle => GetFileType(handle) is 1 or 3).ToArray();
+            FreeConsole();
+            if (!AllocConsole()) throw new Win32Exception(Marshal.GetLastWin32Error(), "Konsole anlegen: " + new Win32Exception(Marshal.GetLastWin32Error()).Message);
+            for (var i = 0; i < streams.Length; i++)
+                if (redirected[i]) SetStdHandle(-10 - i, streams[i]);
+            ShowWindow(GetConsoleWindow(), visible ? 5 : 0);
+        }
         SetConsoleCP((uint)codePage); SetConsoleOutputCP((uint)codePage);
         // Ctrl+C is broadcast to this isolated console; the proxy must outlive its target.
         SetConsoleCtrlHandler(IgnoreControl, true);
@@ -130,6 +136,7 @@ internal static class WindowsProcessGroup
     [DllImport("kernel32.dll")] private static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll")] private static extern IntPtr GetConsoleWindow();
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr window, int command);
+    [DllImport("kernel32.dll")] private static extern uint GetConsoleCP();
     [DllImport("kernel32.dll")] private static extern bool SetConsoleCP(uint codePage);
     [DllImport("kernel32.dll")] private static extern bool SetConsoleOutputCP(uint codePage);
     [DllImport("kernel32.dll")] private static extern bool SetConsoleCtrlHandler(ControlHandler handler, bool add);
