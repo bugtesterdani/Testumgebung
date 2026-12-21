@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Wpf;
 using Testumgebung.Desktop.Views;
@@ -51,6 +53,41 @@ public sealed class WebViewOperatorHostTests
             }
             finally { control.Dispose(); }
         });
+    }
+
+    [Theory]
+    [InlineData(FocusNavigationDirection.First)]
+    [InlineData(FocusNavigationDirection.Next)]
+    [InlineData(FocusNavigationDirection.Previous)]
+    public void Focus_is_forwarded_to_the_native_browser_without_reentering_it(FocusNavigationDirection direction)
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new FocusProbe();
+            Assert.True(WebViewOperatorHost.EnterBrowser(browser, direction));
+            Assert.Equal(direction, Assert.Single(browser.Entries));
+            browser.Focused = true;
+            Assert.True(WebViewOperatorHost.EnterBrowser(browser, FocusNavigationDirection.First));
+            Assert.Single(browser.Entries);
+        });
+    }
+
+    private sealed class FocusProbe : IKeyboardInputSink
+    {
+        public bool Focused { get; set; }
+        public List<FocusNavigationDirection> Entries { get; } = [];
+        public IKeyboardInputSite KeyboardInputSite { get; set; } = null!;
+        public bool HasFocusWithin() => Focused;
+        public bool TabInto(TraversalRequest request)
+        {
+            Entries.Add(request.FocusNavigationDirection);
+            return true;
+        }
+
+        public bool OnMnemonic(ref MSG msg, ModifierKeys modifiers) => false;
+        public bool TranslateAccelerator(ref MSG msg, ModifierKeys modifiers) => false;
+        public bool TranslateChar(ref MSG msg, ModifierKeys modifiers) => false;
+        public IKeyboardInputSite RegisterKeyboardInputSink(IKeyboardInputSink sink) => throw new NotSupportedException();
     }
 
     [WebViewRuntimeFact]

@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -90,20 +91,31 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             Focusable = true,
             IsTabStop = true,
         };
-        // Give the composition control WPF keyboard focus before it forwards the
-        // physical click to Chromium, which then selects the clicked DOM element.
-        // Do not handle the click, and never grab focus during state updates.
+        // Acquire the native browser focus before forwarding its physical click.
+        // Leave the event unhandled: Chromium still needs to focus the clicked element.
         control.AddHandler(UIElement.PreviewMouseDownEvent, (MouseButtonEventHandler)FocusOnClick, true);
+        control.GotKeyboardFocus += FocusOnKeyboardNavigation;
         return control;
     }
 
     private static void FocusOnClick(object sender, MouseButtonEventArgs e)
     {
-        var control = (WebView2CompositionControl)sender;
-        // A hidden or disabled WPF element cannot take keyboard focus.
-        if (e.ChangedButton == MouseButton.Left && !control.IsKeyboardFocusWithin)
-            Keyboard.Focus(control);
+        if (e.ChangedButton == MouseButton.Left)
+            EnterBrowser((IKeyboardInputSink)sender, FocusNavigationDirection.First);
     }
+
+    private static void FocusOnKeyboardNavigation(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.NewFocus, sender))
+            EnterBrowser((IKeyboardInputSink)sender, (Keyboard.Modifiers & ModifierKeys.Shift) != 0
+                ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next);
+    }
+
+    // WPF's logical focus alone doesn't move focus into the composition controller.
+    // The SDK's public TabInto enters the native browser; HasFocusWithin avoids
+    // resetting the DOM caret or switching to the first field on later clicks.
+    internal static bool EnterBrowser(IKeyboardInputSink browser, FocusNavigationDirection direction)
+        => browser.HasFocusWithin() || browser.TabInto(new TraversalRequest(direction));
 
     private void Configure(CoreWebView2 core, CoreWebView2Environment environment,
         OperatorViewResources resources, WebView2CompositionControl view)
