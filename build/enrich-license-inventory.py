@@ -132,13 +132,18 @@ def normalize_license(row):
     if name in ('runtimepack.Microsoft.NETCore.App.Runtime.win-x64','runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64'):
         if row['version']!='10.0.16':raise ValueError('Windows runtime version needs a new license review: '+row['version'])
         return 'MIT plus Microsoft .NET Library / Windows SDK terms; see per-file attribution'
-    if name.startswith('OPCFoundation.NetStandard.Opc.Ua.') and row['version']=='2.0.3':
-        # 2.0.3 declares SPDX MIT instead of shipping LICENSE.txt in the NuGet.
+    reviewed_opc_revisions = {
+        '2.0.3': 'de5e8b6acf5fba0bedfaa92769ad19ee956ca973',
+        '2.0.4': '3c986806ea3c3ca08b0aed95b4d8e4f80a157915',
+    }
+    version = row['version']
+    if name.startswith('OPCFoundation.NetStandard.Opc.Ua.') and version in reviewed_opc_revisions:
+        # These versions declare SPDX MIT instead of shipping LICENSE.txt in the NuGet.
         # Verify both that exact declaration and the original upstream copyright/license.
         meta=row['metadata']
-        if value!='MIT' or meta.get('license_type')!='expression' or meta.get('repository',{}).get('commit')!='de5e8b6acf5fba0bedfaa92769ad19ee956ca973':
+        if value!='MIT' or meta.get('license_type')!='expression' or meta.get('repository',{}).get('commit')!=reviewed_opc_revisions[version]:
             raise ValueError('Reviewed OPC license declaration or source revision changed: '+name)
-        original='licenses/third-party/opc-ua/2.0.3/LICENSE'
+        original=f'licenses/third-party/opc-ua/{version}/LICENSE'
         original_hash='4f407bc00f7b28152c701cc6f4c9e0f9fcc1133cc662c43d6e801857a4bd8f3e'
         if hashlib.sha256((ROOT/original).read_bytes()).hexdigest()!=original_hash:
             raise ValueError('Reviewed OPC upstream MIT license changed: '+name)
