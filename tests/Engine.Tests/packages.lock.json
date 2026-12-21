@@ -368,6 +368,9 @@
           "Testumgebung.Persistence": "[1.0.0, )"
         }
       },
+      "testumgebung.operatorlicensing": {
+        "type": "Project"
+      },
       "testumgebung.persistence": {
         "type": "Project",
         "dependencies": {

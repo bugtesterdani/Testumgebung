@@ -41,6 +41,9 @@ public partial class App : Application
         Testumgebung.Instruments.Communication.OpcUaDevice.ClientFactory = (resource, options) => new OpcUaClient(resource, options);
         var htmlRuntimeAvailable = Views.WebViewOperatorHost.RuntimeAvailable();
         Testumgebung.Presentation.ViewModels.OperatorViewRuntime.IsAvailable = () => htmlRuntimeAvailable;
+        Testumgebung.Presentation.ViewModels.OperatorViewRuntime.StationRefusal = Licensing.OperatorRdpLicense.Refusal;
+        Testumgebung.Presentation.ViewModels.OperatorViewRuntime.GraphicsRefusal = Licensing.OperatorRdpLicense.GraphicsRefusal;
+        Testumgebung.Presentation.ViewModels.OperatorViewRuntime.MayIntroduceHtmlDuringRun = Licensing.OperatorRdpLicense.IsConsoleSession;
         var window = new MainWindow();
         MainWindow = window;
         window.Show();

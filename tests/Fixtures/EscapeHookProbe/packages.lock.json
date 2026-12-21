@@ -684,18 +684,19 @@
       "testumgebung.desktop": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Bcl.Cryptography": "[10.0.16, )",
           "Microsoft.Data.SqlClient": "[8.0.0, )",
           "Microsoft.Data.Sqlite": "[10.0.16, )",
           "Microsoft.Identity.Client": "[4.94.0, )",
+          "Microsoft.Web.WebView2": "[1.0.4402.50, 1.0.4402.50]",
           "MySqlConnector": "[3.0.0, )",
           "Npgsql": "[10.0.4, )",
           "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.4, )",
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[2.0.4, )",
           "System.Text.Json": "[11.0.1, )",
+          "Testumgebung.OperatorLicensing": "[1.0.0, )",
           "Testumgebung.Presentation": "[1.0.0, )",
-          "Testumgebung.Workers": "[1.0.0, )",
-          "Microsoft.Web.WebView2": "[1.0.4402.50, 1.0.4402.50]",
-          "Microsoft.Bcl.Cryptography": "[10.0.16, )"
+          "Testumgebung.Workers": "[1.0.0, )"
         }
       },
       "testumgebung.domain": {
@@ -737,6 +738,9 @@
         "dependencies": {
           "Testumgebung.Persistence": "[1.0.0, )"
         }
+      },
+      "testumgebung.operatorlicensing": {
+        "type": "Project"
       },
       "testumgebung.persistence": {
         "type": "Project",

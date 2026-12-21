@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <ProjectReference Include="../../src/Testumgebung.OperatorLicensing/Testumgebung.OperatorLicensing.csproj" />
     <ProjectReference Include="..\..\src\Testumgebung.Engine\Testumgebung.Engine.csproj" />
     <ProjectReference Include="..\..\src\Testumgebung.Persistence\Testumgebung.Persistence.csproj" />
     <ProjectReference Include="..\..\src\Testumgebung.DatabaseAdapters\Testumgebung.DatabaseAdapters.csproj" />

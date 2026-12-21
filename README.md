@@ -21,6 +21,7 @@ Testumgebung ist eine Windows-Anwendung für Prüfplätze in Fertigung und Labor
 - [Werkerhandbuch](docs/handbuch/werker.md)
 - [Entwicklerhandbuch](docs/handbuch/entwickler.md)
 - [Administratorhandbuch](docs/handbuch/administrator.md)
+- [HTML-Werkeransicht über RDP: Offline-Lizenz und Signierer](docs/rdp-operator-lizenz.md)
 - [Geräte und Treiber](docs/geraete.md)
 
 ## Projekt und Releases

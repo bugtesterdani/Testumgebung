@@ -111,6 +111,16 @@
             <StackPanel>
                 <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                     <StackPanel>
+                        <TextBlock Style="{StaticResource SectionTitle}" Text="Lizenz: HTML-Werkeransicht über RDP" />
+                        <TextBlock Text="Die Freischaltung gilt für den aktuell ausgewählten Prüfplatz. Der Lizenzimport erfordert Schreibrechte im geschützten Windows-Lizenzspeicher." TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <WrapPanel>
+                            <Button Style="{StaticResource OutlineButton}" Click="OnExportOperatorLicenseRequest" Content="Anforderung exportieren …" Margin="0,0,8,8" />
+                            <Button Style="{StaticResource OutlineButton}" Click="OnImportOperatorLicense" Content="Lizenz importieren …" Margin="0,0,0,8" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Konfigurationsdateien und Sicherung" />
                         <ItemsControl ItemsSource="{Binding Sources}" Margin="0,0,0,8">
                             <ItemsControl.ItemTemplate>

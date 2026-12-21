@@ -374,6 +374,11 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     {
         if (OperatorViewRuntime.Refusal(next.Definition, _operatorViewRuntimeAvailable) is { } htmlRefusal)
             return RejectRelease(info, htmlRefusal);
+        // A remote run cannot acquire its first HTML dependency during a version
+        // swap: admission (including the UI-thread graphics probe) is at run start.
+        if (OperatorViewRuntime.RequiresHtml(next.Definition) && !OperatorViewRuntime.RequiresHtml(running.Definition)
+            && !OperatorViewRuntime.MayIntroduceHtmlDuringRun())
+            return RejectRelease(info, "Die neue HTML-Werkeransicht wird beim nächsten Laufstart geprüft.");
         if (!DefinitionCompatibility.CanSwapAtDut(running, next, out var reason))
             return RejectRelease(info, $"Version {info.Version} ist freigegeben und wird beim nächsten Start aktiv ({reason}).");
         if (_coordinator is null) return true;
