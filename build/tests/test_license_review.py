@@ -14,11 +14,11 @@ class OpcLicenseReviewTests(unittest.TestCase):
     def setUp(self):
         self.row = {
             "name": "OPCFoundation.NetStandard.Opc.Ua.Client",
-            "version": "2.0.3",
+            "version": "2.0.4",
             "metadata": {
                 "license": "MIT",
                 "license_type": "expression",
-                "repository": {"commit": "de5e8b6acf5fba0bedfaa92769ad19ee956ca973"},
+                "repository": {"commit": "3c986806ea3c3ca08b0aed95b4d8e4f80a157915"},
                 "license_files": [{
                     "path": "licenses/third-party/nuget/OPCFoundation.NetStandard.Opc.Ua.Client/1.5.374.126/SPDX-MIT.txt",
                     "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5",
@@ -30,7 +30,7 @@ class OpcLicenseReviewTests(unittest.TestCase):
         for _ in range(2):
             self.assertEqual("MIT", enrich.normalize_license(self.row))
         originals = [record for record in self.row["metadata"]["license_files"]
-                     if record["path"] == "licenses/third-party/opc-ua/2.0.3/LICENSE"]
+                     if record["path"] == "licenses/third-party/opc-ua/2.0.4/LICENSE"]
         self.assertEqual(1, len(originals))
         self.assertEqual("4f407bc00f7b28152c701cc6f4c9e0f9fcc1133cc662c43d6e801857a4bd8f3e",
                          originals[0]["sha256"])
