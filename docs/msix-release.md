@@ -50,4 +50,8 @@ Details: [Öffentliche Veröffentlichung](oeffentliche-veroeffentlichung.md).
 
 ## Entra-Broker-Paket
 
-Die Release-Pipeline erzeugt zusätzlich `Testumgebung-EntraBroker_<Version>_x64.msixbundle` mit eigener Paketidentität und demselben Codesignaturzertifikat wie die Hauptanwendung sowie das Broker-ZIP für den Dienstbetrieb. Beide stehen in der gemeinsamen Prüfsummenliste. Lokal nach dem Hauptbundle: `pwsh -File build/publish-entra-broker.ps1 -Version <Version> -CreateMsix` (für ein abweichendes Codesignaturzertifikat zusätzlich `-CertificatePath` und `TESTUMGEBUNG_SIGN_PASSWORD`). Einzelheiten zur Administration und den Betriebsarten: [Entra-Anmeldedienst](entra-dienst.md).
+Die Release-Pipeline erzeugt zusätzlich `Testumgebung-EntraBroker_<Version>_x64.msixbundle` mit eigener Paketidentität und demselben Codesignaturzertifikat wie die Hauptanwendung sowie das Broker-ZIP für den Dienstbetrieb. Beide stehen in der gemeinsamen Prüfsummenliste. Lokal nach dem Hauptbundle: `pwsh -File build/publish-entra-broker.ps1 -Version <Version> -CreateMsix` (wenn das Hauptbundle mit einem eigenen Zertifikat statt dem lokalen Entwicklungszertifikat signiert wurde, zusätzlich denselben `-CertificatePath` und `TESTUMGEBUNG_SIGN_PASSWORD` verwenden). Ab Version 1.5.2 lässt sich das installierte Broker-MSIXBundle über den Ausführungsalias `Testumgebung.EntraBroker.exe --setup`, `--standalone` oder `--help` aufrufen. Einzelheiten zur Administration und den Betriebsarten: [Entra-Anmeldedienst](entra-dienst.md).
+
+## KI-Paket
+
+Zusätzlich zum KI-ZIP enthält das Release elf Markdown-Dateien für KI-Dienste, die keine ZIP-Anhänge verarbeiten: `KI-00_Start` und die Themenmodule `KI-01` bis `KI-10`. Alle tragen die vierteilige Buildversion und sind in `SHA256SUMS.txt` erfasst. Siehe [KI-Anleitung](ki-testprogramme.md).
