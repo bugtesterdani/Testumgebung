@@ -25,6 +25,20 @@ Die Prüfsummen stehen in `SHA256SUMS.txt`; für das ZIP gibt es zusätzlich ein
 3. Das gleiche Broker-MSIXBundle auch unter dem vorgesehenen Standardkonto installieren bzw. durch die IT für dieses Konto bereitstellen. Unter diesem Konto **Testumgebung – Entra-Broker starten** im Startmenü wählen. Nicht als Administrator und nicht als Werker starten.
 4. Für Updates eine höhere Version mit derselben Paketidentität installieren; bei der Versionierung beide Konten aktualisieren. Vor dem Wechsel zwischen ZIP-Dienst und MSIX den bisherigen Broker stoppen; einen vorhandenen Dienst muss die IT vor dem Wechsel entfernen. Port 5001 darf nur einmal belegt sein.
 
+#### MSIX-Broker per Kommandozeile starten
+
+Nach der Installation registriert Windows den Ausführungsalias `Testumgebung.EntraBroker.exe` im jeweiligen Benutzerkonto. Der versionierte WindowsApps-Ordner muss nicht bekannt sein. In PowerShell oder CMD:
+
+```powershell
+Testumgebung.EntraBroker.exe --help
+Testumgebung.EntraBroker.exe --setup
+Testumgebung.EntraBroker.exe --standalone
+```
+
+`--setup` erkennt automatisch die MSIX-Paketidentität und öffnet die administrative MSIX-Einrichtung; `--setup-msix` bleibt ebenfalls möglich. Ohne Argument öffnet sich die Einrichtung. `--standalone` nur unter dem vorgesehenen separaten Standardkonto starten. Der Dienstbetrieb bleibt dem ZIP vorbehalten. Die beiden Startmenüeinträge bleiben unverändert.
+
+Falls Windows den Alias nicht findet, unter **Einstellungen → Apps → Erweiterte App-Einstellungen → App-Ausführungsaliase** den Broker-Alias aktivieren und ein neues Terminal öffnen. Das Paket muss für das Konto installiert sein, das den Befehl ausführt. Bei gleichnamiger ZIP-EXE im aktuellen Ordner den installierten Alias explizit mit `& "$env:LOCALAPPDATA\Microsoft\WindowsApps\Testumgebung.EntraBroker.exe" --help` aufrufen.
+
 Die Paketdeinstallation entfernt die jeweilige App-Registrierung, nicht die bewusst rechnerweit abgelegte Konfiguration, Zertifikate oder erteilte Schlüsselrechte. Diese bei endgültiger Außerbetriebnahme durch die IT prüfen und gezielt entfernen.
 
 ## Separat bauen

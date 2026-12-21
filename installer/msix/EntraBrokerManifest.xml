@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
          xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+         xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
          xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
          xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-         IgnorableNamespaces="uap uap10 desktop6 rescap">
+         IgnorableNamespaces="uap uap5 uap10 desktop4 desktop6 rescap">
   <Identity Name="Testumgebung.EntraBroker" Publisher="__PUBLISHER__" Version="__VERSION__" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>Testumgebung Entra-Broker</DisplayName>
@@ -25,6 +27,18 @@
     <Application Id="Broker" Executable="Testumgebung.EntraBroker.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--standalone">
       <uap:VisualElements DisplayName="Testumgebung – Entra-Broker starten" Description="Lokaler Entra-Anmeldebroker unter dem vorgesehenen Standardkonto"
           BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+    <!-- A separate hidden entry has no fixed Parameters; the alias forwards the caller's arguments. -->
+    <Application Id="CommandLine" Executable="Testumgebung.EntraBroker.exe" EntryPoint="Windows.FullTrustApplication" desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements DisplayName="Testumgebung – Entra-Broker (Kommandozeile)" Description="Entra-Broker mit Kommandozeilenparametern"
+          BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" AppListEntry="none" />
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="Testumgebung.EntraBroker.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="Testumgebung.EntraBroker.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>

@@ -10,26 +10,28 @@ using Testumgebung.Identity;
 
 const string serviceName = "TestumgebungEntra";
 const string attemptItem = "tu_attempt";
-var standalone = args is ["--standalone"];
-if (args is ["--help"])
+var launch = BrokerLaunch.Resolve(args, BrokerLaunch.HasPackageIdentity(), WindowsServiceHelpers.IsWindowsService());
+if (launch == BrokerLaunchMode.Help)
 {
-    Console.WriteLine("Testumgebung.EntraBroker --setup");
-    Console.WriteLine("Testumgebung.EntraBroker --setup-msix");
-    Console.WriteLine("Testumgebung.EntraBroker --standalone");
-    Console.WriteLine("Als separate Anwendung unter dem vorgesehenen Windows-Konto starten. Ohne Argument startet der Windows-Dienst.");
+    Console.WriteLine("Testumgebung.EntraBroker.exe --setup");
+    Console.WriteLine("Testumgebung.EntraBroker.exe --setup-msix");
+    Console.WriteLine("Testumgebung.EntraBroker.exe --standalone");
+    Console.WriteLine("Testumgebung.EntraBroker.exe --help");
+    Console.WriteLine("Ohne Argument öffnet sich die Einrichtung, außer beim Start durch die Windows-Dienstverwaltung.");
     return;
 }
-if (args is ["--setup"] or ["--setup-msix"] || (args.Length == 0 && !WindowsServiceHelpers.IsWindowsService()))
+if (launch is BrokerLaunchMode.Setup or BrokerLaunchMode.PackagedSetup)
 {
-    BrokerSetupWindow.Run(args is ["--setup-msix"]);
+    BrokerSetupWindow.Run(launch == BrokerLaunchMode.PackagedSetup);
     return;
 }
-if (!standalone && args.Length != 0)
+if (launch == BrokerLaunchMode.Invalid)
 {
     Console.Error.WriteLine("Über die Windows-Dienstverwaltung starten oder --standalone verwenden. Hilfe: --help");
     Environment.ExitCode = 2;
     return;
 }
+var standalone = launch == BrokerLaunchMode.Standalone;
 
 using var account = WindowsIdentity.GetCurrent();
 if (standalone && (account.IsSystem || new WindowsPrincipal(account).IsInRole(WindowsBuiltInRole.Administrator)))
