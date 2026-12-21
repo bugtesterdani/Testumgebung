@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
@@ -51,7 +52,7 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             throw new InvalidOperationException("Keine Direct3D-Grafikbeschleunigung für HTML-Ansicht verfügbar.");
         var resources = new OperatorViewResources(definition);
         _visibleRequested = true;
-        var view = new WebView2CompositionControl { Visibility = Visibility.Hidden, AllowExternalDrop = false };
+        var view = CreateInputControl();
         _view = view;
         surface.Content = view;
         try
@@ -78,6 +79,30 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             if (ReferenceEquals(view, _view)) Close();
             throw;
         }
+    }
+
+    internal static WebView2CompositionControl CreateInputControl()
+    {
+        var control = new WebView2CompositionControl
+        {
+            Visibility = Visibility.Hidden,
+            AllowExternalDrop = false,
+            Focusable = true,
+            IsTabStop = true,
+        };
+        // Give the composition control WPF keyboard focus before it forwards the
+        // physical click to Chromium, which then selects the clicked DOM element.
+        // Do not handle the click, and never grab focus during state updates.
+        control.AddHandler(UIElement.PreviewMouseDownEvent, (MouseButtonEventHandler)FocusOnClick, true);
+        return control;
+    }
+
+    private static void FocusOnClick(object sender, MouseButtonEventArgs e)
+    {
+        var control = (WebView2CompositionControl)sender;
+        // A hidden or disabled WPF element cannot take keyboard focus.
+        if (e.ChangedButton == MouseButton.Left && !control.IsKeyboardFocusWithin)
+            Keyboard.Focus(control);
     }
 
     private void Configure(CoreWebView2 core, CoreWebView2Environment environment,

@@ -36,6 +36,23 @@ public sealed class WebViewOperatorHostTests
     private static OperatorViewDefinition View() => new("test",
         [new("index.html", Encoding.UTF8.GetBytes(Page)), new("asset.json", Encoding.UTF8.GetBytes("123"))]);
 
+    [Fact]
+    public void Composition_control_is_a_keyboard_target_without_autofocusing_on_creation()
+    {
+        Sta.Run(_ =>
+        {
+            var control = WebViewOperatorHost.CreateInputControl();
+            try
+            {
+                Assert.True(control.Focusable);
+                Assert.True(control.IsTabStop);
+                Assert.Equal(Visibility.Hidden, control.Visibility);
+                Assert.False(control.IsKeyboardFocusWithin);
+            }
+            finally { control.Dispose(); }
+        });
+    }
+
     [WebViewRuntimeFact]
     public void Embedded_resources_and_storage_are_isolated_in_real_composition_control()
     {

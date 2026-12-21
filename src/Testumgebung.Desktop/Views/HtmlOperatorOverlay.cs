@@ -219,7 +219,8 @@ public sealed class HtmlOperatorOverlay : DockPanel
     private Renderer GetRenderer(StationViewModel station, HtmlOperatorDisplay display)
     {
         if (_renderers.TryGetValue(display.DisplayId, out var existing)) return existing;
-        var surface = new ContentControl();
+        // The layout wrapper must not intercept tab focus intended for the browser.
+        var surface = new ContentControl { Focusable = false, IsTabStop = false };
         _body.Children.Insert(0, surface);
         var host = _createHost(surface);
         var bridge = new HtmlOperatorBridge(station, display.DisplayId, host.SendJson);
