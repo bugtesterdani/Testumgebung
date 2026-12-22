@@ -55,3 +55,9 @@ Die Release-Pipeline erzeugt zusätzlich `Testumgebung-EntraBroker_<Version>_x64
 ## KI-Paket
 
 Zusätzlich zum KI-ZIP enthält das Release elf Markdown-Dateien für KI-Dienste, die keine ZIP-Anhänge verarbeiten: `KI-00_Start` und die Themenmodule `KI-01` bis `KI-10`. Alle tragen die vierteilige Buildversion und sind in `SHA256SUMS.txt` erfasst. Siehe [KI-Anleitung](ki-testprogramme.md).
+
+## HTML-Werkeransicht über RDP (ab 1.5.3)
+
+HTML-Werkeransichten können in einer RDP-Sitzung genutzt werden, wenn für die Windows-Installation und den jeweiligen Prüfplatz eine gültige Offline-Lizenz vorliegt und die Direct3D-Beschleunigung verfügbar ist. Lokale Läufe und Läufe ohne HTML benötigen keine Zusatzlizenz. Die Tastatur- und Scanner-Eingabe erfolgt direkt in der HTML-Ansicht; beim Wechsel zu einem anderen Bedienelement wird der verzögerte Maus-Fokusversuch abgebrochen.
+
+Der separate Lizenzsignierer bleibt als eigenständiges C#-Projekt im Quellcode verfügbar (`dotnet build Testumgebung.LicenseSigner.slnx -c Release`). Er gehört bewusst nicht zum Prüfplatz-MSIX. Der private Signierschlüssel bleibt nicht exportierbar im Windows-CNG-Schlüsselspeicher des Ausstellerkontos; nur das öffentliche Prüfzertifikat wird eingebettet. Die Offline-Lizenzsignatur ist unabhängig von der MSIX-Codesignatur. Einrichtung und Abnahme: [RDP-HTML-Freischaltung](rdp-operator-lizenz.md).
