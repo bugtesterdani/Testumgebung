@@ -73,6 +73,42 @@ public sealed class WebViewOperatorHostTests
     }
 
     [Theory]
+    [InlineData(ModifierKeys.None, FocusNavigationDirection.Next)]
+    [InlineData(ModifierKeys.Control, FocusNavigationDirection.Next)]
+    [InlineData(ModifierKeys.Shift, FocusNavigationDirection.Previous)]
+    [InlineData(ModifierKeys.Shift | ModifierKeys.Control, FocusNavigationDirection.Previous)]
+    public void Keyboard_navigation_enters_the_browser_in_the_requested_direction(
+        ModifierKeys modifiers, FocusNavigationDirection expected)
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new FocusProbe();
+            WebViewOperatorHost.FocusOnKeyboardNavigation(browser, browser, MouseButtonState.Released, modifiers);
+            Assert.Equal(expected, Assert.Single(browser.Entries));
+
+            browser.Focused = true;
+            WebViewOperatorHost.FocusOnKeyboardNavigation(browser, browser, MouseButtonState.Released, modifiers);
+            Assert.Single(browser.Entries);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, MouseButtonState.Released)]
+    [InlineData(false, MouseButtonState.Pressed)]
+    [InlineData(true, MouseButtonState.Pressed)]
+    public void Keyboard_navigation_does_not_steal_focus_from_another_element_or_a_mouse_click(
+        bool browserIsNewFocus, MouseButtonState leftButton)
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new FocusProbe();
+            var newFocus = browserIsNewFocus ? (object)browser : new Button();
+            WebViewOperatorHost.FocusOnKeyboardNavigation(browser, newFocus, leftButton, ModifierKeys.None);
+            Assert.Empty(browser.Entries);
+        });
+    }
+
+    [Theory]
     [InlineData(true, true, true, true, true)]
     [InlineData(false, true, true, true, false)]
     [InlineData(true, false, true, true, false)]

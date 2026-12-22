@@ -92,7 +92,7 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             IsTabStop = true,
         };
         ObserveClickRelease(control);
-        control.GotKeyboardFocus += FocusOnKeyboardNavigation;
+        control.GotKeyboardFocus += OnGotKeyboardFocus;
         return control;
     }
 
@@ -122,10 +122,16 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
     internal static bool CanRecoverPointerFocus(bool inputEnabled, bool pointerOverBrowser, bool buttonReleased, bool windowActive)
         => inputEnabled && pointerOverBrowser && buttonReleased && windowActive;
 
-    private static void FocusOnKeyboardNavigation(object sender, KeyboardFocusChangedEventArgs e)
+    private static void OnGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        => FocusOnKeyboardNavigation((IKeyboardInputSink)sender, e.NewFocus, Mouse.LeftButton, Keyboard.Modifiers);
+
+    // Keep the WPF input snapshot separate from the decision so both keyboard
+    // directions and mouse interference can be tested without physical input.
+    internal static void FocusOnKeyboardNavigation(IKeyboardInputSink browser, object? newFocus,
+        MouseButtonState leftButton, ModifierKeys modifiers)
     {
-        if (ReferenceEquals(e.NewFocus, sender) && Mouse.LeftButton == MouseButtonState.Released)
-            EnterBrowser((IKeyboardInputSink)sender, (Keyboard.Modifiers & ModifierKeys.Shift) != 0
+        if (ReferenceEquals(newFocus, browser) && leftButton == MouseButtonState.Released)
+            EnterBrowser(browser, (modifiers & ModifierKeys.Shift) != 0
                 ? FocusNavigationDirection.Previous : FocusNavigationDirection.Next);
     }
 
