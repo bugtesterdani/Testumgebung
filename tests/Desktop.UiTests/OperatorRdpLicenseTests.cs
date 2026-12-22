@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using Testumgebung.Desktop.Licensing;
@@ -47,6 +48,70 @@ public sealed class OperatorRdpLicenseTests : IDisposable
         Assert.Null(WithProtocol(0).Refusal(Station));
         Assert.Contains("Sitzungstyp", WithProtocol(null).Refusal(Station));
         Assert.Contains("Sitzungstyp", WithProtocol(1).Refusal(Station));
+    }
+
+    [Theory]
+    [InlineData(true, true, 2, 0, 0)]
+    [InlineData(true, true, 2, 1, 1)]
+    [InlineData(true, true, 2, 2, 2)]
+    [InlineData(true, true, 4, 7, 7)]
+    [InlineData(false, true, 2, 0, null)]
+    [InlineData(false, false, 0, 0, null)]
+    [InlineData(true, false, 2, 0, null)]
+    [InlineData(true, true, 1, 0, null)]
+    public void Session_protocol_validates_native_results_and_releases_owned_buffers(
+        bool querySucceeded, bool hasBuffer, int size, int protocol, int? expected)
+    {
+        var buffer = hasBuffer ? Marshal.AllocHGlobal(Math.Max(sizeof(short), size)) : IntPtr.Zero;
+        var released = new List<IntPtr>();
+        try
+        {
+            if (hasBuffer)
+                Marshal.WriteInt16(buffer, (short)protocol);
+
+            bool Query(out IntPtr data, out int bytes)
+            {
+                data = buffer;
+                bytes = size;
+                return querySucceeded;
+            }
+
+            var actual = OperatorRdpLicense.ReadClientProtocol(Query, released.Add);
+            Assert.Equal(expected, (int?)actual);
+            if (hasBuffer)
+                Assert.Equal(buffer, Assert.Single(released));
+            else
+                Assert.Empty(released);
+        }
+        finally
+        {
+            if (hasBuffer)
+                Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    [Theory]
+    [InlineData(null, 0, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(1, 0, false)]
+    [InlineData(7, 0, false)]
+    [InlineData(2, 0, true)]
+    [InlineData(2, 0x10000, false)]
+    [InlineData(2, 0x20000, false)]
+    public void Graphics_refusal_only_applies_to_rdp_without_hardware_acceleration(
+        int? protocol, int renderTier, bool expectedRefusal)
+    {
+        var tierReads = 0;
+        var refusal = OperatorRdpLicense.GraphicsRefusal((short?)protocol, () =>
+        {
+            tierReads++;
+            return renderTier;
+        });
+        Assert.Equal(protocol == 2 ? 1 : 0, tierReads);
+        if (expectedRefusal)
+            Assert.Contains("Direct3D", refusal);
+        else
+            Assert.Null(refusal);
     }
 
     [Fact]

@@ -54,7 +54,10 @@ internal sealed class OperatorRdpLicense(string storePath, Func<short?> protocol
     }
 
     internal static string? GraphicsRefusal()
-        => ClientProtocol() == 2 && RenderCapability.Tier == 0
+        => GraphicsRefusal(ClientProtocol(), () => RenderCapability.Tier);
+
+    internal static string? GraphicsRefusal(short? clientProtocol, Func<int> renderTier)
+        => clientProtocol == 2 && renderTier() == 0
             ? "RDP-HTML ist freigeschaltet, aber für diese Sitzung ist keine Direct3D-Grafikbeschleunigung verfügbar."
             : null;
 
@@ -134,11 +137,22 @@ internal sealed class OperatorRdpLicense(string storePath, Func<short?> protocol
     internal static bool IsConsoleSession() => ClientProtocol() == 0;
 
     private static short? ClientProtocol()
+        => ReadClientProtocol(QueryClientProtocol, WTSFreeMemory);
+
+    internal delegate bool SessionProtocolQuery(out IntPtr buffer, out int size);
+
+    private static bool QueryClientProtocol(out IntPtr buffer, out int size)
+        // WTSClientProtocolType, WTS_CURRENT_SESSION.
+        => WTSQuerySessionInformationW(IntPtr.Zero, -1, 16, out buffer, out size);
+
+    // Keep ownership and validation at the native boundary testable even on a
+    // CI runner without an interactive RDP session.
+    internal static short? ReadClientProtocol(SessionProtocolQuery query, Action<IntPtr> free)
     {
-        // WTSClientProtocolType, WTS_CURRENT_SESSION. A WTS failure is not proof of a local session.
-        var ok = WTSQuerySessionInformationW(IntPtr.Zero, -1, 16, out var buffer, out var size);
-        try { return ok && buffer != IntPtr.Zero && size >= 2 ? Marshal.ReadInt16(buffer) : null; }
-        finally { if (buffer != IntPtr.Zero) WTSFreeMemory(buffer); }
+        // A WTS failure is not proof of a local session.
+        var ok = query(out var buffer, out var size);
+        try { return ok && buffer != IntPtr.Zero && size >= sizeof(short) ? Marshal.ReadInt16(buffer) : null; }
+        finally { if (buffer != IntPtr.Zero) free(buffer); }
     }
 
     [DllImport("wtsapi32.dll", ExactSpelling = true)]
