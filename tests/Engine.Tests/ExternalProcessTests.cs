@@ -62,24 +62,35 @@ public sealed class ExternalProcessTests : IDisposable
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
                 Assert.Equal("attached", await observer.StandardOutput.ReadLineAsync(timeout.Token));
+                var readyFile = Path.Combine(_directory, "target-ready.pid");
                 await proxy.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
                 {
-                    Executable = Probe(), Arguments = new[] { "sleep", "60000" }, WorkingDirectory = _directory,
+                    Executable = Probe(), Arguments = new[] { "pid", readyFile }, WorkingDirectory = _directory,
                     Environment = new Dictionary<string, string>(), ShowWindow = false, CaptureOutput = false,
                     ErrorFile = Path.Combine(_directory, "error.txt"), Encoding = "utf-8"
                 }));
                 await proxy.StandardInput.FlushAsync(timeout.Token);
                 var pidFile = Path.Combine(_directory, "target.pid");
                 var targetId = 0;
+                var readyId = 0;
                 await Until(() =>
                 {
                     if (proxy.HasExited) return true;
-                    try { return int.TryParse(File.ReadAllText(pidFile), out targetId); }
+                    try
+                    {
+                        // The proxy records target.pid while the child's initial thread is
+                        // still suspended. Wait until the fixture's Main has actually run
+                        // and reported its own PID, not just until CreateProcess succeeded.
+                        return int.TryParse(File.ReadAllText(pidFile), out targetId) && targetId > 0
+                            && int.TryParse(File.ReadAllText(readyFile), out readyId) && readyId == targetId;
+                    }
                     catch (IOException) { return false; }
                 });
                 Assert.False(proxy.HasExited, File.Exists(Path.Combine(_directory, "error.txt"))
                     ? File.ReadAllText(Path.Combine(_directory, "error.txt")) : "Proxy exited during startup");
                 Assert.True(targetId > 0);
+                Assert.Equal(targetId, readyId);
+                Assert.True(Alive(targetId));
                 await observer.StandardInput.WriteLineAsync("list");
                 await observer.StandardInput.FlushAsync(timeout.Token);
                 var members = Assert.IsType<string>(await observer.StandardOutput.ReadLineAsync(timeout.Token)).Split(',');
