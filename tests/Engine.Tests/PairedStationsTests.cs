@@ -4,6 +4,8 @@ using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Hardware;
 using Testumgebung.Persistence;
+using Testumgebung.Persistence.Releases;
+using Testumgebung.Presentation.Releases;
 using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation.Mvvm;
 using Testumgebung.Presentation.ViewModels;
@@ -95,6 +97,38 @@ public sealed class PairedStationsTests
         Assert.False(pair.IsBusy); Assert.False(pair.First!.IsRunning); Assert.False(pair.Second!.IsRunning);
         Assert.True(pair.CanStart);
         if (damage != "single-manual") Assert.Contains(damage == "no-match" ? "Zuordnung" : "konnte", pair.Status);
+    }
+
+    [Fact]
+    public async Task Incompatible_selected_release_prevents_both_paired_stations_from_starting()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "paired-release-" + Guid.NewGuid().ToString("N"));
+        var project = Program();
+        var store = new FolderReleaseStore(folder);
+        try
+        {
+            var time = DateTimeOffset.UtcNow;
+            var bytes = ReleaseProgramIsolationTests.FuturePackage(project, time);
+            var info = new ReleaseInfo(Guid.NewGuid().ToString("N"), project.Definition.Name, project.Definition.Version,
+                ReleaseState.Released, ReleasePackage.Sha256(bytes), bytes.Length, "fixture", time, ReleasedAt: time);
+            await store.CreateAsync(info, bytes, new AuditDraft(time, "fixture", "fixture", "", info.ReleaseId));
+            await using var hub = new ReleaseHub(new ReleaseService(store));
+            await hub.RefreshAsync();
+            var setup = StationSetup.Default(project, 2);
+            setup.Stations[0].Selection = new SelectionConfig { Rules = [new SelectionRule { Pattern = "*", Test = project.Definition.Name }] };
+            var ui = new QueueDispatcher();
+            var shell = new ShellViewModel(ui, project: project, releases: hub, stations: new StationCoordinator(setup, new ResourceManager()));
+            var pair = shell.PairedStations; pair.Enabled = true; pair.Order = "A123";
+            var running = pair.StartAsync();
+            await ui.Until(() => running.IsCompleted, "Inkompatible Freigabe beendet beide Seiten");
+            await running;
+            Assert.Contains("Formatversion", pair.Status);
+            Assert.False(pair.First!.IsRunning);
+            Assert.False(pair.Second!.IsRunning);
+            Assert.Null(pair.First.Run);
+            Assert.Null(pair.Second.Run);
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
 
     [Fact]

@@ -73,14 +73,11 @@ public sealed partial class StationViewModel
         {
             await _releases.RefreshAsync().ConfigureAwait(true);
             if (_releases.Catalog is not null) return await LoadCatalogTestAsync(test, pythonVenv).ConfigureAwait(true);
-            if (test.IsCurrent && _releases.GetReleased(test.Name) is { } current && current.Info.Version == test.Version)
-                return (current.Project, current.Info);
             var info = _releases.All.FirstOrDefault(release => release.ProjectName == test.Name && release.Version == test.Version
                                                         && release.State is ReleaseState.Released or ReleaseState.Archived)
                        ?? throw new InvalidOperationException($"{test.Title} ist nicht (mehr) freigegeben.");
-            var opened = await _releases.Service.OpenAsync(info).ConfigureAwait(true);
-            if (!opened.IsIntact) throw new InvalidOperationException($"{test.Title}: Paket beschädigt – {string.Join("; ", opened.Problems)}");
-            return (opened.Project, info);
+            var opened = await _releases.OpenResolvedAsync(info, programPython: pythonVenv).ConfigureAwait(true);
+            return (opened.Project, opened.Info);
         }
         return (_serializer.Clone(_projectSource()), null);
     }

@@ -355,19 +355,35 @@ public sealed partial class StationViewModel : ObservableObject, IOperatorInterf
     /// <see cref="IVersionSource"/>: neue Freigabe erst beim nächsten Prüfling (V01), nur wenn verträglich;
     /// sonst gilt sie ab dem nächsten Start des Hauptablaufs.
     /// </summary>
-    TestDefinition? IVersionSource.NextDefinition(TestDefinition current)
+    async Task<TestDefinition?> IVersionSource.NextDefinitionAsync(TestDefinition current, CancellationToken ct)
     {
         if (_releases is null || _runIsDraft || _runningProject is null) return null;
         // Central source releases are bound to the whole order session, never swapped between serial numbers.
         if (_releases.Catalog is not null) return null;
         var info = _releases.CurrentInfo(current.Name);
         if (info is null || info.ReleaseId == _runningReleaseId || info.ReleaseId == _rejectedReleaseId) return null;
-        if (_releases.GetReleased(current.Name) is not { } next) return null;
-        if (!CanAdoptRelease(_runningProject, next.Project, info)) return null;
-        _runningReleaseId = info.ReleaseId;
-        _runningProject = next.Project;
-        _ui.Post(() => { ActiveRelease = info; OnPropertyChanged(nameof(CurrentHtmlOperatorView)); });
-        return next.Project.Definition;
+        var next = await TryOpenNextReleaseAsync(info, ct).ConfigureAwait(false);
+        if (next is not { } loaded || ct.IsCancellationRequested || _releases.CurrentInfo(current.Name)?.ReleaseId != info.ReleaseId) return null;
+        if (!CanAdoptRelease(_runningProject, loaded.Project, loaded.Info)) return null;
+        _runningReleaseId = loaded.Info.ReleaseId;
+        _runningProject = loaded.Project;
+        _ui.Post(() => { ActiveRelease = loaded.Info; OnPropertyChanged(nameof(CurrentHtmlOperatorView)); });
+        return loaded.Project.Definition;
+    }
+
+    private async Task<(ReleaseInfo Info, TestProject Project)?> TryOpenNextReleaseAsync(ReleaseInfo info, CancellationToken ct)
+    {
+        try
+        {
+            return await _releases!.OpenResolvedAsync(info, ct, _run?.Options.PythonVenv).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return null; }
+        catch (Exception ex)
+        {
+            // The currently running, verified version remains active if the candidate is unreadable.
+            RejectRelease(info, $"Version {info.Version} wird nicht übernommen: {ex.Message}");
+            return null;
+        }
     }
 
     private bool CanAdoptRelease(TestProject running, TestProject next, ReleaseInfo info)

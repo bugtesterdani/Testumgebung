@@ -221,7 +221,7 @@ public sealed partial class ProgramSourcesTests
         production.SourceProviders = new([new GitProgramSource("nonexistent-git-fixture.exe", allowLocalRepositories: true)]);
         await hub.RefreshAsync();
         Assert.Equal(secondRelease.ReleaseId, hub.ResolveStation("station", "")!.Release.ReleaseId);
-        Assert.NotNull(hub.Error);
+        Assert.Null(hub.Error); // Metadata is available; only opening the chosen revision can fail.
         await Assert.ThrowsAsync<ReleasePackageException>(() => hub.OpenResolvedAsync(secondRelease));
         production.SourceProviders = new([new GitProgramSource(allowLocalRepositories: true)]);
         await hub.RefreshAsync();

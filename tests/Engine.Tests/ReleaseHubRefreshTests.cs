@@ -57,7 +57,7 @@ public sealed class ReleaseHubRefreshTests
             if (cancelFirst) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => old); else await old.Within();
             await latest.Within();
             Assert.Equal(ReleaseState.Released, Assert.Single(hub.All).State);
-            Assert.NotNull(hub.GetReleased(project.Definition.Name));
+            Assert.NotNull(hub.CurrentInfo(project.Definition.Name));
             var station = new StationViewModel("fixture", () => project, new ResourceManager(), releases: hub);
             Assert.False(station.UseDraft); Assert.Equal("0.29", Assert.Single(station.AvailablePrograms).Version);
         }

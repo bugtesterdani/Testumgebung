@@ -129,8 +129,9 @@ public sealed partial class StationViewModel
             return (project, release);
         }
 
-        var released = _releases.GetReleased(name) ?? throw new ReleasePackageException($"Keine freigegebene Version von „{name}“. Zentrales Standardprogramm oder Platzzuordnung in Releases einrichten.");
-        return (released.Project, released.Info);
+        var released = _releases.CurrentInfo(name) ?? throw new ReleasePackageException($"Keine freigegebene Version von „{name}“. Zentrales Standardprogramm oder Platzzuordnung in Releases einrichten.");
+        var loaded = await _releases.OpenResolvedAsync(released).ConfigureAwait(true);
+        return (loaded.Project, loaded.Info);
     }
 
     private bool EmergencyChanged(long? generation)
@@ -233,9 +234,9 @@ public sealed partial class StationViewModel
         }
         if (release is not null && _releases is not null)
         {
-            var package = await _releases.Service.OpenAsync(release).ConfigureAwait(true);
+            var package = await _releases.Service.OpenForExecutionAsync(release).ConfigureAwait(true);
             _runPythonFingerprint = package.Environment?.Components.FirstOrDefault(component => component.Name == "CodeRuntime/Python")?.Version;
-            var differences = await _releases.Service.VerifyEnvironmentAsync(release, programPython: pythonVenv).ConfigureAwait(true);
+            var differences = await _releases.Service.VerifyOpenedEnvironmentAsync(package, programPython: pythonVenv).ConfigureAwait(true);
             if (differences.Count > 0)
             {
                 Error = "Freigabe passt nicht zur Ausführungsumgebung: " + string.Join(" ", differences);

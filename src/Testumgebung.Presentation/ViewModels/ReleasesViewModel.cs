@@ -44,6 +44,7 @@ public sealed partial class ReleasesViewModel : ObservableObject
     private readonly IUiDispatcher _ui;
     private readonly IReadOnlyList<StationViewModel> _stations;
     private ReleaseInfo? _selected;
+    private Testumgebung.Persistence.Programs.SourceVersion? _selectedPackageSource;
     private string _newVersion = "";
     private bool _confirmed;
     private string? _status;
@@ -127,6 +128,7 @@ public sealed partial class ReleasesViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _selected, value)) return;
+            _selectedPackageSource = null;
             Confirmed = false;
             Checks.Clear();
             BuildStages();
@@ -138,7 +140,7 @@ public sealed partial class ReleasesViewModel : ObservableObject
 
     public string SelectedTitle => _selected is null ? "Kein Release gewählt" : $"Paket-Inhalt – v{_selected.Version} ({_selected.StateText})";
 
-    public string SelectedSourceText => _selected?.Source is { } source
+    public string SelectedSourceText => (_selected?.Source ?? _selectedPackageSource) is { } source
         ? $"{source.Source.Provider} · {source.Source.Repository} · {source.Source.Line} · {source.Source.ProjectPath}\nRevision: {source.Revision} · Repository-Identität: {source.RepositoryIdentity}"
         : "Lokaler Entwurf / ältere Freigabe ohne Remote-Quellnachweis";
 
@@ -357,6 +359,8 @@ public sealed partial class ReleasesViewModel : ObservableObject
             _ui.Post(() =>
             {
                 if (!ReferenceEquals(_selected, info)) return;
+                _selectedPackageSource = opened.IsIntact ? opened.Manifest.Source : null;
+                OnPropertyChanged(nameof(SelectedSourceText));
                 Package.Clear();
                 foreach (var manifestEntry in opened.Manifest.Entries)
                 {
