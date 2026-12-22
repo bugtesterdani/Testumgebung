@@ -226,7 +226,7 @@ public sealed partial class StationViewModel
     private async Task<bool> ValidateRunProjectAsync(TestProject project, ReleaseInfo? release, string? pythonVenv)
     {
         _runPythonFingerprint = null;
-        if (OperatorViewRuntime.Refusal(project.Definition, _operatorViewRuntimeAvailable) is { } htmlRefusal)
+        if (OperatorViewRuntime.Refusal(project.Definition, _operatorViewRuntimeAvailable, Name) is { } htmlRefusal)
         {
             Error = htmlRefusal;
             return false;

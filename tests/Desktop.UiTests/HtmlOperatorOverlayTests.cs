@@ -21,6 +21,7 @@ public sealed class HtmlOperatorOverlayTests
         public bool Disposed { get; private set; }
         public UIElement? Input => surface.Content as UIElement;
         public bool InputEnabled => surface.IsEnabled;
+        public bool LayoutIsKeyboardTarget => surface.Focusable || surface.IsTabStop;
         public event EventHandler<OperatorViewMessageEventArgs>? MessageReceived { add { } remove { } }
         public event EventHandler<OperatorViewFailureEventArgs>? Failed;
         public Task OpenAsync(OperatorViewDefinition definition, CancellationToken cancellationToken = default)
@@ -51,7 +52,8 @@ public sealed class HtmlOperatorOverlayTests
                 new WpfUiDispatcher(dispatcher), clock: SystemClock.Instance, operatorViewRuntimeAvailable: () => true,
                 canRecordTrace: () => true) { TraceDirectory = directory.FullName };
             station.RecordNextRun = true;
-            var overlay = new HtmlOperatorOverlay(surface => new FakeHost(surface)) { DataContext = station };
+            FakeHost? host = null;
+            var overlay = new HtmlOperatorOverlay(surface => host = new FakeHost(surface)) { DataContext = station };
             var grid = new Grid();
             grid.Children.Add(overlay);
             var window = Sta.ShowHost(grid);
@@ -59,6 +61,8 @@ public sealed class HtmlOperatorOverlayTests
             try
             {
                 Until(dispatcher, () => overlay.Visibility == Visibility.Visible && station.IsRecording);
+                Assert.NotNull(host);
+                Assert.False(host.LayoutIsKeyboardTarget);
                 var bar = Assert.IsType<DockPanel>(overlay.Children[0]);
                 var state = Assert.Single(bar.Children.OfType<StackPanel>());
                 var status = Assert.Single(state.Children.OfType<RunTraceStatusPanel>());

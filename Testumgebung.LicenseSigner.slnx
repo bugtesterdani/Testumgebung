@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Testumgebung.LicenseSigner/Testumgebung.LicenseSigner.csproj" />
+  <Project Path="src/Testumgebung.OperatorLicensing/Testumgebung.OperatorLicensing.csproj" />
+</Solution>

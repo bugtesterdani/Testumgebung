@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Gemeinsamer Offline-Lizenzvertrag für Desktop und Lizenzsignierer.</Description>
+  </PropertyGroup>
+</Project>

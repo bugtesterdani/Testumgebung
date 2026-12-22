@@ -2,6 +2,8 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Web.WebView2.Wpf;
 using Testumgebung.Desktop.Views;
@@ -35,6 +37,178 @@ public sealed class WebViewOperatorHostTests
         """;
     private static OperatorViewDefinition View() => new("test",
         [new("index.html", Encoding.UTF8.GetBytes(Page)), new("asset.json", Encoding.UTF8.GetBytes("123"))]);
+
+    [Fact]
+    public void Composition_control_is_a_keyboard_target_without_autofocusing_on_creation()
+    {
+        Sta.Run(_ =>
+        {
+            var control = WebViewOperatorHost.CreateInputControl();
+            try
+            {
+                Assert.True(control.Focusable);
+                Assert.True(control.IsTabStop);
+                Assert.Equal(Visibility.Hidden, control.Visibility);
+                Assert.False(control.IsKeyboardFocusWithin);
+            }
+            finally { control.Dispose(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(FocusNavigationDirection.First)]
+    [InlineData(FocusNavigationDirection.Next)]
+    [InlineData(FocusNavigationDirection.Previous)]
+    public void Focus_is_forwarded_to_the_native_browser_without_reentering_it(FocusNavigationDirection direction)
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new FocusProbe();
+            Assert.True(WebViewOperatorHost.EnterBrowser(browser, direction));
+            Assert.Equal(direction, Assert.Single(browser.Entries));
+            browser.Focused = true;
+            Assert.True(WebViewOperatorHost.EnterBrowser(browser, FocusNavigationDirection.First));
+            Assert.Single(browser.Entries);
+        });
+    }
+
+    [Theory]
+    [InlineData(ModifierKeys.None, FocusNavigationDirection.Next)]
+    [InlineData(ModifierKeys.Control, FocusNavigationDirection.Next)]
+    [InlineData(ModifierKeys.Shift, FocusNavigationDirection.Previous)]
+    [InlineData(ModifierKeys.Shift | ModifierKeys.Control, FocusNavigationDirection.Previous)]
+    public void Keyboard_navigation_enters_the_browser_in_the_requested_direction(
+        ModifierKeys modifiers, FocusNavigationDirection expected)
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new FocusProbe();
+            WebViewOperatorHost.FocusOnKeyboardNavigation(browser, browser, MouseButtonState.Released, modifiers);
+            Assert.Equal(expected, Assert.Single(browser.Entries));
+
+            browser.Focused = true;
+            WebViewOperatorHost.FocusOnKeyboardNavigation(browser, browser, MouseButtonState.Released, modifiers);
+            Assert.Single(browser.Entries);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, MouseButtonState.Released)]
+    [InlineData(false, MouseButtonState.Pressed)]
+    [InlineData(true, MouseButtonState.Pressed)]
+    public void Keyboard_navigation_does_not_steal_focus_from_another_element_or_a_mouse_click(
+        bool browserIsNewFocus, MouseButtonState leftButton)
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new FocusProbe();
+            var newFocus = browserIsNewFocus ? (object)browser : new Button();
+            WebViewOperatorHost.FocusOnKeyboardNavigation(browser, newFocus, leftButton, ModifierKeys.None);
+            Assert.Empty(browser.Entries);
+        });
+    }
+
+    [Fact]
+    public void Tab_or_native_focus_transfer_cancels_the_click_retry_but_window_focus_loss_does_not()
+    {
+        Sta.Run(_ =>
+        {
+            using var control = new WebView2CompositionControl { Visibility = Visibility.Hidden };
+            using var source = new HwndSource(new HwndSourceParameters("Focus recovery test"));
+            var native = new Button();
+            var grid = new Grid();
+            grid.Children.Add(control);
+            grid.Children.Add(native);
+            var window = new Window { Content = grid };
+            var recovery = new WebViewOperatorHost.PointerFocusRecovery(control);
+            try
+            {
+                Assert.Same(window, Window.GetWindow(control));
+                void RaiseKey(Key key) => native.RaiseEvent(new KeyEventArgs(
+                    Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                    Handled = true,
+                });
+                void RaiseFocus(UIElement target) => target.RaiseEvent(new KeyboardFocusChangedEventArgs(
+                    Keyboard.PrimaryDevice, Environment.TickCount, control, target)
+                {
+                    RoutedEvent = Keyboard.GotKeyboardFocusEvent,
+                    Handled = true,
+                });
+
+                recovery.Queue();
+                RaiseKey(Key.A);
+                Assert.True(recovery.IsPending);
+                RaiseFocus(window);
+                Assert.True(recovery.IsPending);
+                RaiseKey(Key.Tab);
+                Assert.False(recovery.IsPending);
+
+                // A new click may recover native focus again, but an actual
+                // native target selected by traversal must win even without a key event.
+                recovery.Queue();
+                Assert.True(recovery.IsPending);
+                RaiseFocus(native);
+                Assert.False(recovery.IsPending);
+            }
+            finally
+            {
+                recovery.Cancel();
+                window.Content = null;
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Pointer_retry_only_yields_to_another_wpf_focus_target()
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new Button();
+            var window = new Window();
+            var native = new Button();
+            try
+            {
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(null, browser, window, false));
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(browser, browser, window, false));
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(window, browser, window, false));
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(native, browser, window, true));
+                Assert.True(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(native, browser, window, false));
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, true)]
+    [InlineData(false, true, true, true, false)]
+    [InlineData(true, false, true, true, false)]
+    [InlineData(true, true, false, true, false)]
+    [InlineData(true, true, true, false, false)]
+    public void Pointer_focus_recovery_requires_an_active_and_still_eligible_browser(
+        bool inputEnabled, bool pointerOverBrowser, bool buttonReleased, bool windowActive, bool expected)
+        => Assert.Equal(expected, WebViewOperatorHost.CanRecoverPointerFocus(
+            inputEnabled, pointerOverBrowser, buttonReleased, windowActive));
+
+    private sealed class FocusProbe : IKeyboardInputSink
+    {
+        public bool Focused { get; set; }
+        public List<FocusNavigationDirection> Entries { get; } = [];
+        public IKeyboardInputSite KeyboardInputSite { get; set; } = null!;
+        public bool HasFocusWithin() => Focused;
+        public bool TabInto(TraversalRequest request)
+        {
+            Entries.Add(request.FocusNavigationDirection);
+            return true;
+        }
+
+        public bool OnMnemonic(ref MSG msg, ModifierKeys modifiers) => false;
+        public bool TranslateAccelerator(ref MSG msg, ModifierKeys modifiers) => false;
+        public bool TranslateChar(ref MSG msg, ModifierKeys modifiers) => false;
+        public IKeyboardInputSite RegisterKeyboardInputSink(IKeyboardInputSink sink) => throw new NotSupportedException();
+    }
 
     [WebViewRuntimeFact]
     public void Embedded_resources_and_storage_are_isolated_in_real_composition_control()

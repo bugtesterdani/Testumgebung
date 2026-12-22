@@ -11,12 +11,69 @@
     <!-- Generierter WPF-Code soll den Build nicht an Warnungen scheitern lassen -->
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
+  <PropertyGroup>
+    <OperatorLicenseCertificateConfigured Condition="'$(OperatorLicenseCertificatePath)' != ''">true</OperatorLicenseCertificateConfigured>
+    <OperatorLicenseCertificatePath Condition="'$(OperatorLicenseCertificatePath)' == ''">$(MSBuildProjectDirectory)/Licensing/operator-license-public.cer</OperatorLicenseCertificatePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Media.EnableHardwareAccelerationInRdp" Value="true" />
+    <ProjectReference Include="../Testumgebung.OperatorLicensing/Testumgebung.OperatorLicensing.csproj" />
+    <EmbeddedResource Include="$(OperatorLicenseCertificatePath)" LogicalName="Testumgebung.OperatorLicenseCertificate"
+                      Condition="Exists('$(OperatorLicenseCertificatePath)')" />
+  </ItemGroup>
   <ItemGroup>
     <Resource Include="Assets\Testumgebung.ico" />
     <Resource Include="Assets\AppIcon.png" />
     <ProjectReference Include="..\Testumgebung.Presentation\Testumgebung.Presentation.csproj" />
     <ProjectReference Include="..\Testumgebung.Workers\Testumgebung.Workers.csproj" />
   </ItemGroup>
+  <UsingTask TaskName="ValidateOperatorLicenseCertificate" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <CertificatePath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        try
+        {
+            var file = new System.IO.FileInfo(CertificatePath);
+            if (file.Length == 0 || file.Length > 8192) throw new FormatException();
+            byte[] der = System.IO.File.ReadAllBytes(CertificatePath);
+            if (der[0] != 0x30)
+            {
+                string text = System.Text.Encoding.ASCII.GetString(der).Trim();
+                var match = System.Text.RegularExpressions.Regex.Match(text,
+                    @"\A-----BEGIN CERTIFICATE-----\r?\n((?:[A-Za-z0-9+/=]+\r?\n)+)-----END CERTIFICATE-----\z");
+                if (!match.Success) throw new FormatException();
+                der = Convert.FromBase64String(match.Groups[1].Value);
+            }
+            // Resolve the platform type in either dotnet-hosted or Visual Studio
+            // MSBuild without targeting a platform-specific task assembly.
+            var type = Type.GetType("System.Security.Cryptography.X509Certificates.X509Certificate2, System.Security.Cryptography")
+                ?? Type.GetType("System.Security.Cryptography.X509Certificates.X509Certificate2, System.Security.Cryptography.X509Certificates")
+                ?? Type.GetType("System.Security.Cryptography.X509Certificates.X509Certificate2, System", throwOnError: true);
+            var contentType = type.GetMethod("GetCertContentType", new[] { typeof(byte[]) }).Invoke(null, new object[] { der });
+            if (!string.Equals(contentType.ToString(), "Cert", StringComparison.Ordinal)) throw new FormatException();
+            using (var certificate = (IDisposable)Activator.CreateInstance(type, new object[] { der }))
+            {
+                var raw = (byte[])type.GetProperty("RawData").GetValue(certificate);
+                if ((bool)type.GetProperty("HasPrivateKey").GetValue(certificate)
+                    || !System.Linq.Enumerable.SequenceEqual(raw, der)) throw new FormatException();
+            }
+        }
+        catch (Exception)
+        {
+            Log.LogError("OperatorLicenseCertificatePath must contain one public X.509 certificate in DER or PEM format; private keys and PKCS#12 are not allowed.");
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="CheckOperatorLicenseCertificate" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(OperatorLicenseCertificateConfigured)' == 'true' And !Exists('$(OperatorLicenseCertificatePath)')"
+           Text="OperatorLicenseCertificatePath does not point to an existing public certificate." />
+    <ValidateOperatorLicenseCertificate CertificatePath="$(OperatorLicenseCertificatePath)"
+                                        Condition="Exists('$(OperatorLicenseCertificatePath)')" />
+  </Target>
   <!-- Datenbanktreiber (Etappe 6). Der Adapter selbst nutzt nur ADO.NET; hier werden die Provider eingebunden. -->
   <ItemGroup>
     <None Include="../../licenses/third-party/microsoft/*" Link="licenses/third-party/microsoft/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
