@@ -91,32 +91,89 @@ public sealed class WebViewOperatorHost(ContentControl surface) : IOperatorViewH
             Focusable = true,
             IsTabStop = true,
         };
-        ObserveClickRelease(control);
+        _ = new PointerFocusRecovery(control);
         control.GotKeyboardFocus += OnGotKeyboardFocus;
         return control;
     }
 
-    private static void ObserveClickRelease(WebView2CompositionControl control)
+    internal sealed class PointerFocusRecovery
     {
-        // The native window can reclaim keyboard focus while WPF is still
-        // completing the click. Retry once after release, never on a refresh.
-        var settle = new DispatcherTimer(DispatcherPriority.Input, control.Dispatcher)
+        private readonly WebView2CompositionControl _control;
+        private readonly DispatcherTimer _settle;
+        private Window? _recoveryWindow;
+
+        internal PointerFocusRecovery(WebView2CompositionControl control)
         {
-            Interval = TimeSpan.FromMilliseconds(100),
-        };
-        settle.Tick += (_, _) =>
+            _control = control;
+            // Recover only the native focus loss while a click is settling.
+            _settle = new DispatcherTimer(DispatcherPriority.Input, control.Dispatcher)
+            {
+                Interval = TimeSpan.FromMilliseconds(100),
+            };
+            _settle.Tick += (_, _) =>
+            {
+                Cancel();
+                if (CanRecoverPointerFocus(control.IsVisible && control.IsEnabled, control.IsMouseOver,
+                        Mouse.LeftButton == MouseButtonState.Released, Window.GetWindow(control)?.IsActive == true))
+                    EnterBrowser(control, FocusNavigationDirection.First);
+            };
+            control.AddHandler(UIElement.PreviewMouseDownEvent, (MouseButtonEventHandler)((_, _) => Cancel()), true);
+            control.AddHandler(UIElement.PreviewMouseUpEvent, (MouseButtonEventHandler)((_, e) =>
+            {
+                if (e.ChangedButton == MouseButton.Left) Queue();
+            }), true);
+            control.Unloaded += (_, _) => Cancel();
+        }
+
+        internal bool IsPending => _settle.IsEnabled;
+
+        internal void Queue()
         {
-            settle.Stop();
-            if (CanRecoverPointerFocus(control.IsVisible && control.IsEnabled, control.IsMouseOver,
-                    Mouse.LeftButton == MouseButtonState.Released, Window.GetWindow(control)?.IsActive == true))
-                EnterBrowser(control, FocusNavigationDirection.First);
-        };
-        control.AddHandler(UIElement.PreviewMouseDownEvent, (MouseButtonEventHandler)((_, _) => settle.Stop()), true);
-        control.AddHandler(UIElement.PreviewMouseUpEvent, (MouseButtonEventHandler)((_, e) =>
+            Cancel();
+            _recoveryWindow = Window.GetWindow(_control);
+            if (_recoveryWindow is not null)
+            {
+                _recoveryWindow.AddHandler(Keyboard.PreviewKeyDownEvent,
+                    new KeyEventHandler(OnNavigationKeyDown), true);
+                _recoveryWindow.AddHandler(Keyboard.GotKeyboardFocusEvent,
+                    new KeyboardFocusChangedEventHandler(OnKeyboardFocusChanged), true);
+            }
+            _settle.Start();
+        }
+
+        internal void Cancel()
         {
-            if (e.ChangedButton == MouseButton.Left) settle.Start();
-        }), true);
-        control.Unloaded += (_, _) => settle.Stop();
+            _settle.Stop();
+            if (_recoveryWindow is not null)
+            {
+                _recoveryWindow.RemoveHandler(Keyboard.PreviewKeyDownEvent,
+                    new KeyEventHandler(OnNavigationKeyDown));
+                _recoveryWindow.RemoveHandler(Keyboard.GotKeyboardFocusEvent,
+                    new KeyboardFocusChangedEventHandler(OnKeyboardFocusChanged));
+                _recoveryWindow = null;
+            }
+        }
+
+        private void OnNavigationKeyDown(object sender, KeyEventArgs e)
+        {
+            // Cancel before WPF or WebView2 completes Tab/Shift+Tab traversal.
+            if (e.Key == Key.Tab) Cancel();
+        }
+
+        private void OnKeyboardFocusChanged(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            // WebView2's native MoveFocusRequested moves WPF keyboard focus
+            // to the next control even when no Tab key event reaches WPF.
+            // A transfer merely to the containing window or no WPF element is
+            // the native focus bounce that this click retry is meant to repair.
+            if (HasOtherFocusTarget(e.NewFocus, _control, _recoveryWindow, _control.IsKeyboardFocusWithin))
+                Cancel();
+        }
+
+        internal static bool HasOtherFocusTarget(IInputElement? newFocus, IInputElement browser,
+            IInputElement? window, bool browserHasKeyboardFocus)
+            => newFocus is not null && !ReferenceEquals(newFocus, browser)
+                && !ReferenceEquals(newFocus, window) && !browserHasKeyboardFocus;
     }
 
     internal static bool CanRecoverPointerFocus(bool inputEnabled, bool pointerOverBrowser, bool buttonReleased, bool windowActive)

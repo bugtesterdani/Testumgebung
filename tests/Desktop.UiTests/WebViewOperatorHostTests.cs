@@ -108,6 +108,79 @@ public sealed class WebViewOperatorHostTests
         });
     }
 
+    [Fact]
+    public void Tab_or_native_focus_transfer_cancels_the_click_retry_but_window_focus_loss_does_not()
+    {
+        Sta.Run(_ =>
+        {
+            using var control = new WebView2CompositionControl { Visibility = Visibility.Hidden };
+            using var source = new HwndSource(new HwndSourceParameters("Focus recovery test"));
+            var native = new Button();
+            var grid = new Grid();
+            grid.Children.Add(control);
+            grid.Children.Add(native);
+            var window = new Window { Content = grid };
+            var recovery = new WebViewOperatorHost.PointerFocusRecovery(control);
+            try
+            {
+                Assert.Same(window, Window.GetWindow(control));
+                void RaiseKey(Key key) => native.RaiseEvent(new KeyEventArgs(
+                    Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+                {
+                    RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                    Handled = true,
+                });
+                void RaiseFocus(UIElement target) => target.RaiseEvent(new KeyboardFocusChangedEventArgs(
+                    Keyboard.PrimaryDevice, Environment.TickCount, control, target)
+                {
+                    RoutedEvent = Keyboard.GotKeyboardFocusEvent,
+                    Handled = true,
+                });
+
+                recovery.Queue();
+                RaiseKey(Key.A);
+                Assert.True(recovery.IsPending);
+                RaiseFocus(window);
+                Assert.True(recovery.IsPending);
+                RaiseKey(Key.Tab);
+                Assert.False(recovery.IsPending);
+
+                // A new click may recover native focus again, but an actual
+                // native target selected by traversal must win even without a key event.
+                recovery.Queue();
+                Assert.True(recovery.IsPending);
+                RaiseFocus(native);
+                Assert.False(recovery.IsPending);
+            }
+            finally
+            {
+                recovery.Cancel();
+                window.Content = null;
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Pointer_retry_only_yields_to_another_wpf_focus_target()
+    {
+        Sta.Run(_ =>
+        {
+            var browser = new Button();
+            var window = new Window();
+            var native = new Button();
+            try
+            {
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(null, browser, window, false));
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(browser, browser, window, false));
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(window, browser, window, false));
+                Assert.False(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(native, browser, window, true));
+                Assert.True(WebViewOperatorHost.PointerFocusRecovery.HasOtherFocusTarget(native, browser, window, false));
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Theory]
     [InlineData(true, true, true, true, true)]
     [InlineData(false, true, true, true, false)]
