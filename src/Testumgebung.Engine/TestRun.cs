@@ -86,7 +86,7 @@ public sealed class TestRunOptions
 /// </summary>
 public interface IVersionSource
 {
-    TestDefinition? NextDefinition(TestDefinition current);
+    Task<TestDefinition?> NextDefinitionAsync(TestDefinition current, CancellationToken cancellationToken);
 }
 
 /// <summary>Eintrag des Ausführungsstacks (konkrete Verschachtelung statt globaler Statusvariable).</summary>
@@ -559,9 +559,10 @@ public sealed partial class TestRun
         }
     }
 
-    private GroupDefinition ActivateVersionAtDutStart(GroupDefinition group)
+    private async Task<GroupDefinition> ActivateVersionAtDutStartAsync(GroupDefinition group, CancellationToken ct)
     {
-        if (Options.VersionSource?.NextDefinition(Definition) is { } next && !ReferenceEquals(next, Definition)
+        if (Options.VersionSource is { } source
+            && await source.NextDefinitionAsync(Definition, ct).ConfigureAwait(false) is { } next && !ReferenceEquals(next, Definition)
             && next.Find(group.Id) is GroupDefinition { IsDutRun: true })
         {
             var from = Definition.Version;
@@ -609,7 +610,15 @@ public sealed partial class TestRun
             Emit(new Diagnostic(group.Id, "Ein Prüflingsdurchlauf ist bereits aktiv. Parallele Schritte innerhalb eines Prüflings oder getrennte Prüfplätze verwenden.") { Time = Clock.Now, RunId = RunId });
             return new NodeResult(ResultRating.Error, null);
         }
-        try { return await ExecuteGroupCoreAsync(group, parentScope, phase, parentPath, parentIteration, forceEnter, isExit).ConfigureAwait(false); }
+        try
+        {
+            if (!isExit)
+            {
+                group = await ActivateVersionAtDutStartAsync(group, phase.Token).ConfigureAwait(false);
+                if (phase.IsCancelled || IsEmergencyStopped) return null;
+            }
+            return await ExecuteGroupCoreAsync(group, parentScope, phase, parentPath, parentIteration, forceEnter, isExit).ConfigureAwait(false);
+        }
         finally { Volatile.Write(ref _activeDut, 0); }
     }
 
@@ -620,7 +629,6 @@ public sealed partial class TestRun
         GroupDefinition group, Scope? parentScope, ExecutionPhase phase, string parentPath, int parentIteration, bool forceEnter, bool isExit)
     {
         if (!CanEnterGroup(group, phase, parentPath, parentIteration, forceEnter, isExit)) return null;
-        if (group.IsDutRun && !isExit) group = ActivateVersionAtDutStart(group);
         var path = group == Definition.Root ? group.Name : Combine(parentPath, group.Name);
         var childPath = group == Definition.Root ? "" : path;
 

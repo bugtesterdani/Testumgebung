@@ -38,6 +38,12 @@ public sealed partial class ReleaseService(IReleaseStore store, IClock? clock = 
     public async Task<IReadOnlyList<string>> VerifyEnvironmentAsync(ReleaseInfo info, CancellationToken ct = default, string? programPython = null)
     {
         var opened = await OpenAsync(info, ct).ConfigureAwait(false);
+        return await VerifyOpenedEnvironmentAsync(opened, ct, programPython).ConfigureAwait(false);
+    }
+
+    /// <summary>Prüft die Laufzeit des bereits durch OpenAsync geprüften Pakets ohne erneuten Paketabruf.</summary>
+    public async Task<IReadOnlyList<string>> VerifyOpenedEnvironmentAsync(OpenedPackage opened, CancellationToken ct = default, string? programPython = null)
+    {
         if (!opened.IsIntact) return opened.Problems;
         if (opened.Environment is null)
             return RequireRuntimeSnapshot ? ["Paket enthält keinen Laufzeitnachweis. Neue Version erstellen, prüfen und freigeben."] : [];
@@ -65,14 +71,17 @@ public sealed partial class ReleaseService(IReleaseStore store, IClock? clock = 
 
     /// <summary>Paket laden und vollständig prüfen (Paket-Hash und alle Bereichshashes).</summary>
     public async Task<OpenedPackage> OpenAsync(ReleaseInfo info, CancellationToken ct = default)
+        => await OpenBytesAsync(info, await PackageBytesAsync(info, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+
+    private async Task<OpenedPackage> OpenBytesAsync(ReleaseInfo info, byte[] bytes, CancellationToken ct, bool hashAlreadyVerified = false)
     {
-        var bytes = await PackageBytesAsync(info, ct).ConfigureAwait(false);
+        var hashMatches = hashAlreadyVerified || ReleasePackage.Sha256(bytes) == info.PackageSha256;
         var reference = ReleasePackage.ReadReference(bytes);
-        if (reference is not null && ReleasePackage.Sha256(bytes) != info.PackageSha256)
+        if (reference is not null && !hashMatches)
             throw new ReleasePackageException("Quellreferenz wurde verändert (Paket-Hash stimmt nicht).");
         var opened = reference is null ? ReleasePackage.Open(bytes, _serializer)
             : await OpenReferenceAsync(bytes, info, ct).ConfigureAwait(false);
-        if (ReleasePackage.Sha256(bytes) != info.PackageSha256)
+        if (!hashMatches)
             return opened with { Problems = [.. opened.Problems, "Paket-Hash stimmt nicht mit dem Release überein – Paket verändert."] };
         if (opened.IsIntact) _verifiedPackages[Store.Name + "\n" + info.PackageSha256] = bytes;
         return opened;
@@ -82,7 +91,7 @@ public sealed partial class ReleaseService(IReleaseStore store, IClock? clock = 
     public async Task<(ReleaseInfo Info, TestProject Project)?> LoadReleasedAsync(string projectName, CancellationToken ct = default)
     {
         if (await CurrentReleasedAsync(projectName, ct).ConfigureAwait(false) is not { } info) return null;
-        var opened = await OpenAsync(info, ct).ConfigureAwait(false);
+        var opened = await OpenForExecutionAsync(info, ct).ConfigureAwait(false);
         if (!opened.IsIntact) throw new ReleasePackageException($"Freigegebene Version {info.Version} ist beschädigt: {string.Join("; ", opened.Problems)}");
         return (info, opened.Project);
     }

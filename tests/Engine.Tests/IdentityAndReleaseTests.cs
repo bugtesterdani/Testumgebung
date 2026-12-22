@@ -509,6 +509,55 @@ public sealed class IdentityAndReleaseTests : IDisposable
     }
 
     [Fact]
+    public async Task Unreadable_new_release_does_not_interrupt_running_program_at_dut_boundary()
+    {
+        var (shell, ui, hub) = CreateWithReleases();
+        shell.Login();
+        ui.Pump();
+        await Release(shell, ui, "1.6");
+        var station = shell.SelectedStation;
+        _ = station.StartAsync();
+        try
+        {
+            await Answer(ui, station, "Kennung erfassen", content => { content.Input = "SN-1"; content.Confirm(); });
+            var previous = station.ActiveRelease!;
+            var future = new ProjectSerializer().Clone(shell.Editor.Project);
+            future.Definition.Version = "2.0";
+            var time = previous.ReleasedAt!.Value.AddMinutes(1);
+            var bytes = ReleaseProgramIsolationTests.FuturePackage(future, time);
+            var next = new ReleaseInfo(Guid.NewGuid().ToString("N"), previous.ProjectName, "2.0",
+                ReleaseState.Released, ReleasePackage.Sha256(bytes), bytes.Length, "fixture", time, ReleasedAt: time);
+            await hub.Service.Store.CreateAsync(next, bytes, new AuditDraft(time, "fixture", "fixture", "", next.ReleaseId));
+            await hub.Service.Store.TransitionAsync(new ReleaseTransition(previous.ReleaseId, ReleaseState.Released,
+                ReleaseState.Archived, "fixture", time), new AuditDraft(time, "fixture", "fixture", "", previous.ReleaseId));
+            await hub.RefreshAsync();
+            Assert.Equal(next.ReleaseId, hub.CurrentInfo(previous.ProjectName)!.ReleaseId);
+            Assert.Null(hub.Error);
+            using (var canceled = new CancellationTokenSource())
+            {
+                canceled.Cancel();
+                Assert.Null(await ((IVersionSource)station).NextDefinitionAsync(station.Run!.Definition, canceled.Token));
+                Assert.Null(station.PendingVersionText);
+            }
+
+            await Rest(ui, station);
+            await ui.Until(() => station.DutCount == 2 && station.ActiveContent is { IsAwaiting: true }, "zweiter Prüfling trotz inkompatibler Version");
+            Assert.Contains("Formatversion", station.PendingVersionText);
+            Assert.Equal("1.6", station.RunningVersion);
+            Assert.Empty(station.Run!.Events.OfType<VersionActivated>());
+        }
+        finally
+        {
+            station.RequestAbort();
+            await ui.Until(() => !station.IsRunning, "Ende");
+        }
+        await ui.Until(() => station.CanStart, "Prüfplatz nach Abbruch wieder startbereit");
+        await station.StartAsync();
+        Assert.Contains("Formatversion", station.Error);
+        Assert.False(station.IsRunning);
+    }
+
+    [Fact]
     public void Vertraeglichkeit_einer_neuen_Version_am_Pruefling()
     {
         var a = SampleProjects.AcPruefung();

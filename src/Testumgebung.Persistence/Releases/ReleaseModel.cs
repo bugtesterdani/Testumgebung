@@ -122,8 +122,12 @@ public interface IReleaseStore
     string Name { get; }
     /// <summary>Neue versionierte Releases enthalten nur Referenzen, keine Quelltexte.</summary>
     bool StoreSourceReferences => false;
+    /// <summary>Remote Pakete für die Ausführung lokal nach SHA-256 zwischenspeichern.</summary>
+    bool CacheExecutionPackages => false;
 
     Task<IReadOnlyList<ReleaseInfo>> ListAsync(CancellationToken cancellationToken = default);
+    /// <summary>Release-Metadaten ohne Abruf entfernter Pakete, wenn keine Quellenzuordnung benötigt wird.</summary>
+    Task<IReadOnlyList<ReleaseInfo>> ListMetadataAsync(CancellationToken cancellationToken = default) => ListAsync(cancellationToken);
 
     Task<byte[]> GetPackageAsync(string releaseId, CancellationToken cancellationToken = default);
 

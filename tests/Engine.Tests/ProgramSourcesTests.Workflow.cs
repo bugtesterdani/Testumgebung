@@ -154,7 +154,7 @@ public sealed partial class ProgramSourcesTests
         var start = station.StartAsync();
         for (var i = 0; i < 300 && !station.IsRunning; i++) await Task.Delay(10);
         Assert.True(station.IsRunning); Assert.Equal(first.ReleaseId, station.ActiveRelease!.ReleaseId); Assert.Contains("veraltet", station.ProgramVersionWarning);
-        Assert.Null(((Testumgebung.Engine.IVersionSource)station).NextDefinition(loaded.Project.Definition));
+        Assert.Null(await ((Testumgebung.Engine.IVersionSource)station).NextDefinitionAsync(loaded.Project.Definition, default));
         station.AbortCommand.Execute(null); await start.Within();
         editor.Load(editor.Project, P("local.json")); Assert.False(await new ProgramStartupLoader(hub, editor, () => station, () => false).TryLoadAsync());
         editor.Load(editor.Project); Assert.False(await new ProgramStartupLoader(hub, editor, () => station, () => true).TryLoadAsync());

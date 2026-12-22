@@ -45,17 +45,19 @@ mit dem eingegebenen gemeinsamen Auftrag und erfassen ihre Seriennummer unabhän
 ## Release-Meldungen nach einem Softwareupdate
 
 Eine Prüfprogramm-Freigabe hält die Versionen und Prüfsummen ihrer Laufzeitumgebung
-fest. Ein Update der Testumgebung kann diese Komponenten ändern. Die Release-Ansicht
-meldet dann, dass Freigaben nicht vollständig geladen werden konnten. Unter
-**Details anzeigen** stehen die betroffenen Komponenten in einem begrenzten,
-scrollbaren Textfeld. Der vollständige Text lässt sich markieren und kopieren;
-Programmwahl und Release-Liste bleiben erreichbar.
+fest. Ein Update der Testumgebung kann diese Komponenten ändern. Die zentrale
+Release-Liste lädt nur Metadaten. Erst beim Öffnen für einen Prüfstart oder bei
+der Übernahme einer neuen Version des laufenden Programms werden das betreffende
+Paket und seine Laufzeit geprüft. Ein neuer, von der installierten Testumgebung
+nicht unterstützter Baustein oder eine abweichende Laufzeit in einem anderen
+Programm verhindert weder die Auswahl noch den Start eines kompatiblen Programms.
+Die Fehlermeldung nennt das betroffene Programm und seine Version.
 
 Bei einer bestätigten Laufzeitabweichung den bisherigen Prüfablauf unter der neuen
 Software überprüfen, einen Entwurf mit neuer Prüfprogramm-Version anlegen, die
 Entwicklungsprüfung durchführen und ausdrücklich freigeben. Bestehende Pakete bleiben
-unverändert. Die kompakte Anzeige hebt die Laufzeit- und Integritätsprüfung nicht auf.
-Andere Ursachen wie eine unerreichbare Ablage anhand der Details beheben.
+unverändert. Die Laufzeit- und Integritätsprüfung des ausgewählten Pakets bleibt verbindlich.
+Globale Ablagefehler wie eine unerreichbare Datenbank werden weiterhin in der Release-Ansicht gemeldet.
 
 
 ## Automatische Anpassung an Monitor und Fenster

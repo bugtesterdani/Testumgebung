@@ -45,7 +45,7 @@ public sealed class StationReleaseLoadingTests
             var archived = hub.All.Single(r => r.Version == "1");
             var replacement = ReleasePackage.Build(project, "changed", DateTimeOffset.UtcNow.AddDays(1)).Bytes;
             await File.WriteAllBytesAsync(Path.Combine(directory, archived.ReleaseId + ".tpkg"), replacement);
-            Assert.Contains("Paket beschädigt", (await Assert.ThrowsAsync<InvalidOperationException>(() => Load(station, new(project.Definition.Name, "1", false, "")))).Message);
+            Assert.Contains("Freigabepaket ist beschädigt", (await Assert.ThrowsAsync<ReleasePackageException>(() => Load(station, new(project.Definition.Name, "1", false, "")))).Message);
             station.UseDraft = true;
             Assert.Equal("Entwurf", Assert.Single(station.AvailablePrograms).Origin);
             var editorCopy = await Load(station, new("ignored", "ignored", false, ""));

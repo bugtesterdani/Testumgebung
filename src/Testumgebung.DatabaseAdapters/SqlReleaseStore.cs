@@ -22,8 +22,9 @@ public sealed class SqlReleaseStore(SqlRunDatabase database) : IReleaseStore
 
     public string Name => database.Name;
     public bool StoreSourceReferences => true;
+    public bool CacheExecutionPackages => true;
 
-    public async Task<IReadOnlyList<ReleaseInfo>> ListAsync(CancellationToken cancellationToken = default)
+    private async Task<List<ReleaseInfo>> ReadRowsAsync(CancellationToken cancellationToken)
     {
         await using var connection = await database.OpenMigratedAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = new SqlRunDatabase.Writer(connection, null, cancellationToken).Command($"SELECT {Columns} FROM tu_releases");
@@ -35,7 +36,15 @@ public sealed class SqlReleaseStore(SqlRunDatabase database) : IReleaseStore
                 Str(dbDataReader, 0)!, Str(dbDataReader, 1)!, Str(dbDataReader, 2)!, ReleaseStateText.Parse(Str(dbDataReader, 3)!), Str(dbDataReader, 4)!, Lng(dbDataReader, 5) ?? 0,
                 Str(dbDataReader, 6)!, Time(Lng(dbDataReader, 7))!.Value, Str(dbDataReader, 8), Time(Lng(dbDataReader, 9)), Str(dbDataReader, 10), Time(Lng(dbDataReader, 11)), Time(Lng(dbDataReader, 12)), Str(dbDataReader, 13)));
         }
-        await dbDataReader.DisposeAsync().ConfigureAwait(false);
+        return list.OrderByDescending(release => release.CreatedAt).ToList();
+    }
+
+    public async Task<IReadOnlyList<ReleaseInfo>> ListMetadataAsync(CancellationToken cancellationToken = default)
+        => await ReadRowsAsync(cancellationToken).ConfigureAwait(false);
+
+    public async Task<IReadOnlyList<ReleaseInfo>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        var list = await ReadRowsAsync(cancellationToken).ConfigureAwait(false);
         for (var index = 0; index < list.Count; index++)
         {
             var info = list[index];
@@ -46,7 +55,7 @@ public sealed class SqlReleaseStore(SqlRunDatabase database) : IReleaseStore
             }
             list[index] = info with { Source = cached.Source };
         }
-        return list.OrderByDescending(release => release.CreatedAt).ToList();
+        return list;
     }
 
     public async Task<byte[]> GetPackageAsync(string releaseId, CancellationToken cancellationToken = default)

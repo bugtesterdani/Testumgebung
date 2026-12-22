@@ -3,13 +3,12 @@
  * @brief Ermittelt gültige Freigaben und lädt geprüfte Pakete für die Prüfprogrammauswahl.
  */
 
-using Testumgebung.Persistence;
 using Testumgebung.Persistence.Releases;
 
 namespace Testumgebung.Presentation.Releases;
 
 /// <summary>
-/// Kennt die aktuell freigegebenen Versionen (je Ablauf) für den Werkerbetrieb. Lädt Pakete geprüft (Hashes),
+/// Kennt die aktuell freigegebenen Versionen (je Ablauf) für den Werkerbetrieb. Öffnet nur angeforderte Pakete geprüft (Hashes),
 /// meldet neue Freigaben und fragt die Ablage regelmäßig ab (andere Prüfplätze, gemeinsame Datenbank).
 /// Jeder Abruf liefert eine eigene Kopie – laufende Prüflinge behalten ihre Version.
 /// </summary>
@@ -17,8 +16,6 @@ public sealed partial class ReleaseHub : IAsyncDisposable
 {
     private readonly object _gate = new();
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
-    private readonly Dictionary<string, (ReleaseInfo Info, string Json)> _released = new(StringComparer.Ordinal);
-    private readonly ProjectSerializer _serializer = new();
     private CancellationTokenSource? _poll;
     private IReadOnlyList<ReleaseInfo> _all = [];
 
@@ -57,45 +54,14 @@ public sealed partial class ReleaseHub : IAsyncDisposable
         try
         {
             CheckProgramStore();
-            string? rejected = null;
-            var all = await Service.ListAsync(ct).ConfigureAwait(false);
+            // Listing is deliberately metadata-only: another program may require a newer
+            // application, unavailable runtime or repository. It must not block this list.
             await RefreshCatalogAsync(ct).ConfigureAwait(false);
-            foreach (var current in all.Where(release => release.State == ReleaseState.Released).GroupBy(release => release.ProjectName)
-                         .Select(group => group.OrderByDescending(release => release.ReleasedAt).First()))
-            {
-                bool known;
-                lock (_gate) known = _released.TryGetValue(current.ProjectName, out var cached) && cached.Info.ReleaseId == current.ReleaseId;
-                if (known) continue;
-                try
-                {
-                    var opened = await Service.OpenAsync(current, ct).ConfigureAwait(false);
-                    if (!opened.IsIntact)
-                    {
-                        rejected = $"Freigegebene Version {current.Version} ist beschädigt und wird nicht verwendet: {string.Join("; ", opened.Problems)}";
-                        continue;
-                    }
-                    var differences = await Service.VerifyEnvironmentAsync(current, ct).ConfigureAwait(false);
-                    if (differences.Count > 0)
-                    {
-                        rejected = $"Freigegebene Version {current.Version}: Laufzeitumgebung weicht ab: {string.Join("; ", differences)}";
-                        continue;
-                    }
-                    lock (_gate) _released[current.ProjectName] = (current, opened.ProjectJson);
-                }
-                catch (ReleasePackageException ex) when (current.Source is not null)
-                {
-                    // A missing remote revision must not hide a new release or prevent other repositories from updating.
-                    rejected = $"Freigegebene Version {current.Version}: {ex.Message}";
-                    lock (_gate) _released.Remove(current.ProjectName);
-                }
-            }
-            lock (_gate)
-            {
-                _all = all;
-                foreach (var name in _released.Keys.Where(name => all.All(release => release.ProjectName != name || release.State != ReleaseState.Released)).ToList())
-                    _released.Remove(name); // keine freigegebene Version mehr (z. B. andere Ablage)
-            }
-            Error = rejected;
+            var all = Catalog is null
+                ? await Service.Store.ListMetadataAsync(ct).ConfigureAwait(false)
+                : await Service.ListAsync(ct).ConfigureAwait(false);
+            lock (_gate) _all = all;
+            Error = null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -103,21 +69,13 @@ public sealed partial class ReleaseHub : IAsyncDisposable
         }
     }
 
-    /// <summary>Eigene Kopie der freigegebenen Version (null = keine).</summary>
-    public (ReleaseInfo Info, TestProject Project)? GetReleased(string projectName)
-    {
-        (ReleaseInfo Info, string Json) entry;
-        lock (_gate)
-        {
-            if (!_released.TryGetValue(projectName, out entry)) return null;
-        }
-        return (entry.Info, _serializer.Deserialize(entry.Json));
-    }
-
+    /// <summary>Aktuelle Freigabemetadaten, unabhängig von der Lesbarkeit des Pakets.</summary>
     public ReleaseInfo? CurrentInfo(string? projectName)
     {
         if (string.IsNullOrWhiteSpace(projectName)) return null;
-        lock (_gate) return _released.TryGetValue(projectName, out var entry) ? entry.Info : null;
+        lock (_gate)
+            return _all.Where(release => release.ProjectName == projectName && release.State == ReleaseState.Released)
+                .OrderByDescending(release => release.ReleasedAt).FirstOrDefault();
     }
 
     /// <summary>Regelmäßig abfragen (Freigaben anderer Prüfplätze in der gemeinsamen Datenbank).</summary>
