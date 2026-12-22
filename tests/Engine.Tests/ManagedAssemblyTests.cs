@@ -8,6 +8,7 @@ using Testumgebung.Persistence;
 using Testumgebung.Persistence.Releases;
 using Testumgebung.Persistence.Stations;
 using Testumgebung.Presentation.ViewModels;
+using Testumgebung.Workers;
 using static Testumgebung.Engine.Tests.Kit;
 
 namespace Testumgebung.Engine.Tests;
@@ -99,16 +100,38 @@ public sealed class ManagedAssemblyTests
     [Fact]
     public async Task Fehlende_Abhaengigkeit_wird_nicht_aus_vorherigem_Dll_Cache_uebernommen()
     {
-        async Task<TestRun> Run(IReadOnlyList<ManagedAssembly> assemblies)
+        // This regression test must exercise the same worker's DLL cache, not a
+        // process selected from the pool shared with unrelated integration tests.
+        using var runtime = new CodeRuntime(new CodeRuntimeOptions
         {
-            var definition = Test(Group("loop").Add(Code("return Pass(OrderLibrary.OrderEvaluation.Select(\"A123\"));")));
+            WorkerDirectory = Path.Combine(AppContext.BaseDirectory, "workers"),
+            MaxIdleWorkers = 1,
+        });
+        var complete = Assemblies();
+        async Task<StepCompleted> Run(IReadOnlyList<ManagedAssembly> assemblies)
+        {
+            var definition = Test(Group("loop").Add(Code(
+                "return Pass(OrderLibrary.OrderEvaluation.Select(\"A123\") + \"|\" + Environment.ProcessId);")));
             definition.Assemblies.AddRange(assemblies);
-            var run = new TestRun(definition, new TestRunOptions { CodeRuntime = CodeBlockTests.SharedRuntime.Value });
+            var run = new TestRun(definition, new TestRunOptions { CodeRuntime = runtime });
             await run.RunAsync().Within();
-            return run;
+            return Assert.Single(run.Steps("code"));
         }
-        Assert.Equal(ResultRating.Pass, Assert.Single((await Run(Assemblies())).Steps("code")).Rating);
-        Assert.Equal(ResultRating.Error, Assert.Single((await Run(Assemblies().Take(1).ToList())).Steps("code")).Rating);
+
+        var first = await Run(complete);
+        Assert.True(first.Rating == ResultRating.Pass, first.Message);
+        var value = Assert.IsType<string>(first.Value);
+        Assert.StartsWith("Programm A|", value);
+
+        var missing = await Run(complete.Take(1).ToList());
+        Assert.True(missing.Rating == ResultRating.Error, missing.Message);
+        Assert.Contains("OrderHelper", missing.Message);
+
+        // A successful repeat must use the same process, proving the cache
+        // wasn't simply discarded by restarting the worker after the error.
+        var restored = await Run(complete);
+        Assert.True(restored.Rating == ResultRating.Pass, restored.Message);
+        Assert.Equal(value, restored.Value);
     }
 
     [Fact]
