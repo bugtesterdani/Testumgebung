@@ -332,6 +332,7 @@
 
                                         <Button Style="{StaticResource PrimaryButton}" Command="{Binding ConfirmCommand}" Height="54" Margin="0,12,0,0"
                                                 HorizontalAlignment="Stretch" MaxWidth="460"
+                                                beh:FocusBehavior.AutoFocus="{Binding IsConfirmation}"
                                                 Visibility="{Binding IsAwaiting, Converter={StaticResource BoolVis}}">
                                             <StackPanel Orientation="Horizontal">
                                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" Foreground="White" Margin="0,0,12,0" />

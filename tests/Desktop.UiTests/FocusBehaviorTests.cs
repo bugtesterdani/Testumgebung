@@ -141,4 +141,28 @@ public sealed class FocusBehaviorTests
             finally { window.Close(); }
         });
     }
+    [Fact]
+    public void Aufgehobener_Autofokus_verwirft_bereits_eingeplanten_Fokus()
+    {
+        Sta.Run(dispatcher =>
+        {
+            var other = new TextBox();
+            var confirmation = new Button { Content = "Bestätigen" };
+            var root = new StackPanel();
+            root.Children.Add(other);
+            root.Children.Add(confirmation);
+            var window = Sta.ShowHost(root);
+            try
+            {
+                Sta.Flush(dispatcher);
+                other.Focus();
+                FocusBehavior.SetAutoFocus(confirmation, true);
+                FocusBehavior.SetAutoFocus(confirmation, false);
+                Sta.Flush(dispatcher);
+                Assert.Same(other, FocusManager.GetFocusedElement(window));
+            }
+            finally { window.Close(); }
+        });
+    }
+
 }
