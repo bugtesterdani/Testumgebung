@@ -184,7 +184,7 @@ public static class TraceBlocks
         var paused = parameters.Choice("Aktion") == "Pausieren";
         return new DelegateAction(ctx =>
         {
-            ctx.Recordings.SetPaused(ctx.ProcessOwner, name, paused, ctx.Clock.Now);
+            ctx.Recordings.SetPaused(ctx.ProcessOwner, name, paused, ctx.Clock.MonotonicNow);
             return Task.FromResult(StepOutcome.Unrated(message: paused ? "Messzeit pausiert." : "Messzeit fortgesetzt."));
         });
     }

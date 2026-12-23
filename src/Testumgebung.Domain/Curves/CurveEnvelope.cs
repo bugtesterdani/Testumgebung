@@ -121,7 +121,8 @@ internal sealed class EnvelopeRecording
     private readonly List<double> _times = [];
     private readonly List<double>[] _values;
     private double[]? _hardStopValues;
-    private readonly DateTimeOffset _start;
+    private readonly DateTimeOffset _wallStart;
+    private readonly DateTimeOffset _monotonicStart;
     private DateTimeOffset? _pausedAt;
     private TimeSpan _pausedDuration;
     private readonly int _maxPoints, _minimumPoints;
@@ -138,7 +139,7 @@ internal sealed class EnvelopeRecording
     public bool Ended => EarlyStop is not null || TargetReached || (_duration is { } duration && _times.Count > 1 && _times[^1] >= duration - TimeTolerance(duration));
     public EnvelopeEarlyStop? EarlyStop { get; private set; }
     private DateTimeOffset _lastPreview;
-    public EnvelopeRecording(IReadOnlyList<TraceChannelDefinition> channels, DateTimeOffset start, int maxPoints, double maxGap, double minimumDuration, bool touchAllowed, double? stopPercent, double? duration, SlopeLimits? slope, FormulaLimits? formula, double? stopAbsolute, int minimumPoints, TraceTargetBand? target, bool captureSource = true)
+    public EnvelopeRecording(IReadOnlyList<TraceChannelDefinition> channels, DateTimeOffset wallStart, DateTimeOffset monotonicStart, int maxPoints, double maxGap, double minimumDuration, bool touchAllowed, double? stopPercent, double? duration, SlopeLimits? slope, FormulaLimits? formula, double? stopAbsolute, int minimumPoints, TraceTargetBand? target, bool captureSource = true)
     {
         _captureSource = captureSource;
         ValidateChannels(channels);
@@ -161,7 +162,8 @@ internal sealed class EnvelopeRecording
         _duration = duration;
         target?.Validate(maxPoints);
         _target = target;
-        _values = channels.Select(_ => new List<double>()).ToArray(); _start = start;
+        _values = channels.Select(_ => new List<double>()).ToArray();
+        _wallStart = wallStart; _monotonicStart = monotonicStart;
         _slopes = channels.Select(_ => new List<double>()).ToArray();
         _slopeFilters = CreateSlopeFilters(slope, channels.Count);
         _maxPoints = maxPoints; _maxGap = maxGap; _minimumDuration = minimumDuration; _touchAllowed = touchAllowed;
@@ -208,7 +210,7 @@ internal sealed class EnvelopeRecording
         }
     }
 
-    public double Elapsed(DateTimeOffset now) => ((_pausedAt ?? now) - _start - _pausedDuration).TotalSeconds;
+    public double Elapsed(DateTimeOffset now) => ((_pausedAt ?? now) - _monotonicStart - _pausedDuration).TotalSeconds;
     public bool Add(double time, IReadOnlyList<double> values, DateTimeOffset now)
     {
         if (_duration is { } end && Math.Abs(time - end) <= TimeTolerance(end)) time = end;
@@ -317,7 +319,7 @@ internal sealed class EnvelopeRecording
     {
         var hardStop = EarlyStop is { HardLimit: true };
         double[] times = hardStop ? [.. _times, EarlyStop!.Time] : _times.ToArray();
-        var channels = _channels.Select((channel, index) => new Waveform(channel.Name, channel.Unit, 0, _start,
+        var channels = _channels.Select((channel, index) => new Waveform(channel.Name, channel.Unit, 0, _wallStart,
             hardStop ? [.. _values[index], _hardStopValues![index]] : _values[index].ToArray(), times)).ToArray();
         var snapshot = new TraceRecordingSnapshot(
             TraceRecordingSnapshot.CurrentAlgorithmVersion,
@@ -353,7 +355,7 @@ internal sealed class EnvelopeRecording
         if (evaluation.Channels.Count == 0) return EvaluateRawHardStop(stop);
 
         var channel = _channels.First(definition => definition.Name == stop.Channel);
-        var sample = new Waveform(channel.Name + " · Sicherheitsabbruch", channel.Unit, 0, _start, [stop.Value], [stop.Time]);
+        var sample = new Waveform(channel.Name + " · Sicherheitsabbruch", channel.Unit, 0, _wallStart, [stop.Value], [stop.Time]);
         return evaluation with { Data = new([.. evaluation.Data.Channels, sample]) };
     }
 
@@ -362,7 +364,7 @@ internal sealed class EnvelopeRecording
         double[] times = [.. _times, stop.Time];
         var metadata = _channels.Select(channel => new EnvelopeTraceMetadata("Messwert-Sicherheitsgrenze", "", channel.Name,
             times, [], 0, 0, false) { EarlyStop = stop, PlannedDuration = _duration }).ToArray();
-        var waves = _channels.Select((channel, index) => new Waveform(channel.Name, channel.Unit, 0, _start,
+        var waves = _channels.Select((channel, index) => new Waveform(channel.Name, channel.Unit, 0, _wallStart,
             [.. _values[index], _hardStopValues![index]], times, metadata[index].Encode())).ToArray();
         return new(new(waves), metadata, false) { EarlyStop = stop, Finished = true };
     }
@@ -432,9 +434,9 @@ internal sealed class EnvelopeRecording
                   PartialWindowTimes = _partialWindowTime is { } partial ? [partial] : [] };
             metadata.Add(info);
             var unit = definition.Unit + "/s";
-            waves.Add(new(definition.Name, unit, 0, _start, values, times, info.Encode()));
-            waves.Add(new(definition.Name + " · Untergrenze (Steigung)", unit, 0, _start, lower, times));
-            waves.Add(new(definition.Name + " · Obergrenze (Steigung)", unit, 0, _start, upper, times));
+            waves.Add(new(definition.Name, unit, 0, _wallStart, values, times, info.Encode()));
+            waves.Add(new(definition.Name + " · Untergrenze (Steigung)", unit, 0, _wallStart, lower, times));
+            waves.Add(new(definition.Name + " · Obergrenze (Steigung)", unit, 0, _wallStart, upper, times));
         }
         return new(new(waves), metadata, complete) { EarlyStop = EarlyStop, Finished = Ended, TargetReached = TargetReached };
     }
@@ -459,9 +461,9 @@ internal sealed class EnvelopeRecording
         if (measured.Any(measured2 => !double.IsFinite(measured2)) || !double.IsFinite(maximum)) throw new ArgumentException("Wertebereich der Kurvenauswertung überschritten.");
         var info = new EnvelopeTraceMetadata(key, envelope?.Hash ?? "", definition.Name, _times.ToArray(), violations.ToArray(), violations.Count, maximum, complete) { Details = details, EarlyStop = EarlyStop, PlannedDuration = _duration };
         metadata.Add(info);
-        waves.Add(new(definition.Name, definition.Unit, 0, _start, measured, grid, info.Encode()));
-        waves.Add(new(definition.Name + " · Untergrenze (" + key + ")", definition.Unit, 0, _start, lower, grid));
-        waves.Add(new(definition.Name + " · Obergrenze (" + key + ")", definition.Unit, 0, _start, upper, grid));
+        waves.Add(new(definition.Name, definition.Unit, 0, _wallStart, measured, grid, info.Encode()));
+        waves.Add(new(definition.Name + " · Untergrenze (" + key + ")", definition.Unit, 0, _wallStart, lower, grid));
+        waves.Add(new(definition.Name + " · Obergrenze (" + key + ")", definition.Unit, 0, _wallStart, upper, grid));
     }
     private IEnumerable<CurveEnvelope> AllEnvelopes() => _envelopes.Concat(_abortEnvelopes.OfType<CurveEnvelope>());
 
@@ -470,9 +472,9 @@ internal sealed class EnvelopeRecording
         if (_abortEnvelopes[channel] is not { } limits) return;
         var definition = _channels[channel];
         var samples = grid.Select(limits.At).ToArray();
-        waves.Add(new(definition.Name + " · Abbruch-Untergrenze (" + limits.Key + ")", definition.Unit, 0, _start,
+        waves.Add(new(definition.Name + " · Abbruch-Untergrenze (" + limits.Key + ")", definition.Unit, 0, _wallStart,
             samples.Select(bounds => bounds.Lower).ToArray(), grid));
-        waves.Add(new(definition.Name + " · Abbruch-Obergrenze (" + limits.Key + ")", definition.Unit, 0, _start,
+        waves.Add(new(definition.Name + " · Abbruch-Obergrenze (" + limits.Key + ")", definition.Unit, 0, _wallStart,
             samples.Select(bounds => bounds.Upper).ToArray(), grid));
     }
 
@@ -570,6 +572,14 @@ public sealed class EnvelopeRecordings
     private readonly object _gate = new();
     private readonly Dictionary<(string Owner, string Name), EnvelopeRecording> _recordings = [];
     public void Start(string owner, string name, IReadOnlyList<TraceChannelDefinition> channels, DateTimeOffset now, int maxPoints = 10000, double maxGap = 1, double minimumDuration = 0, bool touchAllowed = true, double? stopPercent = null, double? duration = null, SlopeLimits? slope = null, FormulaLimits? formula = null, double? stopAbsolute = null, int minimumPoints = 2, TraceTargetBand? target = null)
+        => Start(owner, name, channels, now, now, maxPoints, maxGap, minimumDuration, touchAllowed, stopPercent, duration, slope, formula, stopAbsolute, minimumPoints, target);
+
+    /// <summary>
+    /// Behält den tatsächlichen Aufnahmebeginn als absoluten Kurvenzeitstempel.
+    /// Alle folgenden Add-/SetPaused-Zeitwerte stammen aus derselben stetigen
+    /// Zeitachse wie <paramref name="monotonicStart"/>.
+    /// </summary>
+    public void Start(string owner, string name, IReadOnlyList<TraceChannelDefinition> channels, DateTimeOffset wallStart, DateTimeOffset monotonicStart, int maxPoints = 10000, double maxGap = 1, double minimumDuration = 0, bool touchAllowed = true, double? stopPercent = null, double? duration = null, SlopeLimits? slope = null, FormulaLimits? formula = null, double? stopAbsolute = null, int minimumPoints = 2, TraceTargetBand? target = null)
     {
         lock (_gate)
         {
@@ -577,7 +587,7 @@ public sealed class EnvelopeRecordings
             if (string.IsNullOrWhiteSpace(name) || previous is { Ended: false }) throw new InvalidOperationException("Aufnahmekennung fehlt oder ist bereits aktiv.");
             if (previous is null && _recordings.Count >= 8) throw new InvalidOperationException("Maximal acht gleichzeitige Aufnahmen je Lauf.");
             // Validate the new recording before replacing the old, still-readable final result.
-            var recording = new EnvelopeRecording(channels, now, maxPoints, maxGap, minimumDuration, touchAllowed, stopPercent, duration, slope, formula, stopAbsolute, minimumPoints, target);
+            var recording = new EnvelopeRecording(channels, wallStart, monotonicStart, maxPoints, maxGap, minimumDuration, touchAllowed, stopPercent, duration, slope, formula, stopAbsolute, minimumPoints, target);
             _recordings[(owner, name)] = recording;
         }
     }
