@@ -509,7 +509,7 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
                     reply["value"] = WireNumber.Write(await host.ReadAsync((string)args["resource"]!).ConfigureAwait(false));
                     break;
                 case "write":
-                    await host.WriteAsync((string)args["resource"]!, args["value"]!.GetValue<double>()).ConfigureAwait(false);
+                    await host.WriteAsync((string)args["resource"]!, ReadFiniteWriteValue(args["value"]!)).ConfigureAwait(false);
                     break;
             }
         }
@@ -517,7 +517,7 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
         async Task HandleDeviceAsync(string op)
         {
             var arguments = new Dictionary<string, object?>(StringComparer.Ordinal);
-            foreach (var (key, node) in args) arguments[key] = FromJson(node);
+            foreach (var (key, node) in args) arguments[key] = ReadDeviceArgument(key, node);
             reply["value"] = ToJsonDeep(await host.DeviceAsync(op, arguments).ConfigureAwait(false));
         }
 
@@ -571,6 +571,22 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
         catch (InvalidOperationException)
         {
         }
+    }
+
+    private static double ReadFiniteWriteValue(JsonNode node)
+    {
+        var number = WireNumber.ReadDouble(node);
+        if (!double.IsFinite(number))
+            throw new CodeExecutionException("Ein Geräte-Sollwert muss endlich sein.");
+        return number;
+    }
+
+    private static object? ReadDeviceArgument(string name, JsonNode? node)
+    {
+        var value = FromJson(node);
+        if (value is double number && !double.IsFinite(number))
+            throw new CodeExecutionException($"Geräteargument '{name}' muss endlich sein.");
+        return value;
     }
 
     private static CodeResult ParseResult(JsonObject msg, IReadOnlyDictionary<string, VarType> types)

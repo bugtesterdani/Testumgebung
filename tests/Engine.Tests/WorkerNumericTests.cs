@@ -16,10 +16,22 @@ public sealed class WorkerNumericTests
     private sealed class Host : ICodeHost
     {
         public Dictionary<string, object?> Values { get; } = new();
+        public int DeviceCalls { get; private set; }
+        public int Writes { get; private set; }
         public object Get(string path) => Values[path]!;
         public void Set(string path, object? value) => Values[path] = value;
         public Task<double> ReadAsync(string resource) => Task.FromResult(double.NegativeInfinity);
-        public Task WriteAsync(string resource, double value) => throw new NotSupportedException();
+        public Task WriteAsync(string resource, double value) { Writes++; return Task.CompletedTask; }
+        public Task<object?> DeviceAsync(string operation, IReadOnlyDictionary<string, object?> arguments)
+        {
+            DeviceCalls++;
+            return Task.FromResult<object?>(arguments.GetValueOrDefault("address") switch
+            {
+                "HR1" => double.NaN,
+                "HR2" => double.NegativeInfinity,
+                _ => double.PositiveInfinity,
+            });
+        }
         public Task<object?> AskAsync(OperatorPrompt prompt) => throw new NotSupportedException();
         public void Log(string message) { }
     }
@@ -104,6 +116,39 @@ public sealed class WorkerNumericTests
         Assert.Equal(ResultRating.Pass, result.Rating);
         Assert.Equal(double.PositiveInfinity, host.Values["n"]);
         Assert.Equal(long.MaxValue, host.Values["i"]);
+    }
+
+    [Theory]
+    [InlineData(CodeLanguage.Python, "write('r', float('nan'))")]
+    [InlineData(CodeLanguage.Python, "modbus_write('r', 'HR0', float('inf'))")]
+    public async Task Nichtendliche_Sollwerte_erreichen_das_Geraet_nicht(CodeLanguage language, string source)
+    {
+        var host = new Host();
+        using var cts = new CancellationTokenSource(Slow);
+        var exception = await Assert.ThrowsAsync<CodeExecutionException>(() => CodeBlockTests.SharedRuntime.Value.InvokeAsync(
+            new(language, source, []), new Dictionary<string, object?>(), host, TimeSpan.FromSeconds(2), cts.Token).WaitAsync(Slow));
+        Assert.Contains("endlich", exception.Message);
+        Assert.Equal(0, host.DeviceCalls);
+        Assert.Equal(0, host.Writes);
+    }
+
+    [Theory]
+    [InlineData(CodeLanguage.CSharp, "return double.IsPositiveInfinity(ModbusRead(\"r\", \"HR0\")) && double.IsNaN(ModbusRead(\"r\", \"HR1\")) && double.IsNegativeInfinity(ModbusRead(\"r\", \"HR2\")) ? Pass() : Fail();")]
+    [InlineData(CodeLanguage.Python, "import math\nreturn Pass() if modbus_read('r', 'HR0') == float('inf') and math.isnan(modbus_read('r', 'HR1')) and modbus_read('r', 'HR2') == -float('inf') else Fail()")]
+    public Task Nichtendliche_Geraete_Lesewerte_eindeutig_uebertragen(CodeLanguage language, string source)
+        => VerifyDeviceRead(language, source);
+
+    [CppFact]
+    public Task Nichtendliche_native_Geraete_Lesewerte_eindeutig_uebertragen()
+        => VerifyDeviceRead(CodeLanguage.Cpp, "return ModbusRead(\"r\", \"HR0\") == INFINITY && std::isnan(ModbusRead(\"r\", \"HR1\")) && ModbusRead(\"r\", \"HR2\") == -INFINITY ? Pass() : Fail();");
+
+    private static async Task VerifyDeviceRead(CodeLanguage language, string source)
+    {
+        var host = new Host();
+        using var cts = new CancellationTokenSource(Slow);
+        var result = await CodeBlockTests.SharedRuntime.Value.InvokeAsync(new(language, source, []), new Dictionary<string, object?>(), host, TimeSpan.FromSeconds(2), cts.Token).WaitAsync(Slow);
+        Assert.Equal(ResultRating.Pass, result.Rating);
+        Assert.Equal(3, host.DeviceCalls);
     }
 
     [Theory]

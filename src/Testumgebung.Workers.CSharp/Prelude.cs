@@ -205,7 +205,7 @@ internal static class Prelude
                 protected double ModbusRead(string resource, string address, string type = "UInt16", bool lowWordFirst = false)
                 {
                     var registerValue = Dev("modbus.read", resource, new JsonObject { ["address"] = address, ["type"] = type, ["lowFirst"] = lowWordFirst });
-                    return registerValue.GetValueKind() == System.Text.Json.JsonValueKind.True ? 1 : registerValue.GetValueKind() == System.Text.Json.JsonValueKind.False ? 0 : registerValue.GetValue<double>();
+                    return registerValue.GetValueKind() == System.Text.Json.JsonValueKind.True ? 1 : registerValue.GetValueKind() == System.Text.Json.JsonValueKind.False ? 0 : ReadDouble(registerValue);
                 }
 
                 protected string ModbusReadText(string resource, string address, int length)

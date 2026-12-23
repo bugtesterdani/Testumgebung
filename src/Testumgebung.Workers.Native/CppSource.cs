@@ -34,6 +34,7 @@ internal static class CppSource
         #include <sstream>
         #include <cstdio>
         #include <locale>
+        #include <limits>
         #include <type_traits>
         #include <utility>
 
@@ -165,6 +166,9 @@ internal static class CppSource
         {
             std::string response = tu::device("modbus.read", resource, "\"address\":" + tu::json(address) + ",\"type\":" + tu::json(type));
             if (response == "true") return 1; if (response == "false") return 0;
+            if (response == "NaN") return std::numeric_limits<double>::quiet_NaN();
+            if (response == "Infinity") return std::numeric_limits<double>::infinity();
+            if (response == "-Infinity") return -std::numeric_limits<double>::infinity();
             std::istringstream responseStream(response); responseStream.imbue(std::locale::classic()); double registerValue = 0; responseStream >> registerValue; return registerValue;
         }
         inline void ModbusWrite(const std::string& resource, const std::string& address, double value, const std::string& type = "UInt16")

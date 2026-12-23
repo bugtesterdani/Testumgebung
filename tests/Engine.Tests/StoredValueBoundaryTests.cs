@@ -38,6 +38,9 @@ public sealed class StoredValueBoundaryTests
     [InlineData("9007199254740993", "Int", 9007199254740993L)]
     [InlineData("\"123\"", "Int", 123L)]
     [InlineData("2.5", "Double", 2.5)]
+    [InlineData("[\"$tu.nonfinite\",\"NaN\"]", "Double", double.NaN)]
+    [InlineData("[\"$tu.nonfinite\",\"Infinity\"]", "Double", double.PositiveInfinity)]
+    [InlineData("[\"$tu.nonfinite\",\"-Infinity\"]", "Double", double.NegativeInfinity)]
     [InlineData("\"text\"", "String", "text")]
     [InlineData("123", "String", "123")]
     [InlineData("{\"value\":1}", "Unknown", "{\"value\":1}")]
@@ -46,6 +49,14 @@ public sealed class StoredValueBoundaryTests
         var result = Worker.GetMethod("FromJson", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [JsonNode.Parse(json), type]);
         if (type == "Unknown") Assert.Equal(JsonNode.Parse((string)expected)!.ToJsonString(), result);
         else Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public void Csharp_worker_rejects_malformed_nonfinite_markers()
+    {
+        var method = Worker.GetMethod("FromJson", BindingFlags.NonPublic | BindingFlags.Static)!;
+        foreach (var json in new[] { "[\"$tu.nonfinite\",\"bad\"]", "[\"$tu.nonfinite\",1]", "[\"other\",\"NaN\"]", "[1,\"NaN\"]" })
+            Assert.IsType<InvalidOperationException>(Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [JsonNode.Parse(json), "Double"])).InnerException);
     }
 
     [Fact]

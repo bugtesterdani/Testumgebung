@@ -533,6 +533,7 @@ public static class Program
                         null => "",
                         JsonObject jsonObject when jsonObject["data"] is { } node2 => (string?)node2 ?? "",
                         _ when node.GetValueKind() == JsonValueKind.String => (string)node!,
+                        _ when WireNumber.TryReadNonFinite(node, out var nonfinite) => nonfinite.ToString(CultureInfo.InvariantCulture),
                         _ => node.ToJsonString(),
                     };
                 }) != 0) return null;
