@@ -151,14 +151,14 @@ public sealed class OutboxService : IAsyncDisposable
         await Task.Run(() =>
         {
             ResultFileStore.WriteAtomic(Folder, DataFile(run.RunId), stream => ResultFile.Write(stream, run), overwrite: true);
-            WriteState(entry);
+            TryWriteState(entry);
         }).ConfigureAwait(false);
         lock (_gate)
         {
             _entries[run.RunId] = entry;
             _inFlight.Add(run.RunId);
         }
-        Changed?.Invoke();
+        SignalChanged();
         var error = await AttemptAsync(entry, initial: true).ConfigureAwait(false);
         return new OutboxSubmitResult(error is null, error);
     }
@@ -198,43 +198,101 @@ public sealed class OutboxService : IAsyncDisposable
         {
             var now = _clock.Now;
             due = _entries.Values.Where(outboxEntry => !_inFlight.Contains(outboxEntry.RunId) && (force || outboxEntry.NextAttempt <= now)).OrderBy(outboxEntry => outboxEntry.Created).ToList();
-            foreach (var outboxEntry in due) _inFlight.Add(outboxEntry.RunId);
         }
-        foreach (var outboxEntry2 in due) await AttemptAsync(outboxEntry2, initial: false).ConfigureAwait(false);
+        foreach (var entry in due)
+        {
+            // Erst unmittelbar vor dem Versuch reservieren; ein Fehler darf spätere Einträge nicht blockieren.
+            lock (_gate)
+            {
+                if (!_entries.TryGetValue(entry.RunId, out var current) || current != entry || !_inFlight.Add(entry.RunId))
+                    continue;
+            }
+            await AttemptAsync(entry, initial: false).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Lädt die Outbox einmalig vom Datenträger (Fortsetzen nach Neustart).</summary>
     public void EnsureLoaded()
     {
+        string[] files;
         lock (_gate)
         {
             if (_loaded) return;
-            _loaded = true;
-        }
-        if (!Directory.Exists(Folder)) return;
-        foreach (var file in Directory.GetFiles(Folder, "*" + ResultFile.Extension))
-        {
-            var runId = Path.GetFileNameWithoutExtension(file);
-            OutboxEntry entry;
             try
             {
-                var state = Path.ChangeExtension(file, ".json");
-                if (File.Exists(state) && JsonSerializer.Deserialize<OutboxEntry>(File.ReadAllText(state), Json) is { } outboxEntry) entry = outboxEntry;
-                else
-                {
-                    var head = ResultFile.Read(file).Run;
-                    entry = new OutboxEntry(head.RunId, head.DutId, _clock.Now, 0, null, _clock.Now);
-                }
+                Directory.CreateDirectory(Folder);
+                files = Directory.GetFiles(Folder, "*" + ResultFile.Extension);
             }
-            catch (Exception ex) when (ex is IOException or JsonException or ResultFileException or UnauthorizedAccessException)
+            catch (Exception ex) when (IsFileAccessError(ex))
             {
-                MoveToDamaged(runId, ex.Message, "");
-                continue;
+                // Keine leere Outbox vortäuschen: nach vorübergehendem Verzeichnisfehler weiter versuchen.
+                return;
             }
-            lock (_gate) _entries[entry.RunId] = entry with { NextAttempt = _clock.Now };
+            _loaded = true;
         }
-        Changed?.Invoke();
+        foreach (var file in files)
+        {
+            var entry = LoadEntry(file);
+            if (entry is not null)
+            {
+                lock (_gate) _entries.TryAdd(entry.RunId, entry with { NextAttempt = _clock.Now });
+            }
+        }
+        SignalChanged();
     }
+
+    private OutboxEntry? LoadEntry(string file)
+    {
+        var runId = Path.GetFileNameWithoutExtension(file);
+        // Die JSON-Datei enthält nur Wiederholungsmetadaten, nicht das Prüfergebnis.
+        var state = TryReadState(file, runId);
+        if (state is not null) return state;
+
+        var pending = new OutboxEntry(runId, "", _clock.Now, 0, null, _clock.Now);
+        try
+        {
+            var head = ReadOutboxRun(file);
+            return pending with { RunId = head.RunId, DutId = head.DutId };
+        }
+        catch (Exception ex) when (IsFileAccessError(ex))
+        {
+            // Auch ohne lesbaren Kopf als ausstehend erfassen, damit der nächste Versuch nicht verloren geht.
+            return pending with { LastError = ex.Message };
+        }
+        catch (ResultFileException ex)
+        {
+            return TryMoveToDamaged(pending, ex.Message, out var moveError)
+                ? null : pending with { LastError = moveError };
+        }
+    }
+
+    private static OutboxEntry? TryReadState(string file, string runId)
+    {
+        try
+        {
+            var state = JsonSerializer.Deserialize<OutboxEntry>(File.ReadAllText(Path.ChangeExtension(file, ".json")), Json);
+            return state is not null && state.RunId is not null && SafeName(state.RunId) == runId ? state : null;
+        }
+        catch (Exception ex) when (ex is JsonException || IsFileAccessError(ex))
+        {
+            // Fehlende, beschädigte oder gerade gesperrte Metadaten machen die Ergebnisdatei nicht defekt.
+            return null;
+        }
+    }
+
+    private static ResultRun ReadOutboxRun(string path)
+    {
+        try { return ResultFile.Read(path).Run; }
+        catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException or OverflowException)
+        {
+            // Ein interpretierbarer HEAD braucht auch gültige Pflichtfelder und Zeitwerte.
+            throw new ResultFileException($"Ergebniskopf ungültig: {ex.Message}", ex);
+        }
+    }
+
+    private static bool IsFileAccessError(Exception ex)
+        => ex is IOException or UnauthorizedAccessException
+            or ResultFileException { InnerException: IOException or UnauthorizedAccessException };
 
     private async Task LoopAsync(CancellationToken token)
     {
@@ -277,62 +335,72 @@ public sealed class OutboxService : IAsyncDisposable
         string? error;
         try
         {
-            ResultRun run;
             try
             {
-                run = ResultFile.Read(Path.Combine(Folder, DataFile(entry.RunId))).Run;
+                var run = ReadOutboxRun(Path.Combine(Folder, DataFile(entry.RunId)));
+                entry = entry with { DutId = run.DutId };
+                error = await StoreAsync(run).ConfigureAwait(false);
+                if (error is null)
+                {
+                    DeleteFiles(entry.RunId);
+                    lock (_gate) _entries.Remove(entry.RunId);
+                    Notify(new RunNotification(initial ? RunNotificationKind.Stored : RunNotificationKind.StoredLater,
+                        entry.RunId, entry.DutId, _clock.Now, attempt, null));
+                    return null;
+                }
+            }
+            catch (Exception ex) when (IsFileAccessError(ex))
+            {
+                // Zugriff auf Nutzdaten bzw. Löschen nach Commit fehlgeschlagen: dieselbe Run-ID erneut versuchen.
+                error = ex.Message;
             }
             catch (ResultFileException ex)
             {
-                MoveToDamaged(entry.RunId, ex.Message, entry.DutId);
-                return ex.Message;
+                if (TryMoveToDamaged(entry, ex.Message, out error)) return ex.Message;
             }
 
-            using var cts = _loopCts is { } loop
-                ? CancellationTokenSource.CreateLinkedTokenSource(loop.Token)
-                : new CancellationTokenSource();
-            cts.CancelAfter(Options.AttemptTimeout);
-            try
-            {
-                await _database.StoreAsync(run, cts.Token).ConfigureAwait(false);
-                error = null;
-            }
-            catch (OperationCanceledException) when (cts.IsCancellationRequested)
-            {
-                error = $"Zeitüberschreitung nach {Options.AttemptTimeout.TotalSeconds:0} s";
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message;
-            }
-
-            if (error is null)
-            {
-                DeleteFiles(entry.RunId);
-                lock (_gate) _entries.Remove(entry.RunId);
-                Notify(new RunNotification(initial ? RunNotificationKind.Stored : RunNotificationKind.StoredLater,
-                    entry.RunId, entry.DutId, _clock.Now, attempt, null));
-            }
-            else
-            {
-                var updated = entry with { Attempts = attempt, LastError = error, NextAttempt = _clock.Now + Backoff(attempt) };
-                lock (_gate)
-                {
-                    if (_entries.ContainsKey(entry.RunId)) _entries[entry.RunId] = updated;
-                }
-                try { WriteState(updated); }
-                catch (IOException) { /* Zustand ist nur Komfort; die Daten liegen bereits dauerhaft vor. */ }
-                Notify(new RunNotification(initial ? RunNotificationKind.StoreFailed : RunNotificationKind.RetryFailed,
-                    entry.RunId, entry.DutId, _clock.Now, attempt, error));
-            }
+            RecordFailure(entry, initial, attempt, error);
             return error;
         }
         finally
         {
             lock (_gate) _inFlight.Remove(entry.RunId);
-            Changed?.Invoke();
+            SignalChanged();
             Wake();
         }
+    }
+
+    private async Task<string?> StoreAsync(ResultRun run)
+    {
+        using var cts = _loopCts is { } loop
+            ? CancellationTokenSource.CreateLinkedTokenSource(loop.Token)
+            : new CancellationTokenSource();
+        cts.CancelAfter(Options.AttemptTimeout);
+        try
+        {
+            await _database.StoreAsync(run, cts.Token).ConfigureAwait(false);
+            return null;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return $"Zeitüberschreitung nach {Options.AttemptTimeout.TotalSeconds:0} s";
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
+    }
+
+    private void RecordFailure(OutboxEntry entry, bool initial, int attempt, string error)
+    {
+        var updated = entry with { Attempts = attempt, LastError = error, NextAttempt = _clock.Now + Backoff(attempt) };
+        lock (_gate)
+        {
+            if (_entries.ContainsKey(entry.RunId)) _entries[entry.RunId] = updated;
+        }
+        TryWriteState(updated);
+        Notify(new RunNotification(initial ? RunNotificationKind.StoreFailed : RunNotificationKind.RetryFailed,
+            entry.RunId, entry.DutId, _clock.Now, attempt, error));
     }
 
     private TimeSpan Backoff(int attempts)
@@ -349,33 +417,53 @@ public sealed class OutboxService : IAsyncDisposable
         catch (Exception) { }
     }
 
-    private void MoveToDamaged(string runId, string error, string dutId)
+    private bool TryMoveToDamaged(OutboxEntry entry, string error, out string moveError)
     {
         var damaged = Path.Combine(Folder, "defekt");
         try
         {
             Directory.CreateDirectory(damaged);
-            foreach (var fileName in new[] { DataFile(runId), StateFile(runId) })
-            {
-                var src = Path.Combine(Folder, fileName);
-                if (File.Exists(src)) File.Move(src, Path.Combine(damaged, fileName), overwrite: true);
-            }
+            // Nicht als aussortiert melden oder aus dem Speicher entfernen, bevor die Nutzdaten sicher verschoben sind.
+            File.Move(Path.Combine(Folder, DataFile(entry.RunId)), Path.Combine(damaged, DataFile(entry.RunId)), overwrite: true);
         }
-        catch (IOException) { }
-        lock (_gate) _entries.Remove(runId);
-        Notify(new RunNotification(RunNotificationKind.OutboxDamaged, runId, dutId, _clock.Now, 0, error));
+        catch (Exception ex) when (IsFileAccessError(ex))
+        {
+            moveError = $"{error} (Verschieben nach defekt fehlgeschlagen: {ex.Message})";
+            return false;
+        }
+        try
+        {
+            var state = StateFile(entry.RunId);
+            File.Move(Path.Combine(Folder, state), Path.Combine(damaged, state), overwrite: true);
+        }
+        catch (Exception ex) when (IsFileAccessError(ex)) { /* Metadaten sind nur Komfort. */ }
+        lock (_gate) _entries.Remove(entry.RunId);
+        Notify(new RunNotification(RunNotificationKind.OutboxDamaged, entry.RunId, entry.DutId, _clock.Now, 0, error));
+        moveError = string.Empty;
+        return true;
     }
 
-    private void WriteState(OutboxEntry entry)
-        => ResultFileStore.WriteAtomic(Folder, StateFile(entry.RunId), JsonSerializer.SerializeToUtf8Bytes(entry, Json), overwrite: true);
+    private void TryWriteState(OutboxEntry entry)
+    {
+        try
+        {
+            ResultFileStore.WriteAtomic(Folder, StateFile(entry.RunId), JsonSerializer.SerializeToUtf8Bytes(entry, Json), overwrite: true);
+        }
+        catch (Exception ex) when (IsFileAccessError(ex)) { /* Zustand ist nur Komfort; die Daten liegen bereits dauerhaft vor. */ }
+    }
 
     private void DeleteFiles(string runId)
     {
-        foreach (var fileName in new[] { DataFile(runId), StateFile(runId) })
-        {
-            try { File.Delete(Path.Combine(Folder, fileName)); }
-            catch (IOException) { }
-        }
+        // Scheitert das Löschen der Nutzdaten nach Commit, muss der Eintrag für den idempotenten Retry erhalten bleiben.
+        File.Delete(Path.Combine(Folder, DataFile(runId)));
+        try { File.Delete(Path.Combine(Folder, StateFile(runId))); }
+        catch (Exception ex) when (IsFileAccessError(ex)) { /* Verbliebene Metadaten allein sind kein offener Run. */ }
+    }
+
+    private void SignalChanged()
+    {
+        try { Changed?.Invoke(); }
+        catch (Exception) { /* Eine Anzeige darf die dauerhafte Übertragung nicht beenden. */ }
     }
 
     private static string DataFile(string runId) => SafeName(runId) + ResultFile.Extension;
