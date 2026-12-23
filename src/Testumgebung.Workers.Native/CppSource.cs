@@ -155,7 +155,16 @@ internal static class CppSource
                 if (!response) throw HostError(H->last_error(H->ctx));
                 return response;
             }
-            inline std::string num(double value) { std::ostringstream numberStream; numberStream.imbue(std::locale::classic()); numberStream << value; return numberStream.str(); }
+            inline std::string num(double value)
+            {
+                if (std::isnan(value)) return "[\"$tu.nonfinite\",\"NaN\"]";
+                if (std::isinf(value)) return value > 0 ? "[\"$tu.nonfinite\",\"Infinity\"]" : "[\"$tu.nonfinite\",\"-Infinity\"]";
+                std::ostringstream numberStream; numberStream.imbue(std::locale::classic());
+                numberStream.precision(std::numeric_limits<double>::max_digits10); numberStream << value;
+                std::string text = numberStream.str();
+                if (text.find_first_of(".eE") == std::string::npos) text += ".0";
+                return text;
+            }
         }
         inline void CommSend(const std::string& resource, const std::string& text) { tu::device("comm.send", resource, "\"data\":" + tu::json(text)); }
         inline std::string CommReceive(const std::string& resource, int timeoutMs = 1000, const std::string& end = "\r\n")

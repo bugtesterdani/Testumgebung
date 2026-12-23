@@ -18,6 +18,12 @@ public sealed class WorkerNumericTests
         public Dictionary<string, object?> Values { get; } = new();
         public int DeviceCalls { get; private set; }
         public int Writes { get; private set; }
+        public List<CodeDebugEvent> DebugEvents { get; } = new();
+        public Task<CodeDebugStop> DebugAsync(CodeDebugEvent e)
+        {
+            DebugEvents.Add(e);
+            return Task.FromResult(new CodeDebugStop("continue", [], true));
+        }
         public object Get(string path) => Values[path]!;
         public void Set(string path, object? value) => Values[path] = value;
         public Task<double> ReadAsync(string resource) => Task.FromResult(double.NegativeInfinity);
@@ -121,7 +127,14 @@ public sealed class WorkerNumericTests
     [Theory]
     [InlineData(CodeLanguage.Python, "write('r', float('nan'))")]
     [InlineData(CodeLanguage.Python, "modbus_write('r', 'HR0', float('inf'))")]
-    public async Task Nichtendliche_Sollwerte_erreichen_das_Geraet_nicht(CodeLanguage language, string source)
+    public Task Nichtendliche_Sollwerte_erreichen_das_Geraet_nicht(CodeLanguage language, string source)
+        => VerifyInvalidDeviceWrite(language, source);
+
+    [CppFact]
+    public Task Nichtendlicher_nativer_Geraete_Sollwert_wird_abgewiesen()
+        => VerifyInvalidDeviceWrite(CodeLanguage.Cpp, "ModbusWrite(\"r\", \"HR0\", INFINITY);");
+
+    private static async Task VerifyInvalidDeviceWrite(CodeLanguage language, string source)
     {
         var host = new Host();
         using var cts = new CancellationTokenSource(Slow);
@@ -130,6 +143,22 @@ public sealed class WorkerNumericTests
         Assert.Contains("endlich", exception.Message);
         Assert.Equal(0, host.DeviceCalls);
         Assert.Equal(0, host.Writes);
+    }
+
+    [CppFact]
+    public async Task Native_Debug_Snapshot_enthaelt_nichtendliche_Werte_und_Int64()
+    {
+        var host = new Host();
+        using var cts = new CancellationTokenSource(Slow);
+        var source = "double missing = std::nan(\"\");\ndouble over = INFINITY;\ndouble under = -INFINITY;\nlong long integer = 9007199254740993LL;\nreturn Pass();";
+        var result = await CodeBlockTests.SharedRuntime.Value.InvokeAsync(
+            new CodeRequest(CodeLanguage.Cpp, source, [], Debug: new CodeDebugConfig(true, [], false, true)),
+            new Dictionary<string, object?>(), host, TimeSpan.FromSeconds(2), cts.Token).WaitAsync(Slow);
+        Assert.Equal(ResultRating.Pass, result.Rating);
+        Assert.Contains(host.DebugEvents, e => Equals(e.Variables.GetValueOrDefault("missing"), double.NaN)
+            && Equals(e.Variables.GetValueOrDefault("over"), double.PositiveInfinity)
+            && Equals(e.Variables.GetValueOrDefault("under"), double.NegativeInfinity)
+            && Equals(e.Variables.GetValueOrDefault("integer"), 9007199254740993L));
     }
 
     [Theory]
