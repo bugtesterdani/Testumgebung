@@ -12,10 +12,10 @@ using System.Windows.Threading;
 namespace Testumgebung.Desktop.Behaviors;
 
 /// <summary>
-/// Legt den Tastaturfokus automatisch auf ein Eingabefeld, sobald es sichtbar und bedienbar wird.
+/// Legt den Tastaturfokus automatisch auf ein Eingabefeld oder eine Bestätigungs-Schaltfläche, sobald sie sichtbar und bedienbar werden.
 /// Für den Scannerbetrieb: der Werker scannt, ohne vorher ins Feld zu klicken. Greift bei jedem
 /// Übergang „unsichtbar/gesperrt → sichtbar + aktiv“ – also auch für den nächsten Prüfling und für
-/// jede neue Werkerabfrage (Eingabe), die während eines Ablaufs erscheint.
+/// jede neue Werkerabfrage (Eingabe oder Bestätigung), die während eines Ablaufs erscheint.
 /// </summary>
 public static class FocusBehavior
 {
@@ -62,7 +62,9 @@ public static class FocusBehavior
         // Nach dem Layout setzen: beim Erscheinen ist das Element oft noch nicht fokussierbar.
         fe.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() =>
         {
-            if (!fe.IsVisible || !fe.IsEnabled) return;
+            // Ein inzwischen entfernter Inhalt oder eine aufgehobene AutoFocus-Bindung
+            // darf nach einem schnellen Abfragewechsel keinen Fokus mehr übernehmen.
+            if (!GetAutoFocus(fe) || !fe.IsLoaded || !fe.IsVisible || !fe.IsEnabled) return;
             fe.Focus();
             Keyboard.Focus(fe);
             if (fe is TextBox box) box.SelectAll();

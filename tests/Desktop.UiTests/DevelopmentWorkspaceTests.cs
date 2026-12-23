@@ -44,6 +44,7 @@ public sealed partial class DevelopmentWorkspaceTests
             VerifyReleaseErrorLayout(dispatcher);
             VerifyProgramSources(dispatcher);
             VerifyOperatorViews(dispatcher);
+            VerifyNativeOperatorConfirmationFocus(dispatcher);
             VerifyRunTraceStatus(dispatcher);
             var view = new DevelopmentWorkspace { DataContext = new ShellViewModel() };
             var root = new DirectoryInfo(AppContext.BaseDirectory);
