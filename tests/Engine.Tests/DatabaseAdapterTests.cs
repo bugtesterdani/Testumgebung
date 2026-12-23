@@ -157,11 +157,88 @@ public sealed class DatabaseAdapterTests : IDisposable
                 Assert.Contains("CREATE TABLE " + table, sql);
             Assert.Equal(2, rec.Log.Count(l => l.Sql.Contains("INSERT INTO tu_waveform_chunks")));
             Assert.All(rec.Log.Where(l => l.Sql.Contains("INSERT")), l =>
-                Assert.All(System.Text.RegularExpressions.Regex.Matches(l.Sql, "@([A-Za-z]+)").Select(m => m.Groups[1].Value),
+                Assert.All(System.Text.RegularExpressions.Regex.Matches(l.Sql, "@([A-Za-z][A-Za-z0-9]*)").Select(m => m.Groups[1].Value),
                     name => Assert.True(l.Parameters.ContainsKey(name), $"{provider}: Parameter @{name} fehlt in {l.Sql}")));
         }
         Assert.Contains("IF OBJECT_ID", new SqlServerDialect().CreateVersionTable);
         Assert.Contains("ENGINE=InnoDB", string.Join("", new MySqlDialect().Migrations[0].Statements));
+    }
+
+    private static ResultRun ManyMeasurements(string id)
+    {
+        var run = DatabaseContractCheck.SampleRun(id);
+        for (var index = 0; index < 1200; index++)
+            run.Events.Add(new ResultEvent(7 + index, ResultEventKind.Step, "m", "Messung", index, run.Started,
+                ResultRating.Pass, index + 0.125, "V", 0, 2000));
+        for (var index = 0; index < 60; index++)
+        {
+            var sequence = 7 + index;
+            run.Waveforms.Add(new ResultWaveform($"trace-{index}", sequence, "m",
+                new Waveform($"Kanal-{index}", "V", 100, run.Started, [index + 0.25, index + 0.5])));
+        }
+        return run;
+    }
+
+    [Fact]
+    public async Task Viele_Messwerte_und_Kurven_werden_mit_wenigen_SQL_Befehlen_gespeichert()
+    {
+        foreach (var provider in Enum.GetValues<DatabaseProvider>())
+        {
+            var rec = new RecordingFactory();
+            var db = new SqlRunDatabase(rec, "Data Source=x", SqlDialect.For(provider));
+            await db.StoreAsync(ManyMeasurements("batches"), default);
+            var steps = rec.Log.Where(l => l.Sql.StartsWith("INSERT INTO tu_step_executions")).ToList();
+            var measurements = rec.Log.Where(l => l.Sql.StartsWith("INSERT INTO tu_measurements")).ToList();
+            var waves = rec.Log.Where(l => l.Sql.StartsWith("INSERT INTO tu_waveform_chunks")).ToList();
+            Assert.Equal(25, steps.Count);
+            Assert.Equal(25, measurements.Count);
+            Assert.Equal(1204 * 11, steps.Sum(l => l.Parameters.Count));
+            Assert.Equal(1202 * 11, measurements.Sum(l => l.Parameters.Count));
+            Assert.Equal(62 * 19, waves.Sum(l => l.Parameters.Count));
+            Assert.InRange(waves.Count, 3, 5);
+            Assert.All(steps.Concat(measurements).Concat(waves), command =>
+            {
+                Assert.InRange(command.Parameters.Count, 1, 999);
+                var names = System.Text.RegularExpressions.Regex.Matches(command.Sql, "@([A-Za-z][A-Za-z0-9]*)")
+                    .Select(match => match.Groups[1].Value).ToArray();
+                Assert.Equal(command.Parameters.Count, names.Distinct().Count());
+                Assert.All(names, name => Assert.Contains(name, command.Parameters.Keys));
+            });
+        }
+    }
+
+    [SqliteFact]
+    public async Task SQLite_viele_Messwerte_und_Kurven_verlustfrei_und_idempotent()
+    {
+        var db = Sqlite();
+        var run = ManyMeasurements("many");
+        await using var outbox = new OutboxService(Path.Combine(_dir, "large-outbox"), db);
+        var submitted = await outbox.SubmitAsync(run);
+        Assert.True(submitted.Stored, submitted.Error);
+        Assert.Empty(outbox.Pending);
+        await db.StoreAsync(run, default);
+        Assert.Equal(new StoredRunCounts(1, 1204, 1202, 62, 1, 1), await db.CountAsync(run.RunId));
+        var loaded = Assert.Single(await db.QueryRunsAsync(new RunQuery(), default));
+        var actual = loaded.Events.Where(e => e.Sequence >= 7).ToArray();
+        Assert.Equal(1200, actual.Length);
+        Assert.Equal(run.Events.Where(e => e.Sequence >= 7).Select(e => (e.Sequence, e.Value, e.Unit, e.LowLimit, e.HighLimit, e.Rating)),
+            actual.Select(e => (e.Sequence, e.Value, e.Unit, e.LowLimit, e.HighLimit, e.Rating)));
+        Assert.Equal(run.Waveforms[0].Data.Samples, await db.LoadSamplesAsync(run.RunId, 1));
+        Assert.Equal(run.Waveforms[^1].Data.Samples, await db.LoadSamplesAsync(run.RunId, 61));
+    }
+
+    [SqliteFact]
+    public async Task Fehler_im_spaeten_Batch_rollt_den_gesamten_Run_zurueck()
+    {
+        var db = Sqlite();
+        var run = ManyMeasurements("retry");
+        // Erst nach mehreren erfolgreichen INSERTs ein doppelter Primärschlüssel.
+        run.Events.Add(run.Events[0]);
+        await Assert.ThrowsAnyAsync<DbException>(() => db.StoreAsync(run, default));
+        Assert.Equal(new StoredRunCounts(0, 0, 0, 0, 0, 0), await db.CountAsync(run.RunId));
+        run.Events.RemoveAt(run.Events.Count - 1);
+        await db.StoreAsync(run, default);
+        Assert.Equal(new StoredRunCounts(1, 1204, 1202, 62, 1, 1), await db.CountAsync(run.RunId));
     }
 
     /// <summary>Mit TU_SQL_DUMP=Pfad: erzeugte Anweisungen samt Parametertypen als JSON-Zeilen (Wiedergabe gegen echte Server).</summary>
@@ -253,6 +330,19 @@ public sealed class DatabaseAdapterTests : IDisposable
         await db.StoreAsync(run, default);
         Assert.Equal(1, (await db.CountAsync(run.RunId)).Runs);
         await db.DeleteRunAsync(run.RunId);
+
+        var many = ManyMeasurements("batch-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            await db.StoreAsync(many, default);
+            await db.StoreAsync(many, default);
+            Assert.Equal(new StoredRunCounts(1, 1204, 1202, 62, 1, 1), await db.CountAsync(many.RunId));
+            Assert.Equal(many.Waveforms[^1].Data.Samples, await db.LoadSamplesAsync(many.RunId, 61));
+        }
+        finally
+        {
+            await db.DeleteRunAsync(many.RunId);
+        }
     }
 #endif
 
