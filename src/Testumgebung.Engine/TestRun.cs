@@ -515,6 +515,7 @@ public sealed partial class TestRun
         }
 
         if (deadline?.Expired == true) { outcome = StepOutcome.Error(deadline.Message) with { ExitDut = true }; cancelled = false; }
+        outcome = ValidateRating(outcome);
         if (outcome.Rating != ResultRating.NResult && !outcome.IsPropagatedGroupResult) ReportProgress();
         Emit(new StepCompleted(outcome.Rating, outcome.Value, outcome.Unit, outcome.LowLimit, outcome.HighLimit, outcome.Message, cancelled)
         {
@@ -530,6 +531,32 @@ public sealed partial class TestRun
             flow.ExitRequested = true;
         return outcome.Rating;
     }
+
+    /// <summary>Ungültige Grenzwerte dürfen weder bewertet noch als numerische Grenzen aufgezeichnet werden.</summary>
+    private static StepOutcome ValidateRating(StepOutcome outcome)
+    {
+        var low = FiniteLimit(outcome.LowLimit);
+        var high = FiniteLimit(outcome.HighLimit);
+        var invalidValue = outcome.Rating is ResultRating.Pass or ResultRating.Fail && IsNonFinite(outcome.Value);
+        if (low == outcome.LowLimit && high == outcome.HighLimit && !invalidValue) return outcome;
+        return outcome with
+        {
+            Rating = ResultRating.Error,
+            Value = invalidValue ? null : outcome.Value,
+            LowLimit = low,
+            HighLimit = high,
+            Message = $"Nicht endlicher Wert oder Grenzwert (Wert: {outcome.Value}, Untergrenze: {outcome.LowLimit}, Obergrenze: {outcome.HighLimit}). {outcome.Message}".TrimEnd(),
+        };
+    }
+
+    private static double? FiniteLimit(double? value) => value is { } number && !double.IsFinite(number) ? null : value;
+
+    private static bool IsNonFinite(object? value) => value switch
+    {
+        double d => !double.IsFinite(d),
+        float f => !float.IsFinite(f),
+        _ => false,
+    };
 
     private static StepOutcome CancelledStepOutcome(ExecutionPhase phase)
         => StepOutcome.Unrated(message: phase.IsLimitCancellation ? "Durch Zeitlimit des aufrufenden Schritts abgebrochen" : "Durch Werkerabbruch abgebrochen");

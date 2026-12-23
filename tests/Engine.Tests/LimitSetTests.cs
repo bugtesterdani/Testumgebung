@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
 using Testumgebung.Hardware;
 using Testumgebung.Identity;
 using Testumgebung.Persistence;
@@ -201,5 +202,74 @@ public sealed class LimitSetTests
         Assert.Null(station.Run);
         Assert.Contains(message, station.Error);
         Assert.Contains(station.Protocol, row => row.Rating == ResultRating.Error && row.Value.Contains(message));
+    }
+
+    [Fact]
+    public async Task Refused_selection_preserves_the_previous_result_and_does_not_count_another_dut()
+    {
+        var definition = new TestDefinition("Variantenprüfung", "1", new("init", "Init"), new("loop", "Loop"), new("exit", "Ende"));
+        definition.Root.Variables.Add(new("Grenze", VarType.Double));
+        var dut = new GroupDefinition("dut", "Prüfling") { IsDutRun = true, EntryCondition = "Grenze > 0" };
+        dut.Variables.Add(new("Kennung", VarType.String));
+        dut.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Evaluate, "eval", parameters:
+            new Dictionary<string, string> { ["Bedingung"] = "Grenze == 2.5" }));
+        definition.Loop.Children.Add(dut);
+        var project = new TestProject(definition);
+        project.LimitSets.Add("Standard", new() { ["Grenze"] = "2.5" });
+        project.LimitSets.Add("OhnePrüfling", new() { ["Grenze"] = "0" });
+        var setup = StationSetup.Default(project);
+        setup.Stations[0].Selection = new SelectionConfig
+        {
+            OrderSession = false,
+            Rules = [
+                new SelectionRule { Pattern = "A*", Test = definition.Name, Parameters = "Variante=Standard" },
+                new SelectionRule { Pattern = "B*", Test = definition.Name },
+                new SelectionRule { Pattern = "C*", Test = definition.Name, Parameters = "Variante=Standard" },
+                new SelectionRule { Pattern = "D*", Test = definition.Name, Parameters = "Variante=OhnePrüfling" },
+            ],
+        };
+        var ui = new QueueDispatcher();
+        var shell = new ShellViewModel(ui, project: project, clock: new VirtualClock(),
+            stations: new StationCoordinator(setup, new ResourceManager()));
+        var station = shell.SelectedStation;
+        var selection = station.Selection;
+        await station.StartAsync();
+        ui.Pump();
+
+        await ScanAndStart("A1");
+        Assert.Equal(1, selection.CompletedDuts);
+        var previousResult = selection.LastResult;
+        Assert.StartsWith("A1:", previousResult);
+        Assert.EndsWith("PASS", previousResult);
+
+        await ScanAndStart("B2");
+        Assert.Null(station.Run);
+        Assert.Contains("Kein Grenzwertsatz gewählt", station.Error);
+        Assert.Equal(1, selection.CompletedDuts);
+        Assert.Equal(previousResult, selection.LastResult);
+        Assert.Equal("B2", selection.Kennung);
+        Assert.True(selection.ShowPanel);
+
+        await ScanAndStart("D4");
+        Assert.NotNull(station.Run);
+        Assert.Equal(0, station.Run.DutsCompleted);
+        Assert.Equal(1, selection.CompletedDuts);
+        Assert.Equal(previousResult, selection.LastResult);
+        Assert.Equal("D4", selection.Kennung);
+
+        await ScanAndStart("C3");
+        Assert.Equal(2, selection.CompletedDuts);
+        Assert.StartsWith("C3:", selection.LastResult);
+        Assert.EndsWith("PASS", selection.LastResult);
+
+        async Task ScanAndStart(string id)
+        {
+            selection.Kennung = id;
+            await selection.AssignAsync();
+            ui.Pump();
+            Assert.True(selection.CanStart);
+            await selection.StartSelectedAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            ui.Pump();
+        }
     }
 }

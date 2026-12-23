@@ -453,9 +453,10 @@ public sealed class StationSelectionViewModel : ObservableObject
         var id = ScanText.Trim();
         OnPropertyChanged(nameof(ShowPanel));
         _orderRunActive = session;
+        RunStatus? status;
         try
         {
-            await _station.RunProjectAsync(loaded.Project, loaded.Release, presets, dutLimit: session ? null : 1,
+            status = await _station.RunProjectAsync(loaded.Project, loaded.Release, presets, dutLimit: session ? null : 1,
                 $"{id} → {test.Title} · {_outcome.Source}", orderSession: session, pythonVenv: _outcome.PythonVenv).ConfigureAwait(true);
         }
         finally
@@ -474,11 +475,11 @@ public sealed class StationSelectionViewModel : ObservableObject
                 });
             }
         }
-        if (session) return;
+        if (session || status is not { } completedStatus) return;
         _station.PostAfterRunDisplay(() =>
         {
             CompletedDuts++;
-            LastResult = $"{id}: {test.Title} – {_station.LastStatus?.ToString() ?? "beendet"}";
+            LastResult = $"{id}: {test.Title} – {completedStatus}";
             if (!IsActive) return;
             Kennung = "";
             SetOutcome(null);

@@ -112,6 +112,24 @@ public class ScopeAndExpressionTests
     }
 
     [Theory]
+    [InlineData("M < 5")]
+    [InlineData("M <= 5")]
+    [InlineData("5 > M")]
+    [InlineData("5 >= M")]
+    [InlineData("M == M")]
+    [InlineData("M != 5")]
+    [InlineData("!(M == 5)")]
+    [InlineData("0.0 / 0.0 <= 5")]
+    [InlineData("1.0 / 0.0 > 5")]
+    [InlineData("5 > -1.0 / 0.0")]
+    public void Vergleich_mit_nicht_endlicher_Zahl_ist_ein_Auswertungsfehler(string source)
+    {
+        var scope = new Scope("Prüfung", null);
+        scope.Define("M", VarType.Double, double.NaN);
+        Assert.Contains("nicht endlicher Zahl", Assert.Throws<ExpressionException>(() => Expression.Parse(source).EvaluateBool(scope)).Message);
+    }
+
+    [Theory]
     [InlineData("Kennung > 3")]
     [InlineData("Spannung && true")]
     [InlineData("Spannung")]

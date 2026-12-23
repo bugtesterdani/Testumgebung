@@ -350,7 +350,7 @@ public sealed class Expression
         private static bool EvaluateComparison(string op, object leftOperand, object rightOperand)
         {
             int cmp;
-            if (IsNumber(leftOperand) && IsNumber(rightOperand)) cmp = ToDouble(leftOperand).CompareTo(ToDouble(rightOperand));
+            if (IsNumber(leftOperand) && IsNumber(rightOperand)) cmp = ToComparableDouble(leftOperand).CompareTo(ToComparableDouble(rightOperand));
             else if (leftOperand is string sa && rightOperand is string sb) cmp = string.CompareOrdinal(sa, sb);
             else if (leftOperand is DateTime da && rightOperand is DateTime db) cmp = da.CompareTo(db);
             else throw new ExpressionException($"Vergleich '{op}' zwischen {Describe(leftOperand)} und {Describe(rightOperand)} nicht erlaubt.");
@@ -360,7 +360,7 @@ public sealed class Expression
         private static bool EvaluateEquality(string op, object leftOperand, object rightOperand)
         {
             bool eq;
-            if (IsNumber(leftOperand) && IsNumber(rightOperand)) eq = ToDouble(leftOperand) == ToDouble(rightOperand);
+            if (IsNumber(leftOperand) && IsNumber(rightOperand)) eq = ToComparableDouble(leftOperand) == ToComparableDouble(rightOperand);
             else if (leftOperand.GetType() == rightOperand.GetType()) eq = leftOperand.Equals(rightOperand);
             else throw new ExpressionException($"Vergleich '{op}' zwischen {Describe(leftOperand)} und {Describe(rightOperand)} nicht erlaubt.");
             return op == "==" ? eq : !eq;
@@ -399,6 +399,13 @@ public sealed class Expression
     private static bool IsNumber(object value) => value is long or double;
 
     private static double ToDouble(object value) => value is long integerValue ? integerValue : (double)value;
+
+    private static double ToComparableDouble(object value)
+    {
+        var number = ToDouble(value);
+        return double.IsFinite(number) ? number
+            : throw new ExpressionException($"Vergleich mit nicht endlicher Zahl ({number}) nicht erlaubt.");
+    }
 
     private static string Describe(object value) => $"{TypedValue.TypeOf(value)?.ToString() ?? value.GetType().Name} ({TypedValue.Format(value)})";
 }
