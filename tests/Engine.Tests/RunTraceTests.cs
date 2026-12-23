@@ -67,38 +67,49 @@ public class RunTraceTests
     }
 
     [Theory]
-    [InlineData("Pin3_Spannung", false)]
-    [InlineData("Spindel", false)]
-    [InlineData("pinning", false)]
-    [InlineData("PIN", true)]
-    [InlineData("user_pin", true)]
-    [InlineData("userPin", true)]
-    [InlineData("adminpin", true)]
-    [InlineData("mypin", true)]
-    [InlineData("machinePin2", true)]
-    [InlineData("pinAuth", true)]
-    [InlineData("pincode", true)]
-    [InlineData("PINCode", true)]
-    [InlineData("Pin3_Code", true)]
-    [InlineData("pin3", true)]
-    [InlineData("secretKey", true)]
-    public void Recorder_masks_pin_credentials_but_preserves_measurement_variables(string name, bool masked)
+    [InlineData("Pin3_Spannung", false, true)]
+    [InlineData("Spindel", false, true)]
+    [InlineData("pinning", false, true)]
+    [InlineData("Messwert", false, false)]
+    [InlineData("PIN", true, true)]
+    [InlineData("user_pin", true, true)]
+    [InlineData("userPin", true, true)]
+    [InlineData("adminpin", true, true)]
+    [InlineData("mypin", true, true)]
+    [InlineData("customerpin", true, true)]
+    [InlineData("customerpin2", true, true)]
+    [InlineData("customerpincode", true, true)]
+    [InlineData("machinePin2", true, true)]
+    [InlineData("pinAuth", true, true)]
+    [InlineData("pincode", true, true)]
+    [InlineData("PINCode", true, true)]
+    [InlineData("Pin3_Code", true, true)]
+    [InlineData("pin3", true, true)]
+    [InlineData("pin1234", true, true)]
+    [InlineData("secretKey", true, true)]
+    // Unbekannte PIN-Komposita in Geräteoptionen müssen weiterhin auch dann
+    // als Werte maskiert werden, wenn ihr Name keine typische PIN-Form hat.
+    [InlineData("pincredentialcustom", true, true)]
+    [InlineData("pinsetting", false, true)]
+    public void Recorder_masks_pin_credentials_but_preserves_measurement_variables(string name, bool masked, bool configuredMasked)
     {
         var setup = new Testumgebung.Persistence.Stations.StationSetup();
         setup.Devices.Add(new() { Name = "remote", Options = new() { [name] = "configured-value" } });
         var secrets = RunTraceFiles.Secrets(setup).ToArray();
-        Assert.Equal(masked, secrets.Contains("configured-value"));
+        Assert.Equal(configuredMasked, secrets.Contains("configured-value"));
         using var stream = new MemoryStream();
         using var recorder = new RunTraceRecorder(() => stream, new { }, secrets: secrets);
         RunTrace.Record(recorder, "variable", new VariableTraceValue("root", name, "String", "old-marker", "new-marker", null));
         RunTrace.Record(recorder, "device", new Dictionary<string, object> { [name] = "dictionary-marker" });
-        RunTrace.Record(recorder, "device", new { Text = "configured-value" });
+        RunTrace.Record(recorder, "device", new { Text = "configured-value", Hex = Convert.ToHexString(Encoding.UTF8.GetBytes("configured-value")) });
         recorder.Complete("PASS");
         Assert.True(recorder.WaitForClose(TimeSpan.FromSeconds(2)));
         var text = Encoding.UTF8.GetString(stream.ToArray());
         Assert.Contains(name, text);
-        foreach (var value in new[] { "old-marker", "new-marker", "dictionary-marker", "configured-value" })
+        foreach (var value in new[] { "old-marker", "new-marker", "dictionary-marker" })
             Assert.Equal(!masked, text.Contains(value, StringComparison.Ordinal));
+        Assert.Equal(!configuredMasked, text.Contains("configured-value", StringComparison.Ordinal));
+        Assert.Equal(!configuredMasked, text.Contains(Convert.ToHexString(Encoding.UTF8.GetBytes("configured-value")), StringComparison.Ordinal));
     }
 
     [Fact]
