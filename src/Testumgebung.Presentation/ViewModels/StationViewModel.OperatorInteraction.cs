@@ -36,7 +36,7 @@ public sealed partial class StationViewModel
         OnPropertyChanged(nameof(ActiveContent));
     }
 
-    private Task<object?> AskCoreAsync(string runId, OperatorPrompt prompt, CancellationToken cancellationToken)
+    private Task<object?> AskCoreAsync(string runId, OperatorPrompt prompt, CancellationToken cancellationToken, Action<Task>? presented)
     {
         var tcs = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var registration = cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken));
@@ -50,6 +50,8 @@ public sealed partial class StationViewModel
                 vm = _contentById[prompt.DisplayId];
             }
             vm.Await(tcs);
+            // Only a native dialog actually armed for a reply can suspend the abort budget.
+            if (CurrentHtmlOperatorView is null && vm.IsAwaiting) presented?.Invoke(tcs.Task);
             tcs.Task.ContinueWith(_ => _ui.Post(() =>
             {
                 vm.EndWait();

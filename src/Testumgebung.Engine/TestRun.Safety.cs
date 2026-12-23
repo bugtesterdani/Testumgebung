@@ -1,3 +1,6 @@
+using Testumgebung.Domain.Definitions;
+using Testumgebung.Engine.Blocks;
+
 namespace Testumgebung.Engine;
 
 /// <summary>Immutable progress, independent of engine locks and UI event delivery.</summary>
@@ -9,6 +12,37 @@ public sealed partial class TestRun
     private IReadOnlyList<ExecutionFrame> _safetyStack = Array.Empty<ExecutionFrame>();
     private sealed record AbortReport(long Timestamp, TimeSpan Paused);
     private AbortReport? _operatorAbort;
+    private ExitOperatorWait? _exitOperatorWait;
+
+    // Only the native operator block in a serial exit can establish this wait. The actual
+    // pending answer task (not a transient engine/UI state) proves that it is still waiting.
+    internal ExitOperatorWait? BeginExitOperatorWait(StepDefinition step, ExecutionPhase phase, string displayId, CancellationToken token)
+    {
+        if (!phase.IsExit || step.BlockType != BlockCatalog.Operator || ExecutionBranch.Value is { Length: > 0 }) return null;
+        var wait = new ExitOperatorWait(this, displayId, token);
+        return Interlocked.CompareExchange(ref _exitOperatorWait, wait, null) is null ? wait : null;
+    }
+
+    internal sealed class ExitOperatorWait(TestRun run, string displayId, CancellationToken token) : IDisposable
+    {
+        private Task? _answer;
+        internal void Presented(Task answer) => Volatile.Write(ref _answer, answer);
+        internal string? PendingId => !token.IsCancellationRequested && Volatile.Read(ref _answer) is { IsCompleted: false } ? displayId : null;
+        public void Dispose() => Interlocked.CompareExchange(ref run._exitOperatorWait, null, this);
+    }
+
+    /// <summary>Nonblocking watchdog snapshot. Emergency fences, cancellation, a completed answer
+    /// or concurrent operations end/deny the exemption even if the engine continuation is stuck.</summary>
+    public string? PendingExitOperatorDialog
+    {
+        get
+        {
+            var dialog = Volatile.Read(ref _exitOperatorWait)?.PendingId;
+            if (dialog is null || IsEmergencyStopped || Volatile.Read(ref _targetedActive) != 0) return null;
+            if (Options.AccessJournal?.Open.Any(access => access.RunId == RunId) == true) return null;
+            return dialog;
+        }
+    }
     public RegularStepProgress RegularProgress => Volatile.Read(ref _regularProgress);
     public long RegularStepStarts => RegularProgress.Count;
     public IReadOnlyList<ExecutionFrame> SafetyStack => Volatile.Read(ref _safetyStack);

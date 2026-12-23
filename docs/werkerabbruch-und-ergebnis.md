@@ -53,8 +53,17 @@ Ein Werkerabbruch wird unmittelbar am Lauf erfasst, bevor die Abbruchanzeige
 aktualisiert wird. Startet nach `KarenzNachAbbruch` (Standard: 3 s) noch ein regulärer
 Schritt, wird ebenfalls notabgeschaltet. Exit-Schritte zählen dabei nicht mit.
 Ist der Lauf nach `AbbruchHoechstdauer` (Standard: 30 s) weiterhin aktiv, wird auch
-ohne weitere Schrittstarts abgeschaltet. Die Werte stammen aus den beim Laufstart
-übernommenen Sicherheitseinstellungen; erneute Klicks verlängern die Frist nicht.
+ohne weitere Schrittstarts abgeschaltet. Ein tatsächlich geöffneter nativer Werkerdialog
+mit Antwortpflicht in einer seriellen Exit-Gruppe darf jedoch nach einem normalen
+Werkerabbruch länger auf die Antwort warten. Nur die bestätigte Wartezeit wird aus der
+Abbruchhöchstdauer herausgerechnet; nach Antwort oder Abbruch läuft die verbleibende
+Frist weiter. Parallele Zweige, offene Gerätezugriffe und HTML-Nachrichten werden dadurch
+nicht ausgenommen. Die Werte stammen aus den beim Laufstart übernommenen
+Sicherheitseinstellungen; erneute Klicks verlängern die Frist nicht. Die PC-weite
+Notabschaltung (auch Not-Aus), die Überwachung der Oberfläche, Ausgangszeitlimits und
+Schrittzeitlimits bleiben unverändert aktiv. Der Dialog ist kein Nachweis eines sicheren
+Gerätezustands; die Verantwortung für die Reihenfolge der normalen Exit-Schritte bleibt
+beim freigegebenen Prüfprogramm.
 
 Im Leerlauf und während Debug-Pausen erfolgt keine Auslösung. Debug-Pausen zählen
 nicht zur Abbruchfrist. Andere gleichzeitig laufende Plätze bleiben überwacht.

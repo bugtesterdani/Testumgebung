@@ -7,11 +7,13 @@ public sealed record SafetyRunSnapshot(string RunId, string Station, bool Paused
     TimeSpan? AbortElapsed = null, TimeSpan? LastRegularStartAfterAbort = null)
 {
     public IReadOnlyList<Testumgebung.Engine.StepLimitSnapshot> StepLimits { get; init; } = [];
+    public string? PendingExitOperatorDialog { get; init; }
     public static SafetyRunSnapshot FromRun(Testumgebung.Engine.TestRun run)
     {
         var progress = run.RegularProgress;
         return new(run.RunId, run.Options.StationName, run.Options.Debugger?.IsSafetyPaused == true,
-            run.Options.EmergencyStop, run.OperatorAbortElapsed, progress.AfterAbort) { StepLimits = run.StepLimits };
+            run.Options.EmergencyStop, run.OperatorAbortElapsed, progress.AfterAbort)
+            { StepLimits = run.StepLimits, PendingExitOperatorDialog = run.PendingExitOperatorDialog };
     }
 }
 
@@ -49,6 +51,25 @@ public sealed class SafetyWatchdog : IDisposable
     private long _nextProbe, _pendingProbe, _probeStarted;
     private bool _fired;
     private int _disposed;
+    private readonly Dictionary<string, AbortWaitBudget> _abortWaits = new(StringComparer.Ordinal);
+
+    // Count only intervals bracketed by observations of the same pending dialog. The
+    // uncertain interval before/after a dialog still counts, conservatively. Never reset
+    // the first-abort deadline or the independent regular-step grace period.
+    private sealed class AbortWaitBudget
+    {
+        private string? _previousDialog;
+        private TimeSpan _previousElapsed, _excluded;
+        public TimeSpan ActiveElapsed { get; private set; }
+        public void Observe(TimeSpan elapsed, string? dialog)
+        {
+            if (elapsed < _previousElapsed) _excluded = TimeSpan.Zero;
+            else if (dialog is not null && dialog == _previousDialog) _excluded += elapsed - _previousElapsed;
+            _previousDialog = dialog;
+            _previousElapsed = elapsed;
+            ActiveElapsed = elapsed - _excluded;
+        }
+    }
 
     public SafetyWatchdog(IUiDispatcher dispatcher, Func<IReadOnlyList<SafetyRunSnapshot>> readRuns,
         Action<SafetyWatchdogTrip> trip, TimeProvider? timeProvider = null,
@@ -111,6 +132,7 @@ public sealed class SafetyWatchdog : IDisposable
         if (CheckEscape()) return;
         if (CheckIndependentRules()) return;
         var runs = _readRuns();
+        ObserveAbortWaits(runs);
         var active = runs.Where(run => !run.Paused).ToArray();
         if (active.Length == 0)
         {
@@ -137,14 +159,26 @@ public sealed class SafetyWatchdog : IDisposable
         return true;
     }
 
+    private void ObserveAbortWaits(IReadOnlyList<SafetyRunSnapshot> runs)
+    {
+        var aborting = runs.Where(run => run.AbortElapsed is not null).ToArray();
+        var ids = aborting.Select(run => run.RunId).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in _abortWaits.Keys.Where(id => !ids.Contains(id)).ToArray()) _abortWaits.Remove(id);
+        foreach (var run in aborting)
+        {
+            if (!_abortWaits.TryGetValue(run.RunId, out var budget)) _abortWaits.Add(run.RunId, budget = new());
+            budget.Observe(run.AbortElapsed!.Value, run.Paused ? null : run.PendingExitOperatorDialog);
+        }
+    }
+
     private bool CheckAbort(IEnumerable<SafetyRunSnapshot> runs)
     {
         foreach (var run in runs)
         {
-            if (run.AbortElapsed is not { } elapsed) continue;
+            if (!_abortWaits.TryGetValue(run.RunId, out var budget)) continue;
             var lateStep = run.LastRegularStartAfterAbort is { } start &&
                 start > TimeSpan.FromSeconds(run.Options.KarenzNachAbbruch);
-            if (!lateStep && elapsed < TimeSpan.FromSeconds(run.Options.AbbruchHoechstdauer)) continue;
+            if (!lateStep && budget.ActiveElapsed < TimeSpan.FromSeconds(run.Options.AbbruchHoechstdauer)) continue;
             var message = lateStep ? "Regulärer Schritt nach Werkerabbruch und Karenz gestartet." : "Werkerabbruch ohne Wirkung.";
             Fire(new(EmergencyTrigger.Watchdog, _clock.GetUtcNow(), run.Station, message), ProbeWait());
             return true;
