@@ -61,14 +61,14 @@ public sealed class NativeWorkerWireBoundaryTests
             {
                 var input = new JsonObject { ["d"] = 1.5, ["i"] = 42L, ["b"] = true, ["s"] = "text" };
                 var response = await Exchange(Raw(callbackBody), new JsonObject { ["enabled"] = true }, hostError, inputs: input);
-                Assert.Equal("done", (string?)response["t"]); Assert.Equal("Pass", (string?)response["rating"]); Assert.Equal(42, (int)response["value"]!);
+                Assert.Equal("done", (string?)response["t"]); Assert.Equal("Pass", (string?)response["rating"]); Assert.Equal(42.0, (double)response["value"]!);
                 Assert.Equal(1.5, (double)response["values"]!["d"]!); Assert.Equal(42, (int)response["values"]!["i"]!); Assert.True((bool)response["values"]!["b"]!); Assert.Equal("text", (string?)response["values"]!["s"]);
-                Assert.Equal("V", (string?)response["unit"]); Assert.Equal(0, (int)response["low"]!); Assert.Equal(100, (int)response["high"]!);
+                Assert.Equal("V", (string?)response["unit"]); Assert.Equal(0.0, (double)response["low"]!); Assert.Equal(100.0, (double)response["high"]!);
             }
             foreach (var input in new JsonObject?[] { null, new() { ["d"] = "bad", ["i"] = "bad", ["b"] = "bad", ["s"] = 42 } })
             {
                 var response = await Exchange(Raw("h->set_double(h->ctx,\"d\",h->get_double(h->ctx,\"d\")); h->set_int(h->ctx,\"i\",h->get_int(h->ctx,\"i\")); h->set_bool(h->ctx,\"b\",h->get_bool(h->ctx,\"b\")); h->set_string(h->ctx,\"s\",h->get_string(h->ctx,\"s\")); return 0;"), inputs: input);
-                Assert.Equal("done", (string?)response["t"]); if (input is null) Assert.Equal(0, (int)response["values"]!["d"]!); else Assert.Equal("NaN", (string?)response["values"]!["d"]); Assert.Equal(0, (int)response["values"]!["i"]!); Assert.False((bool)response["values"]!["b"]!);
+                Assert.Equal("done", (string?)response["t"]); if (input is null) Assert.Equal(0.0, (double)response["values"]!["d"]!); else Assert.Equal("NaN", (string?)response["values"]!["d"]![1]); Assert.Equal(0, (int)response["values"]!["i"]!); Assert.False((bool)response["values"]!["b"]!);
             }
             var stopped = await Exchange(Raw("return 0;"), new JsonObject { ["enabled"] = true }, stop: true);
             Assert.True((bool)stopped["cancelled"]!); Assert.Contains("debug.at", calls); Assert.Contains("fixture", calls);

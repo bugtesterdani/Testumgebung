@@ -121,7 +121,7 @@ internal static class Prelude
                 protected double Read(string resource)
                 {
                     ThrowIfCancelled();
-                    return _call(_id, "read", new JsonObject { ["resource"] = resource }).GetValue<double>();
+                    return ReadDouble(_call(_id, "read", new JsonObject { ["resource"] = resource }));
                 }
 
                 protected void Write(string resource, double value)
@@ -139,7 +139,9 @@ internal static class Prelude
                 protected T Var<T>(string path)
                 {
                     var node = _call(_id, "get", new JsonObject { ["path"] = path });
-                    return node is null ? default : node.GetValue<T>();
+                    if (node is null) return default;
+                    if (typeof(T) == typeof(double)) return (T)(object)ReadDouble(node);
+                    return node.GetValue<T>();
                 }
 
                 /// <summary>Variable per Pfad schreiben (Typprüfung im Host).</summary>
@@ -248,14 +250,30 @@ internal static class Prelude
                     ThrowIfCancelled();
                 }
 
+                // Matches the scalar encoding used by the worker/host protocol, not arbitrary JSON objects.
+                private static double ReadDouble(JsonNode node)
+                {
+                    if (node is JsonArray arr && arr.Count == 2 && arr[0]?.GetValue<string>() == "$tu.nonfinite" && arr[1] is JsonValue literal)
+                        return double.Parse(literal.GetValue<string>(), CultureInfo.InvariantCulture);
+                    return node.GetValue<double>();
+                }
+
+                private static JsonNode WriteDouble(double value)
+                {
+                    if (double.IsNaN(value) || double.IsInfinity(value))
+                        return new JsonArray("$tu.nonfinite", value.ToString(CultureInfo.InvariantCulture));
+                    var text = value.ToString("R", CultureInfo.InvariantCulture);
+                    return JsonNode.Parse(text.Contains('.') || text.Contains('E') || text.Contains('e') ? text : text + ".0");
+                }
+
                 private static JsonNode ToNode(object value) => value switch
                 {
                     null => null,
                     bool booleanValue => JsonValue.Create(booleanValue),
                     int integerValue => JsonValue.Create((long)integerValue),
                     long longValue => JsonValue.Create(longValue),
-                    double doubleValue => JsonValue.Create(doubleValue),
-                    float floatingPointValue => JsonValue.Create((double)floatingPointValue),
+                    double doubleValue => WriteDouble(doubleValue),
+                    float floatingPointValue => WriteDouble(floatingPointValue),
                     string text => JsonValue.Create(text),
                     DateTime dt => JsonValue.Create(dt.ToString("O", CultureInfo.InvariantCulture)),
                     _ => JsonValue.Create(value.ToString()),

@@ -33,6 +33,9 @@ public sealed class StoredValueBoundaryTests
     [InlineData("true", "Bool", true)]
     [InlineData("false", "Bool", false)]
     [InlineData("123.9", "Int", 123L)]
+    [InlineData("9223372036854775807", "Int", long.MaxValue)]
+    [InlineData("-9223372036854775808", "Int", long.MinValue)]
+    [InlineData("9007199254740993", "Int", 9007199254740993L)]
     [InlineData("\"123\"", "Int", 123L)]
     [InlineData("2.5", "Double", 2.5)]
     [InlineData("\"text\"", "String", "text")]
@@ -50,7 +53,7 @@ public sealed class StoredValueBoundaryTests
     {
         var serialize = Worker.GetMethod("ToJson", BindingFlags.NonPublic | BindingFlags.Static, null, [typeof(object)], null)!;
         var date = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
-        foreach (var (value, json) in new (object?, string)[] { (null, "null"), (true, "true"), (1, "1"), (1L, "1"), (2.5, "2.5"), (2.5f, "2.5"), ("text", "\"text\""), (double.PositiveInfinity, "\"Infinity\""), (double.NaN, "\"NaN\""), (date, "\"" + date.ToString("O", CultureInfo.InvariantCulture) + "\""), (ResultRating.Pass, "\"Pass\""), (new TextValue(), "\"fixture\"") })
+        foreach (var (value, json) in new (object?, string)[] { (null, "null"), (true, "true"), (1, "1"), (1L, "1"), (2.5, "2.5"), (2.5f, "2.5"), ("text", "\"text\""), (double.PositiveInfinity, "[\"$tu.nonfinite\",\"Infinity\"]"), (double.NaN, "[\"$tu.nonfinite\",\"NaN\"]"), (date, "\"" + date.ToString("O", CultureInfo.InvariantCulture) + "\""), (ResultRating.Pass, "\"Pass\""), (new TextValue(), "\"fixture\"") })
         {
             var node = (JsonNode?)serialize.Invoke(null, [value]); Assert.Equal(json, node?.ToJsonString() ?? "null");
         }

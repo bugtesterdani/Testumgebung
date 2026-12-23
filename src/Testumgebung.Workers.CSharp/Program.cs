@@ -401,8 +401,8 @@ public static class Program
     internal static object? FromJson(JsonNode node, string type) => type switch
     {
         "Bool" => node.GetValue<bool>(),
-        "Int" => node.GetValueKind() == JsonValueKind.Number ? (long)node.GetValue<double>() : long.Parse((string)node!),
-        "Double" => node.GetValue<double>(),
+        "Int" => WireNumber.ReadInt(node),
+        "Double" => WireNumber.ReadDouble(node),
         "String" => node.GetValueKind() == JsonValueKind.String ? (string?)node : node.ToJsonString(),
         "DateTime" => DateTime.Parse((string)node!, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind),
         _ => node.ToJsonString(),
@@ -414,9 +414,8 @@ public static class Program
         bool flag => JsonValue.Create(flag),
         int index => JsonValue.Create((long)index),
         long integerValue => JsonValue.Create(integerValue),
-        double number when double.IsFinite(number) => JsonValue.Create(number),
-        double number2 => JsonValue.Create(number2.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        float floatingPointValue => JsonValue.Create((double)floatingPointValue),
+        double number => WireNumber.Write(number),
+        float floatingPointValue => WireNumber.Write(floatingPointValue),
         string text => JsonValue.Create(text),
         DateTime dt => JsonValue.Create(dt.ToString("O", System.Globalization.CultureInfo.InvariantCulture)),
         Enum enumValue => JsonValue.Create(enumValue.ToString()),
