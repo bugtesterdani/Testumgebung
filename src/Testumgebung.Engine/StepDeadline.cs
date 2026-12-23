@@ -47,6 +47,7 @@ internal sealed class StepDeadline : IAsyncDisposable, IClock
     internal bool ChainExpired => Expired || _caller?.ChainExpired == true;
     public string Message => $"Zeitlimit von {_limit.TotalSeconds:G} s überschritten";
     public DateTimeOffset Now => _run.Clock.Now;
+    public DateTimeOffset MonotonicNow => _run.Clock.MonotonicNow;
     private TimeSpan Elapsed => _run.Clock is SystemClock
         ? _run.Options.SafetyTimeProvider.GetElapsedTime(_startedTimestamp) : VirtualElapsed();
     private TimeSpan VirtualElapsed()

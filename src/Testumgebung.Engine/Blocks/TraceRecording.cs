@@ -66,7 +66,7 @@ internal sealed class TraceRecordingSettings
         var minimum = _minimumPoints is null ? 2 : BlockCatalog.ToDouble(_minimumPoints.Evaluate(new ContextResolver(ctx)), "Mindestanzahl");
         if (minimum < 2 || minimum > Maximum || minimum != Math.Truncate(minimum))
             throw new BlockConfigurationException("Mindestanzahl gültiger Messpunkte muss ganzzahlig zwischen 2 und dem Punktlimit liegen.");
-        ctx.Recordings.Start(ctx.ProcessOwner, Name, channels, ctx.Clock.Now, Maximum, MaxGap, _minimumDuration, _touchAllowed, _stopPercent, Duration, _slope, _formula, _stopAbsolute, (int)minimum, ResolveTarget(ctx));
+        ctx.Recordings.Start(ctx.ProcessOwner, Name, channels, ctx.Clock.MonotonicNow, Maximum, MaxGap, _minimumDuration, _touchAllowed, _stopPercent, Duration, _slope, _formula, _stopAbsolute, (int)minimum, ResolveTarget(ctx));
     }
     private TraceTargetBand? ResolveTarget(IStepContext ctx)
     {
@@ -197,14 +197,14 @@ internal sealed class TraceSampleReader
             if (count < 1 || count > 10 || count != Math.Truncate(count))
                 throw new BlockConfigurationException("Messversuche müssen ganzzahlig zwischen 1 und 10 liegen.");
             var values = await ReadWithRetriesAsync(ctx, resolver, name, (int)count, maxReadSeconds).ConfigureAwait(false);
-            return ctx.Recordings.Add(ctx.ProcessOwner, name, time, values, ctx.Clock.Now);
+            return ctx.Recordings.Add(ctx.ProcessOwner, name, time, values, ctx.Clock.MonotonicNow);
         }
         catch { ctx.Recordings.Invalidate(ctx.ProcessOwner, name); throw; }
     }
 
     private async Task<double[]> ReadWithRetriesAsync(IStepContext ctx, ContextResolver resolver, string name, int attempts, double? maxReadSeconds)
     {
-        var started = ctx.Clock.Now;
+        var started = ctx.Clock.MonotonicNow;
         var source = _devices ? string.Join(", ", _resources) : "Wertausdrücke";
         for (var attempt = 1; ; attempt++)
         {
@@ -251,7 +251,7 @@ internal sealed class TraceSampleReader
     }
 
     private static bool ReadTimeExceeded(IStepContext ctx, DateTimeOffset started, double? limit)
-        => limit is { } seconds && (ctx.Clock.Now - started).TotalSeconds > seconds;
+        => limit is { } seconds && (ctx.Clock.MonotonicNow - started).TotalSeconds > seconds;
 
     private sealed class SampleReadException(string message, Exception? inner = null) : Exception(message, inner);
 }
@@ -278,18 +278,18 @@ internal sealed class TimedTraceAction : IStepAction
         TraceBlocks.ValidateTarget(ctx, _target); _settings.Begin(ctx);
         try
         {
-            var started = ctx.Clock.Now; double time = 0;
+            var started = ctx.Clock.MonotonicNow; double time = 0;
             while (true)
             {
-                var remaining = TimeSpan.FromSeconds(time) - (ctx.Clock.Now - started);
+                var remaining = TimeSpan.FromSeconds(time) - (ctx.Clock.MonotonicNow - started);
                 await ctx.Clock.Delay(remaining, ctx.CancellationToken).ConfigureAwait(false);
-                var requested = ctx.Clock.Now;
+                var requested = ctx.Clock.MonotonicNow;
                 if ((requested - started).TotalSeconds - time > _settings.MaxGap) throw new TimeoutException("Abfragetakt zu stark überschritten.");
                 var preview = await _reader.AppendAsync(ctx, _settings.Name, time, _settings.MaxGap).ConfigureAwait(false);
                 ctx.ReportProgress();
                 if (preview is not null) ctx.ReportTrace(preview.Data, preview.Channels.Any(channel => channel.Violations.Length > 0));
                 if (ctx.Recordings.IsEnded(ctx.ProcessOwner, _settings.Name)) break;
-                time = Math.Min(_duration, Math.Max(time + _interval, (ctx.Clock.Now - started).TotalSeconds));
+                time = Math.Min(_duration, Math.Max(time + _interval, (ctx.Clock.MonotonicNow - started).TotalSeconds));
             }
             var result = ctx.Recordings.Stop(ctx.ProcessOwner, _settings.Name, !ctx.IsOperatorAborted);
             TraceBlocks.WriteDetails(ctx, _target, result);

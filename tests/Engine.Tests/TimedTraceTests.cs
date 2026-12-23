@@ -86,13 +86,103 @@ public sealed class TimedTraceTests
     {
         var definition = Test(Group("loop").Add(Capture(("Werte", value.ToString())))); definition.Curves.Add(Band());
         var project = new ProjectSerializer().Clone(new TestProject(definition));
-        var run = new TestRun(project.Definition, new TestRunOptions { Clock = new VirtualClock() });
+        var run = new TestRun(project.Definition, new TestRunOptions { Clock = new VirtualClock(), StepLimit = new(5) });
         Assert.Equal(ResultRating.Pass, (await run.RunAsync().Within()).Rating);
         var data = Assert.IsType<WaveformSet>(run.Steps("capture").Single().Value);
         var metadata = EnvelopeTraceMetadata.Decode(data.Channels[0].Quality)!;
         Assert.Equal(new double[] { 0, 0.5, 1, 1.5, 2 }, metadata.OriginalTimes); Assert.True(metadata.Complete);
         var plot = new WaveformPlotViewModel(); plot.SetData(data); Assert.Equal(5, plot.SampleMarkers.Count);
     }
+    [Theory]
+    [InlineData(-3600)]
+    [InlineData(3600)]
+    public async Task Timed_capture_uses_elapsed_time_when_the_wall_clock_jumps(int seconds)
+    {
+        var clock = new AdjustableClock { JumpOnDelay = TimeSpan.FromSeconds(seconds) };
+        var definition = Test(Group("loop").Add(Capture())); definition.Curves.Add(Band());
+        var started = clock.MonotonicNow;
+        var wallStarted = clock.Now;
+        var run = new TestRun(definition, new TestRunOptions { Clock = clock });
+
+        Assert.Equal(ResultRating.Pass, (await run.RunAsync().Within()).Rating);
+        var step = Assert.Single(run.Steps("capture"));
+        var data = Assert.IsType<WaveformSet>(step.Value);
+        Assert.Equal(new double[] { 0, 0.5, 1, 1.5, 2 }, EnvelopeTraceMetadata.Decode(data.Channels[0].Quality)!.OriginalTimes);
+        Assert.Equal(TimeSpan.FromSeconds(2), clock.MonotonicNow - started);
+        Assert.Equal(TimeSpan.FromSeconds(seconds + 2), clock.Now - wallStarted);
+        Assert.Equal(clock.Now, step.Time); // Events retain wall-clock timestamps.
+    }
+
+    [Fact]
+    public async Task Manual_capture_and_pause_exclude_wall_clock_corrections()
+    {
+        var clock = new AdjustableClock();
+        var definition = Test(Group("loop").Add(
+            Block(TraceBlocks.Start, "start", ("Grenzkurven", "band@1"), ("MaxLuecke", "1.1")),
+            Block(TraceBlocks.Point, "first", ("Werte", "5")),
+            Block(BlockCatalog.Wait, "wait1", ("Dauer", "500")),
+            Steps.Code("jump1", "Zeitabgleich rückwärts", _ => { clock.Jump(TimeSpan.FromHours(-1)); return StepOutcome.Pass(); }),
+            Block(TraceBlocks.Point, "second", ("Werte", "5")),
+            Block(TraceBlocks.PauseTime, "pause", ("Aktion", "Pausieren")),
+            Block(BlockCatalog.Wait, "wait2", ("Dauer", "1000")),
+            Steps.Code("jump2", "Zeitabgleich vorwärts", _ => { clock.Jump(TimeSpan.FromHours(2)); return StepOutcome.Pass(); }),
+            Block(TraceBlocks.PauseTime, "resume", ("Aktion", "Fortsetzen")),
+            Block(BlockCatalog.Wait, "wait3", ("Dauer", "500")),
+            Block(TraceBlocks.Point, "third", ("Werte", "5")),
+            Block(TraceBlocks.Stop, "stop")));
+        definition.Curves.Add(Band());
+        var run = new TestRun(definition, new TestRunOptions { Clock = clock });
+
+        Assert.Equal(ResultRating.Pass, (await run.RunAsync().Within()).Rating);
+        var data = Assert.IsType<WaveformSet>(Assert.Single(run.Steps("stop")).Value);
+        Assert.Equal(new double[] { 0, 0.5, 1 }, EnvelopeTraceMetadata.Decode(data.Channels[0].Quality)!.OriginalTimes);
+    }
+
+    [Fact]
+    public void System_clock_keeps_time_differences_separate_from_wall_clock()
+    {
+        var provider = new AdjustableTimeProvider();
+        IClock clock = new SystemClock(provider);
+        var wallStart = clock.Now;
+        var elapsedStart = clock.MonotonicNow;
+        provider.UtcNow -= TimeSpan.FromHours(1);
+        provider.Timestamp += TimeSpan.FromMilliseconds(300).Ticks;
+        Assert.Equal(wallStart - TimeSpan.FromHours(1), clock.Now);
+        Assert.Equal(TimeSpan.FromMilliseconds(300), clock.MonotonicNow - elapsedStart);
+        provider.UtcNow += TimeSpan.FromHours(2);
+        provider.Timestamp += TimeSpan.FromMilliseconds(200).Ticks;
+        Assert.Equal(TimeSpan.FromMilliseconds(500), clock.MonotonicNow - elapsedStart);
+    }
+
+    private sealed class AdjustableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset UtcNow { get; set; } = DateTimeOffset.UnixEpoch;
+        public long Timestamp { get; set; }
+        public override DateTimeOffset GetUtcNow() => UtcNow;
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Timestamp;
+    }
+
+    private sealed class AdjustableClock : IClock
+    {
+        private readonly VirtualClock _timeline = new();
+        private TimeSpan _wallOffset;
+        public TimeSpan JumpOnDelay { get; set; }
+        public DateTimeOffset Now => _timeline.Now + _wallOffset;
+        public DateTimeOffset MonotonicNow => _timeline.Now;
+        public void Jump(TimeSpan delta) => _wallOffset += delta;
+        public Task Delay(TimeSpan duration, CancellationToken token)
+        {
+            if (duration > TimeSpan.Zero)
+            {
+                Jump(JumpOnDelay);
+                JumpOnDelay = TimeSpan.Zero;
+            }
+            return _timeline.Delay(duration, token);
+        }
+    }
+
     [Theory]
     [InlineData(double.NaN, true)]
     [InlineData(double.PositiveInfinity, true)]
