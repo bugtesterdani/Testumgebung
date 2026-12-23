@@ -66,7 +66,7 @@ internal sealed class TraceRecordingSettings
         var minimum = _minimumPoints is null ? 2 : BlockCatalog.ToDouble(_minimumPoints.Evaluate(new ContextResolver(ctx)), "Mindestanzahl");
         if (minimum < 2 || minimum > Maximum || minimum != Math.Truncate(minimum))
             throw new BlockConfigurationException("Mindestanzahl gültiger Messpunkte muss ganzzahlig zwischen 2 und dem Punktlimit liegen.");
-        ctx.Recordings.Start(ctx.ProcessOwner, Name, channels, ctx.Clock.MonotonicNow, Maximum, MaxGap, _minimumDuration, _touchAllowed, _stopPercent, Duration, _slope, _formula, _stopAbsolute, (int)minimum, ResolveTarget(ctx));
+        ctx.Recordings.Start(ctx.ProcessOwner, Name, channels, ctx.Clock.Now, ctx.Clock.MonotonicNow, Maximum, MaxGap, _minimumDuration, _touchAllowed, _stopPercent, Duration, _slope, _formula, _stopAbsolute, (int)minimum, ResolveTarget(ctx));
     }
     private TraceTargetBand? ResolveTarget(IStepContext ctx)
     {
