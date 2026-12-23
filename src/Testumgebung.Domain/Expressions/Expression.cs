@@ -350,7 +350,7 @@ public sealed class Expression
         private static bool EvaluateComparison(string op, object leftOperand, object rightOperand)
         {
             int cmp;
-            if (IsNumber(leftOperand) && IsNumber(rightOperand)) cmp = ToComparableDouble(leftOperand).CompareTo(ToComparableDouble(rightOperand));
+            if (IsNumber(leftOperand) && IsNumber(rightOperand)) cmp = CompareNumbers(leftOperand, rightOperand);
             else if (leftOperand is string sa && rightOperand is string sb) cmp = string.CompareOrdinal(sa, sb);
             else if (leftOperand is DateTime da && rightOperand is DateTime db) cmp = da.CompareTo(db);
             else throw new ExpressionException($"Vergleich '{op}' zwischen {Describe(leftOperand)} und {Describe(rightOperand)} nicht erlaubt.");
@@ -360,7 +360,7 @@ public sealed class Expression
         private static bool EvaluateEquality(string op, object leftOperand, object rightOperand)
         {
             bool eq;
-            if (IsNumber(leftOperand) && IsNumber(rightOperand)) eq = ToComparableDouble(leftOperand) == ToComparableDouble(rightOperand);
+            if (IsNumber(leftOperand) && IsNumber(rightOperand)) eq = CompareNumbers(leftOperand, rightOperand) == 0;
             else if (leftOperand.GetType() == rightOperand.GetType()) eq = leftOperand.Equals(rightOperand);
             else throw new ExpressionException($"Vergleich '{op}' zwischen {Describe(leftOperand)} und {Describe(rightOperand)} nicht erlaubt.");
             return op == "==" ? eq : !eq;
@@ -399,6 +399,31 @@ public sealed class Expression
     private static bool IsNumber(object value) => value is long or double;
 
     private static double ToDouble(object value) => value is long integerValue ? integerValue : (double)value;
+
+    private static int CompareNumbers(object left, object right)
+    {
+        if (left is long integer)
+            return right is long otherInteger ? integer.CompareTo(otherInteger)
+                : CompareIntegerToDouble(integer, ToComparableDouble(right));
+        if (right is long rightInteger)
+            return -CompareIntegerToDouble(rightInteger, ToComparableDouble(left));
+        return ToComparableDouble(left).CompareTo(ToComparableDouble(right));
+    }
+
+    /// <summary>
+    /// Gemischter Vergleich ohne Rundung des Int64 auf Double. Oberhalb von 2^53 sind in einem Double
+    /// nicht mehr alle Ganzzahlen darstellbar. Erst die endliche Gleitkommazahl im Int64-Bereich abschneiden,
+    /// dann Ganzzahlen vergleichen und nur bei gleichem Ganzzahlteil den Rest berücksichtigen.
+    /// </summary>
+    private static int CompareIntegerToDouble(long integer, double floatingPoint)
+    {
+        // long.MaxValue + 1 (2^63) ist exakt darstellbar, long.MaxValue selbst dagegen nicht.
+        if (floatingPoint >= 9223372036854775808d) return -1;
+        if (floatingPoint < long.MinValue) return 1;
+        var truncated = (long)floatingPoint;
+        var comparison = integer.CompareTo(truncated);
+        return comparison != 0 ? comparison : ((double)truncated).CompareTo(floatingPoint);
+    }
 
     private static double ToComparableDouble(object value)
     {

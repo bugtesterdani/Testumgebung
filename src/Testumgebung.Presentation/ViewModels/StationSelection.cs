@@ -447,6 +447,11 @@ public sealed class StationSelectionViewModel : ObservableObject
         }
         finally { _starting = false; RaiseRunning(); }
         if (!_isActive || !ReferenceEquals(_outcome, selectedOutcome) || _station.BlockProductionForReference()) return;
+        await StartLoadedSelectionAsync(loaded, test, selectedOutcome).ConfigureAwait(true);
+    }
+
+    private async Task StartLoadedSelectionAsync((TestProject Project, ReleaseInfo? Release) loaded, AvailableTest test, SelectionOutcome selectedOutcome)
+    {
         var session = OrderSession;
         var presets = SelectionPresets(loaded.Project, session);
         if (session && !ValidateOrderProgram(loaded.Project)) return;
@@ -457,7 +462,7 @@ public sealed class StationSelectionViewModel : ObservableObject
         try
         {
             status = await _station.RunProjectAsync(loaded.Project, loaded.Release, presets, dutLimit: session ? null : 1,
-                $"{id} → {test.Title} · {_outcome.Source}", orderSession: session, pythonVenv: _outcome.PythonVenv).ConfigureAwait(true);
+                $"{id} → {test.Title} · {selectedOutcome.Source}", orderSession: session, pythonVenv: selectedOutcome.PythonVenv).ConfigureAwait(true);
         }
         finally
         {
