@@ -32,6 +32,10 @@ Stand: 02.10.2026 · Status: angenommen für Etappe 6
 
 ### Idempotenz und Transaktion
 
+* Schritt-Ereignisse, Messwerte, Werkereingaben, Entwicklereingriffe und Kurvenblöcke werden mit parametrisierten
+  Mehrzeilen-INSERTs gebündelt (bis zu 50 Zeilen, zusätzlich begrenzter geschätzter Nutzdatenumfang).
+  Einzelne große Kurvenblöcke werden weiterhin unverändert gespeichert. Zeitlimit, Run-Transaktion, Schema und
+  Idempotenz bleiben unverändert.
 * Eine Transaktion je Run. Ist `run_id` schon vorhanden, wird ohne Einfügen bestätigt – auch nach einem Commit, dessen
   Antwort verloren ging (P05). Ein Wettlauf zweier Einfügungen scheitert am Primärschlüssel und gelingt beim nächsten
   Outbox-Versuch als „bereits vorhanden“.
