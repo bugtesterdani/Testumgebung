@@ -226,6 +226,73 @@ public sealed class OutboxRecoveryTests : IDisposable
         Assert.Empty(service.Pending);
     }
 
+    [Fact]
+    public async Task Abgeschnittene_Datei_mit_lesbarem_Kopf_wird_nicht_teilweise_gespeichert()
+    {
+        var db = new InMemoryRunDatabase { Offline = true };
+        await using var service = new OutboxService(_folder, db);
+        await service.SubmitAsync(Run("A"));
+        await service.SubmitAsync(Run("B"));
+        var truncated = File.ReadAllBytes(Data("A"))[..^12]; // erhaltener HEAD, aber fehlender Trailer
+        File.WriteAllBytes(Data("A"), truncated);
+        Assert.False(ResultFile.Read(Data("A")).IsIntact);
+        db.Offline = false;
+        await service.RetryNowAsync();
+        Assert.Equal("B", Assert.Single(db.Runs).RunId);
+        Assert.Equal(truncated, File.ReadAllBytes(Path.Combine(_folder, "defekt", "A.tres")));
+        Assert.Empty(service.Pending);
+    }
+
+    [Fact]
+    public async Task Gesperrte_Datei_ohne_Zustand_uebernimmt_echte_RunId_nach_Entsperren()
+    {
+        var db = new InMemoryRunDatabase { Offline = true };
+        Directory.CreateDirectory(_folder);
+        File.WriteAllBytes(Data("A_B"), ResultFile.ToBytes(Run("A/B")));
+        await using (var service = new OutboxService(_folder, db))
+        {
+            using (var locked = new FileStream(Data("A_B"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                service.EnsureLoaded();
+                Assert.Equal("A_B", Assert.Single(service.Pending).RunId);
+            }
+
+            await service.RetryNowAsync();
+            var entry = Assert.Single(service.Pending);
+            Assert.Equal(("A/B", "SN-A/B", 1), (entry.RunId, entry.DutId, entry.Attempts));
+            Assert.Contains("A/B", File.ReadAllText(State("A_B")));
+        }
+
+        db.Offline = false;
+        await using var reopened = new OutboxService(_folder, db);
+        var notifications = new List<RunNotification>();
+        reopened.Notified += notifications.Add;
+        reopened.EnsureLoaded();
+        Assert.Equal("A/B", Assert.Single(reopened.Pending).RunId);
+        await reopened.RetryNowAsync();
+        Assert.Equal("A/B", Assert.Single(db.Runs).RunId);
+        Assert.Equal("A/B", Assert.Single(notifications).RunId);
+        Assert.Empty(reopened.Pending);
+        Assert.False(File.Exists(Data("A_B")));
+        Assert.False(File.Exists(State("A_B")));
+    }
+
+    [Fact]
+    public async Task Dateiname_und_RunId_mit_unterschiedlicher_Identitaet_beruehren_keinen_anderen_Run()
+    {
+        WriteData("A");
+        var wrong = ResultFile.ToBytes(Run("A"));
+        File.WriteAllBytes(Data("B"), wrong);
+        var db = new InMemoryRunDatabase();
+        await using var service = new OutboxService(_folder, db);
+        service.EnsureLoaded();
+        Assert.Equal("A", Assert.Single(service.Pending).RunId);
+        Assert.Equal(wrong, File.ReadAllBytes(Path.Combine(_folder, "defekt", "B.tres")));
+        await service.RetryNowAsync();
+        Assert.Equal("A", Assert.Single(db.Runs).RunId);
+        Assert.Empty(service.Pending);
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));

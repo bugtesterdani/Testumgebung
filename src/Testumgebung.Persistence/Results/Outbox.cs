@@ -98,6 +98,7 @@ public sealed class OutboxService : IAsyncDisposable
     private readonly IClock _clock;
     private readonly IRunNotifier? _notifier;
     private readonly object _gate = new();
+    // Reservierung und Warteschlange adressieren den stabilen Dateinamen; die echte Run-ID steht im Eintrag.
     private readonly Dictionary<string, OutboxEntry> _entries = new(StringComparer.Ordinal);
     private readonly HashSet<string> _inFlight = new(StringComparer.Ordinal);
     private CancellationTokenSource? _loopCts;
@@ -155,8 +156,8 @@ public sealed class OutboxService : IAsyncDisposable
         }).ConfigureAwait(false);
         lock (_gate)
         {
-            _entries[run.RunId] = entry;
-            _inFlight.Add(run.RunId);
+            _entries[SafeName(run.RunId)] = entry;
+            _inFlight.Add(SafeName(run.RunId));
         }
         SignalChanged();
         var error = await AttemptAsync(entry, initial: true).ConfigureAwait(false);
@@ -197,14 +198,15 @@ public sealed class OutboxService : IAsyncDisposable
         lock (_gate)
         {
             var now = _clock.Now;
-            due = _entries.Values.Where(outboxEntry => !_inFlight.Contains(outboxEntry.RunId) && (force || outboxEntry.NextAttempt <= now)).OrderBy(outboxEntry => outboxEntry.Created).ToList();
+            due = _entries.Values.Where(outboxEntry => !_inFlight.Contains(SafeName(outboxEntry.RunId)) && (force || outboxEntry.NextAttempt <= now)).OrderBy(outboxEntry => outboxEntry.Created).ToList();
         }
         foreach (var entry in due)
         {
             // Erst unmittelbar vor dem Versuch reservieren; ein Fehler darf spätere Einträge nicht blockieren.
             lock (_gate)
             {
-                if (!_entries.TryGetValue(entry.RunId, out var current) || current != entry || !_inFlight.Add(entry.RunId))
+                var key = SafeName(entry.RunId);
+                if (!_entries.TryGetValue(key, out var current) || current != entry || !_inFlight.Add(key))
                     continue;
             }
             await AttemptAsync(entry, initial: false).ConfigureAwait(false);
@@ -235,7 +237,7 @@ public sealed class OutboxService : IAsyncDisposable
             var entry = LoadEntry(file);
             if (entry is not null)
             {
-                lock (_gate) _entries.TryAdd(entry.RunId, entry with { NextAttempt = _clock.Now });
+                lock (_gate) _entries.TryAdd(SafeName(entry.RunId), entry with { NextAttempt = _clock.Now });
             }
         }
         SignalChanged();
@@ -282,8 +284,16 @@ public sealed class OutboxService : IAsyncDisposable
 
     private static ResultRun ReadOutboxRun(string path)
     {
-        try { return ResultFile.Read(path).Run; }
-        catch (Exception ex) when (ex is FormatException or ArgumentOutOfRangeException or OverflowException)
+        try
+        {
+            var content = ResultFile.Read(path);
+            // Ergebnisexport/Reader dürfen Teilinhalte retten, die DB erwartet jedoch einen vollständigen Run.
+            if (!content.IsIntact) throw new ResultFileException($"Ergebnisdatei beschädigt: {content.Problems[0]}");
+            if (SafeName(content.Run.RunId) != Path.GetFileNameWithoutExtension(path))
+                throw new ResultFileException("Run-ID im Ergebniskopf stimmt nicht mit dem Outbox-Dateinamen überein.");
+            return content.Run;
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
         {
             // Ein interpretierbarer HEAD braucht auch gültige Pflichtfelder und Zeitwerte.
             throw new ResultFileException($"Ergebniskopf ungültig: {ex.Message}", ex);
@@ -291,8 +301,8 @@ public sealed class OutboxService : IAsyncDisposable
     }
 
     private static bool IsFileAccessError(Exception ex)
-        => ex is IOException or UnauthorizedAccessException
-            or ResultFileException { InnerException: IOException or UnauthorizedAccessException };
+        => ex is UnauthorizedAccessException or (IOException and not EndOfStreamException)
+            or ResultFileException { InnerException: UnauthorizedAccessException or (IOException and not EndOfStreamException) };
 
     private async Task LoopAsync(CancellationToken token)
     {
@@ -304,7 +314,7 @@ public sealed class OutboxService : IAsyncDisposable
                 TimeSpan wait;
                 lock (_gate)
                 {
-                    var next = _entries.Values.Where(outboxEntry => !_inFlight.Contains(outboxEntry.RunId)).Select(outboxEntry => outboxEntry.NextAttempt).DefaultIfEmpty(_clock.Now + Options.RetryInterval).Min();
+                    var next = _entries.Values.Where(outboxEntry => !_inFlight.Contains(SafeName(outboxEntry.RunId))).Select(outboxEntry => outboxEntry.NextAttempt).DefaultIfEmpty(_clock.Now + Options.RetryInterval).Min();
                     wait = next - _clock.Now;
                 }
                 if (wait < TimeSpan.FromMilliseconds(10)) wait = TimeSpan.FromMilliseconds(10);
@@ -338,12 +348,12 @@ public sealed class OutboxService : IAsyncDisposable
             try
             {
                 var run = ReadOutboxRun(Path.Combine(Folder, DataFile(entry.RunId)));
-                entry = entry with { DutId = run.DutId };
+                entry = entry with { RunId = run.RunId, DutId = run.DutId };
                 error = await StoreAsync(run).ConfigureAwait(false);
                 if (error is null)
                 {
                     DeleteFiles(entry.RunId);
-                    lock (_gate) _entries.Remove(entry.RunId);
+                    lock (_gate) _entries.Remove(SafeName(entry.RunId));
                     Notify(new RunNotification(initial ? RunNotificationKind.Stored : RunNotificationKind.StoredLater,
                         entry.RunId, entry.DutId, _clock.Now, attempt, null));
                     return null;
@@ -364,7 +374,7 @@ public sealed class OutboxService : IAsyncDisposable
         }
         finally
         {
-            lock (_gate) _inFlight.Remove(entry.RunId);
+            lock (_gate) _inFlight.Remove(SafeName(entry.RunId));
             SignalChanged();
             Wake();
         }
@@ -396,7 +406,8 @@ public sealed class OutboxService : IAsyncDisposable
         var updated = entry with { Attempts = attempt, LastError = error, NextAttempt = _clock.Now + Backoff(attempt) };
         lock (_gate)
         {
-            if (_entries.ContainsKey(entry.RunId)) _entries[entry.RunId] = updated;
+            var key = SafeName(entry.RunId);
+            if (_entries.ContainsKey(key)) _entries[key] = updated;
         }
         TryWriteState(updated);
         Notify(new RunNotification(initial ? RunNotificationKind.StoreFailed : RunNotificationKind.RetryFailed,
@@ -437,7 +448,7 @@ public sealed class OutboxService : IAsyncDisposable
             File.Move(Path.Combine(Folder, state), Path.Combine(damaged, state), overwrite: true);
         }
         catch (Exception ex) when (IsFileAccessError(ex)) { /* Metadaten sind nur Komfort. */ }
-        lock (_gate) _entries.Remove(entry.RunId);
+        lock (_gate) _entries.Remove(SafeName(entry.RunId));
         Notify(new RunNotification(RunNotificationKind.OutboxDamaged, entry.RunId, entry.DutId, _clock.Now, 0, error));
         moveError = string.Empty;
         return true;
