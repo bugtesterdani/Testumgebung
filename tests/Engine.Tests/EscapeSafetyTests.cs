@@ -143,10 +143,10 @@ public sealed class EscapeSafetyTests
     public void HeldEscapeTriggersNotAusEvenDuringIntentionalExitDialog()
     {
         using var f = new Fixture();
-        f.Runs = [new("run", "A", false, new(), TimeSpan.FromSeconds(3)) { PendingExitOperatorDialog = "dialog" }];
+        f.Runs = [new("run", "A", false, new(), TimeSpan.FromSeconds(3)) { PendingExitOperatorWaitId = 1 }];
         f.Tick(); f.Dispatcher.Answer();
         f.Source.Signal.KeyDown(true);
-        f.Runs = [new("run", "A", false, new(), TimeSpan.FromSeconds(5)) { PendingExitOperatorDialog = "dialog" }];
+        f.Runs = [new("run", "A", false, new(), TimeSpan.FromSeconds(5)) { PendingExitOperatorWaitId = 1 }];
         f.Tick(2);
         Assert.Equal(EmergencyTrigger.Escape, Assert.Single(f.Trips).Cause.Trigger);
     }

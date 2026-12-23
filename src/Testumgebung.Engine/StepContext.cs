@@ -237,7 +237,7 @@ internal sealed class StepContext(
         object? answer;
         using (TestRun.PauseCallingSteps(_callingDeadlines, deadline))
         using (run.EnterTransientState(EngineState.AwaitingOperator))
-        using (var wait = run.BeginExitOperatorWait(step, phase, shown.DisplayId, token))
+        using (var wait = run.BeginExitOperatorWait(step, phase, token))
             answer = await (wait is null ? ui.AskAsync(run.RunId, shown, token)
                 : ui.AskAsync(run.RunId, shown, token, wait.Presented)).ConfigureAwait(false);
 

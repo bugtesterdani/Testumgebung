@@ -7,13 +7,13 @@ public sealed record SafetyRunSnapshot(string RunId, string Station, bool Paused
     TimeSpan? AbortElapsed = null, TimeSpan? LastRegularStartAfterAbort = null)
 {
     public IReadOnlyList<Testumgebung.Engine.StepLimitSnapshot> StepLimits { get; init; } = [];
-    public string? PendingExitOperatorDialog { get; init; }
+    public long? PendingExitOperatorWaitId { get; init; }
     public static SafetyRunSnapshot FromRun(Testumgebung.Engine.TestRun run)
     {
         var progress = run.RegularProgress;
         return new(run.RunId, run.Options.StationName, run.Options.Debugger?.IsSafetyPaused == true,
             run.Options.EmergencyStop, run.OperatorAbortElapsed, progress.AfterAbort)
-            { StepLimits = run.StepLimits, PendingExitOperatorDialog = run.PendingExitOperatorDialog };
+            { StepLimits = run.StepLimits, PendingExitOperatorWaitId = run.PendingExitOperatorWaitId };
     }
 }
 
@@ -58,10 +58,10 @@ public sealed class SafetyWatchdog : IDisposable
     // the first-abort deadline or the independent regular-step grace period.
     private sealed class AbortWaitBudget
     {
-        private string? _previousDialog;
+        private long? _previousDialog;
         private TimeSpan _previousElapsed, _excluded;
         public TimeSpan ActiveElapsed { get; private set; }
-        public void Observe(TimeSpan elapsed, string? dialog)
+        public void Observe(TimeSpan elapsed, long? dialog)
         {
             if (elapsed < _previousElapsed) _excluded = TimeSpan.Zero;
             else if (dialog is not null && dialog == _previousDialog) _excluded += elapsed - _previousElapsed;
@@ -167,7 +167,7 @@ public sealed class SafetyWatchdog : IDisposable
         foreach (var run in aborting)
         {
             if (!_abortWaits.TryGetValue(run.RunId, out var budget)) _abortWaits.Add(run.RunId, budget = new());
-            budget.Observe(run.AbortElapsed!.Value, run.Paused ? null : run.PendingExitOperatorDialog);
+            budget.Observe(run.AbortElapsed!.Value, run.Paused ? null : run.PendingExitOperatorWaitId);
         }
     }
 

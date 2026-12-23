@@ -57,8 +57,9 @@ ohne weitere Schrittstarts abgeschaltet. Ein tatsächlich geöffneter nativer We
 mit Antwortpflicht in einer seriellen Exit-Gruppe darf jedoch nach einem normalen
 Werkerabbruch länger auf die Antwort warten. Nur die bestätigte Wartezeit wird aus der
 Abbruchhöchstdauer herausgerechnet; nach Antwort oder Abbruch läuft die verbleibende
-Frist weiter. Parallele Zweige, offene Gerätezugriffe und HTML-Nachrichten werden dadurch
-nicht ausgenommen. Die Werte stammen aus den beim Laufstart übernommenen
+Frist weiter. Beim Werkerabbruch wird eine vorhandene HTML-Werkeransicht für die normale
+native Exit-Bedienung ausgeblendet; auch diese Bestätigungen können warten. Parallele
+Zweige, offene Gerätezugriffe und tatsächliche HTML-Nachrichten werden dadurch nicht ausgenommen. Die Werte stammen aus den beim Laufstart übernommenen
 Sicherheitseinstellungen; erneute Klicks verlängern die Frist nicht. Die PC-weite
 Notabschaltung (auch Not-Aus), die Überwachung der Oberfläche, Ausgangszeitlimits und
 Schrittzeitlimits bleiben unverändert aktiv. Der Dialog ist kein Nachweis eines sicheren
