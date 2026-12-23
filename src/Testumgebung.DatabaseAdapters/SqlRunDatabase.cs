@@ -101,6 +101,14 @@ public sealed class SqlRunDatabase : IRunDatabase, IRunQuerySource
     private static async Task StoreEventsAsync(Writer writer, ResultRun run)
     {
         var prompts = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var steps = new InsertBatch(writer, "tu_step_executions",
+            "run_id, seq, kind, node_id, path, iteration, time_utc, time_text, rating, message, cancelled");
+        var measurements = new InsertBatch(writer, "tu_measurements",
+            "run_id, seq, node_id, value_type, value_double, value_int, value_text, unit, low_limit, high_limit, rating");
+        var inputs = new InsertBatch(writer, "tu_operator_inputs",
+            "run_id, seq, node_id, prompt, value_type, value_text, time_utc");
+        var development = new InsertBatch(writer, "tu_development_events",
+            "run_id, seq, user_name, details, time_utc");
         foreach (var resultEvent in run.Events)
         {
             switch (resultEvent.Kind)
@@ -110,43 +118,44 @@ public sealed class SqlRunDatabase : IRunDatabase, IRunQuerySource
                     break;
                 case ResultEventKind.OperatorAnswer:
                     var (type, _, _, text) = Typed(resultEvent.Value);
-                    await writer.ExecAsync(
-                        "INSERT INTO tu_operator_inputs (run_id, seq, node_id, prompt, value_type, value_text, time_utc) VALUES (@run, @seq, @node, @prompt, @type, @text, @time)",
-                        ("run", run.RunId), ("seq", resultEvent.Sequence), ("node", resultEvent.NodeId), ("prompt", resultEvent.NodeId is null ? null : prompts.GetValueOrDefault(resultEvent.NodeId)),
-                        ("type", type), ("text", text), ("time", resultEvent.Time.UtcTicks)).ConfigureAwait(false);
+                    await inputs.AddAsync(run.RunId, resultEvent.Sequence, resultEvent.NodeId,
+                        resultEvent.NodeId is null ? null : prompts.GetValueOrDefault(resultEvent.NodeId),
+                        type, text, resultEvent.Time.UtcTicks).ConfigureAwait(false);
                     continue;
                 case ResultEventKind.Development:
-                    await writer.ExecAsync(
-                        "INSERT INTO tu_development_events (run_id, seq, user_name, details, time_utc) VALUES (@run, @seq, @user, @details, @time)",
-                        ("run", run.RunId), ("seq", resultEvent.Sequence), ("user", resultEvent.Value as string), ("details", resultEvent.Message), ("time", resultEvent.Time.UtcTicks)).ConfigureAwait(false);
+                    await development.AddAsync(run.RunId, resultEvent.Sequence, resultEvent.Value as string,
+                        resultEvent.Message, resultEvent.Time.UtcTicks).ConfigureAwait(false);
                     continue;
             }
 
-            await writer.ExecAsync(
-                """
-                INSERT INTO tu_step_executions (run_id, seq, kind, node_id, path, iteration, time_utc, time_text, rating, message, cancelled)
-                VALUES (@run, @seq, @kind, @node, @path, @iter, @time, @timeText, @rating, @message, @cancelled)
-                """,
-                ("run", run.RunId), ("seq", resultEvent.Sequence), ("kind", KindText(resultEvent.Kind)), ("node", resultEvent.NodeId), ("path", resultEvent.Path), ("iter", (long)resultEvent.Iteration),
-                ("time", resultEvent.Time.UtcTicks), ("timeText", Iso(resultEvent.Time)), ("rating", resultEvent.Rating is { } rating ? RatingText(rating) : null), ("message", resultEvent.Message),
-                ("cancelled", resultEvent.Cancelled ? 1L : 0L)).ConfigureAwait(false);
+            await steps.AddAsync(run.RunId, resultEvent.Sequence, KindText(resultEvent.Kind), resultEvent.NodeId,
+                resultEvent.Path, (long)resultEvent.Iteration, resultEvent.Time.UtcTicks, Iso(resultEvent.Time),
+                resultEvent.Rating is { } rating ? RatingText(rating) : null, resultEvent.Message,
+                resultEvent.Cancelled ? 1L : 0L).ConfigureAwait(false);
 
             if (resultEvent.Kind == ResultEventKind.Step && (resultEvent.Value is not null || resultEvent.LowLimit is not null || resultEvent.HighLimit is not null))
-            {
-                var (type, number, index, text) = Typed(resultEvent.Value);
-                await writer.ExecAsync(
-                    """
-                    INSERT INTO tu_measurements (run_id, seq, node_id, value_type, value_double, value_int, value_text, unit, low_limit, high_limit, rating)
-                    VALUES (@run, @seq, @node, @type, @d, @i, @text, @unit, @low, @high, @rating)
-                    """,
-                    ("run", run.RunId), ("seq", resultEvent.Sequence), ("node", resultEvent.NodeId), ("type", type), ("d", Dbl(number)), ("i", Lng(index)), ("text", text),
-                    ("unit", resultEvent.Unit), ("low", Dbl(resultEvent.LowLimit)), ("high", Dbl(resultEvent.HighLimit)), ("rating", resultEvent.Rating is { } r2 ? RatingText(r2) : null)).ConfigureAwait(false);
-            }
+                await AddMeasurementAsync(measurements, run.RunId, resultEvent).ConfigureAwait(false);
         }
+
+        await steps.FlushAsync().ConfigureAwait(false);
+        await measurements.FlushAsync().ConfigureAwait(false);
+        await inputs.FlushAsync().ConfigureAwait(false);
+        await development.FlushAsync().ConfigureAwait(false);
+    }
+
+    private static Task AddMeasurementAsync(InsertBatch batch, string runId, ResultEvent resultEvent)
+    {
+        var (type, number, index, text) = Typed(resultEvent.Value);
+        return batch.AddAsync(runId, resultEvent.Sequence, resultEvent.NodeId, type, Dbl(number), Lng(index), text,
+            resultEvent.Unit, Dbl(resultEvent.LowLimit), Dbl(resultEvent.HighLimit),
+            resultEvent.Rating is { } rating ? RatingText(rating) : null);
     }
 
     private static async Task StoreWaveformsAsync(Writer writer, ResultRun run)
     {
+        var batch = new InsertBatch(writer, "tu_waveform_chunks",
+            "run_id, waveform_no, part, parts, waveform_id, event_seq, node_id, channel, unit, sample_rate, start_utc, " +
+            "sample_offset, sample_count, total_samples, sample_type, samples, times, quality, sync_group");
         var no = 0L;
         foreach (var rw in TraceResultStorage.Collapse(run.Waveforms))
         {
@@ -157,20 +166,71 @@ public sealed class SqlRunDatabase : IRunDatabase, IRunQuerySource
             {
                 var offset = index * SamplesPerChunk;
                 var count = Math.Max(0, Math.Min(SamplesPerChunk, wave.Count - offset));
-                await writer.ExecAsync(
-                    """
-                    INSERT INTO tu_waveform_chunks (run_id, waveform_no, part, parts, waveform_id, event_seq, node_id, channel, unit, sample_rate, start_utc,
-                        sample_offset, sample_count, total_samples, sample_type, samples, times, quality, sync_group)
-                    VALUES (@run, @no, @part, @parts, @id, @event, @node, @channel, @unit, @rate, @start,
-                        @offset, @count, @total, @type, @samples, @times, @quality, @sync)
-                    """,
-                    ("run", run.RunId), ("no", no), ("part", (long)index), ("parts", (long)parts), ("id", rw.Id), ("event", rw.EventSequence), ("node", rw.NodeId),
-                    ("channel", wave.Channel), ("unit", wave.Unit), ("rate", wave.SampleRate), ("start", wave.Start.UtcTicks), ("offset", (long)offset),
-                    ("count", (long)count), ("total", (long)wave.Count), ("type", "f64le"), ("samples", ToBytes(wave.Values.ReadBlock(offset, count))),
-                    ("times", wave.TimeValues is { } sampleBuffer ? ToBytes(sampleBuffer.ReadBlock(offset, count)) : new TypedNull(DbType.Binary)), ("quality", TraceResultStorage.QualityForPart(wave, index)), ("sync", wave.SyncGroup)).ConfigureAwait(false);
+                await batch.AddAsync(run.RunId, no, (long)index, (long)parts, rw.Id, rw.EventSequence, rw.NodeId,
+                    wave.Channel, wave.Unit, wave.SampleRate, wave.Start.UtcTicks, (long)offset, (long)count, (long)wave.Count,
+                    "f64le", ToBytes(wave.Values.ReadBlock(offset, count)),
+                    wave.TimeValues is { } sampleBuffer ? ToBytes(sampleBuffer.ReadBlock(offset, count)) : new TypedNull(DbType.Binary),
+                    TraceResultStorage.QualityForPart(wave, index), wave.SyncGroup).ConfigureAwait(false);
             }
         }
+        await batch.FlushAsync().ConfigureAwait(false);
+    }
 
+    /// <summary>
+    /// Begrenzte Mehrzeilen-INSERTs innerhalb derselben Run-Transaktion.
+    /// 50 Zeilen mit höchstens 19 Spalten bleiben unter den Parametergrenzen
+    /// von SQL Server (2100) und älteren SQLite-Versionen (999).
+    /// Der geschätzte Nutzdatenumfang begrenzt zusätzlich die Bündelung großer
+    /// Texte und Kurven; eine einzelne große Zeile bleibt wie bisher zulässig.
+    /// </summary>
+    private sealed class InsertBatch(Writer writer, string table, string columns)
+    {
+        private const int MaxRows = 50;
+        private const int MaxPayload = 512 * 1024;
+        private readonly List<object?[]> _rows = [];
+        private long _payload;
+
+        public async Task AddAsync(params object?[] values)
+        {
+            writer.CheckCancellation();
+            var size = values.Sum(EstimatedSize);
+            if (_rows.Count == MaxRows || (_rows.Count > 0 && _payload + size > MaxPayload))
+                await FlushAsync().ConfigureAwait(false);
+            _rows.Add(values);
+            _payload += size;
+        }
+
+        // Konservative Schätzung inkl. möglicher Text-/Binärkodierung; kein neues Größenlimit für Einzelzeilen.
+        private static long EstimatedSize(object? value) => value switch
+        {
+            string text => 64L + 8L * text.Length,
+            byte[] bytes => 64L + 4L * bytes.Length,
+            _ => 64L,
+        };
+
+        public async Task FlushAsync()
+        {
+            if (_rows.Count == 0) return;
+            writer.CheckCancellation();
+            var sql = new StringBuilder($"INSERT INTO {table} ({columns}) VALUES ");
+            var parameters = new List<(string Name, object? Value)>();
+            foreach (var row in _rows)
+            {
+                if (parameters.Count > 0) sql.Append(", ");
+                sql.Append('(');
+                for (var column = 0; column < row.Length; column++)
+                {
+                    if (column > 0) sql.Append(", ");
+                    var name = "p" + parameters.Count.ToString(CultureInfo.InvariantCulture);
+                    sql.Append('@').Append(name);
+                    parameters.Add((name, row[column]));
+                }
+                sql.Append(')');
+            }
+            await writer.ExecAsync(sql.ToString(), parameters.ToArray()).ConfigureAwait(false);
+            _rows.Clear();
+            _payload = 0;
+        }
     }
 
     /// <summary>Verbindung öffnen und Schema migrieren (Bedienknopf „Verbindung testen“).</summary>
@@ -598,6 +658,8 @@ public sealed class SqlRunDatabase : IRunDatabase, IRunQuerySource
     /// <summary>Kleine Hilfe für parametrisierte Befehle mit expliziten Typen (Npgsql ist streng typisiert).</summary>
     internal sealed class Writer(DbConnection connection, DbTransaction? tx, CancellationToken ct)
     {
+        public void CheckCancellation() => ct.ThrowIfCancellationRequested();
+
         public async Task ExecAsync(string sql, params (string Name, object? Value)[] parameters)
         {
             await using var cmd = Create(sql, parameters);
