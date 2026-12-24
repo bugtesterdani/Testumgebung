@@ -186,6 +186,51 @@ public sealed class HtmlOperatorOverlayTests
     }
 
     [Fact]
+    public void Normal_abort_with_retained_html_program_shows_native_exit_prompt()
+    {
+        Sta.Run(dispatcher =>
+        {
+            var wait = BlockCatalog.Default.Create(BlockCatalog.Wait, "wait",
+                parameters: new Dictionary<string, string> { ["Dauer"] = "60000" });
+            var confirm = BlockCatalog.Default.Create(BlockCatalog.Operator, "confirm");
+            var definition = new TestDefinition("HTML exit", "1", new("init", "Init"),
+                new GroupDefinition("loop", "Loop").Add(wait), new GroupDefinition("fin", "Ende").Add(confirm));
+            definition.OperatorViews.Add(new("view", [new("index.html", [])]));
+            definition.ProgramOperatorView = "view";
+            var project = new TestProject(definition);
+            var station = new StationViewModel("P1", () => project, new ResourceManager(),
+                new WpfUiDispatcher(dispatcher), clock: SystemClock.Instance, operatorViewRuntimeAvailable: () => true);
+            FakeHost? host = null;
+            var overlay = new HtmlOperatorOverlay(surface => host = new FakeHost(surface)) { DataContext = station };
+            var grid = new Grid(); grid.Children.Add(overlay);
+            var window = Sta.ShowHost(grid);
+            var run = station.StartSimulationAsync();
+            try
+            {
+                Until(dispatcher, () => host is not null && station.IsRunning && station.CurrentHtmlOperatorDisplay is not null);
+                Assert.Equal(Visibility.Visible, overlay.Visibility);
+                station.RequestAbort();
+                Until(dispatcher, () => station.IsAborting && station.ActiveContent?.IsAwaiting == true);
+                Assert.NotNull(station.CurrentHtmlOperatorDisplay);
+                Assert.Equal(Visibility.Collapsed, overlay.Visibility);
+                Assert.True(host!.Disposed);
+                Assert.NotNull(station.Run!.PendingExitOperatorWaitId);
+                station.ActiveContent!.Confirm();
+                Until(dispatcher, () => run.IsCompleted);
+            }
+            finally
+            {
+                if (!run.IsCompleted)
+                {
+                    station.RequestAbort();
+                    Until(dispatcher, () => run.IsCompleted);
+                }
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
     public void Locked_place_releases_web_host_and_keeps_only_native_safety_panel()
     {
         Sta.Run(dispatcher =>

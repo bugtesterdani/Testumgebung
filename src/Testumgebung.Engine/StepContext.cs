@@ -14,6 +14,11 @@ namespace Testumgebung.Engine;
 public interface IOperatorInterface
 {
     Task<object?> AskAsync(string runId, OperatorPrompt prompt, CancellationToken cancellationToken);
+
+    /// <summary>Report the actual pending answer task only once the interactive prompt is presented.
+    /// A host without this capability does not exempt the wait from the abort watchdog.</summary>
+    Task<object?> AskAsync(string runId, OperatorPrompt prompt, CancellationToken cancellationToken, Action<Task> presented)
+        => AskAsync(runId, prompt, cancellationToken);
 }
 
 /// <summary>Laufzeitkontext eines Schritts – Variablen des Ordners, Hardware über abstrakte Namen.</summary>
@@ -232,7 +237,9 @@ internal sealed class StepContext(
         object? answer;
         using (TestRun.PauseCallingSteps(_callingDeadlines, deadline))
         using (run.EnterTransientState(EngineState.AwaitingOperator))
-            answer = await ui.AskAsync(run.RunId, shown, token).ConfigureAwait(false);
+        using (var wait = run.BeginExitOperatorWait(step, phase, token))
+            answer = await (wait is null ? ui.AskAsync(run.RunId, shown, token)
+                : ui.AskAsync(run.RunId, shown, token, wait.Presented)).ConfigureAwait(false);
 
         var (value, error) = shown.Validate(answer);
         if (error is not null) throw new InvalidOperationException($"Werkereingabe ungültig: {error}");

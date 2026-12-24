@@ -121,6 +121,57 @@ public sealed class SafetyWatchdogTests
     }
 
     [Fact]
+    public void A_confirmed_exit_dialog_does_not_suspend_UI_input_watchdog()
+    {
+        using var f = new Fixture();
+        f.Runs = [Running(abort: 1) with { PendingExitOperatorWaitId = 1 }];
+        f.Tick();
+        f.Runs = [Running(abort: 6) with { PendingExitOperatorWaitId = 1 }];
+        f.Tick(5);
+        Assert.Contains("Oberfläche", Assert.Single(f.Trips).Cause.Message);
+    }
+
+    [Fact]
+    public void Late_regular_step_still_trips_during_intentional_exit_dialog()
+    {
+        using var f = new Fixture();
+        f.Runs = [Running(abort: 1) with { PendingExitOperatorWaitId = 1 }];
+        f.Tick(); f.Dispatcher.Answer();
+        f.Runs = [Running(abort: 50, step: 4) with { PendingExitOperatorWaitId = 1 }];
+        f.Tick(49);
+        Assert.Contains("Regulärer Schritt", Assert.Single(f.Trips).Cause.Message);
+    }
+
+    [Fact]
+    public void A_waiting_station_cannot_hide_a_different_stuck_station()
+    {
+        using var f = new Fixture();
+        f.Runs = [Running(abort: 1) with { PendingExitOperatorWaitId = 1 }, Running("B", abort: 1)];
+        f.Tick(); f.Dispatcher.Answer();
+        f.Runs = [Running(abort: 30) with { PendingExitOperatorWaitId = 1 }, Running("B", abort: 30)];
+        f.Tick(29);
+        Assert.Equal("B", Assert.Single(f.Trips).Cause.Station);
+    }
+
+    [Fact]
+    public void Consecutive_dialogs_never_reset_consumed_abort_budget()
+    {
+        using var f = new Fixture();
+        f.Runs = [Running(abort: 10) with { PendingExitOperatorWaitId = 1 }];
+        f.Tick(); f.Dispatcher.Answer();
+        f.Runs = [Running(abort: 100) with { PendingExitOperatorWaitId = 1 }];
+        f.Tick(90); f.Dispatcher.Answer();
+        f.Runs = [Running(abort: 110) with { PendingExitOperatorWaitId = 2 }];
+        f.Tick(10); f.Dispatcher.Answer();
+        f.Runs = [Running(abort: 200) with { PendingExitOperatorWaitId = 2 }];
+        f.Tick(90); f.Dispatcher.Answer();
+        Assert.Empty(f.Trips);
+        f.Runs = [Running(abort: 210)];
+        f.Tick(10);
+        Assert.Contains("Werkerabbruch ohne Wirkung", Assert.Single(f.Trips).Cause.Message);
+    }
+
+    [Fact]
     public void FreshRunCanTripAfterPreviousEmergencyEnded()
     {
         using var f = new Fixture(); f.Tick(); f.Tick(5);

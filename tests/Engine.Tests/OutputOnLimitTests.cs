@@ -57,6 +57,20 @@ public sealed class OutputOnLimitTests
     }
 
     [Fact]
+    public void Output_limit_still_trips_during_intentional_exit_dialog()
+    {
+        var clock = new Clock();
+        var tracker = new OutputOnTracker(clock);
+        var channel = tracker.Register("d", "out", "A", "OUT", 3, null);
+        var trips = new List<SafetyWatchdogTrip>();
+        var runs = new[] { new SafetyRunSnapshot("run", "A", false, new(), TimeSpan.FromSeconds(1)) { PendingExitOperatorWaitId = 1 } };
+        using var watchdog = new SafetyWatchdog(new ImmediateDispatcher(), () => runs, trips.Add, clock, [new OutputOnWatchdogRule(tracker)]);
+        channel.Written("A", "OUT", 1);
+        watchdog.Check(); clock.Advance(3); watchdog.Check();
+        Assert.Contains("erlaubt 3 s", Assert.Single(trips).Cause.Message);
+    }
+
+    [Fact]
     public async Task Aliases_share_time_and_unlimited_and_local_channels_do_not()
     {
         var clock = new Clock();

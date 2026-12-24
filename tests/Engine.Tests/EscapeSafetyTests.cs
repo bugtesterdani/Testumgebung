@@ -140,6 +140,18 @@ public sealed class EscapeSafetyTests
     }
 
     [Fact]
+    public void HeldEscapeTriggersNotAusEvenDuringIntentionalExitDialog()
+    {
+        using var f = new Fixture();
+        f.Runs = [new("run", "A", false, new(), TimeSpan.FromSeconds(3)) { PendingExitOperatorWaitId = 1 }];
+        f.Tick(); f.Dispatcher.Answer();
+        f.Source.Signal.KeyDown(true);
+        f.Runs = [new("run", "A", false, new(), TimeSpan.FromSeconds(5)) { PendingExitOperatorWaitId = 1 }];
+        f.Tick(2);
+        Assert.Equal(EmergencyTrigger.Escape, Assert.Single(f.Trips).Cause.Trigger);
+    }
+
+    [Fact]
     public void IdleUnansweredProbeAloneDoesNotTrigger()
     {
         using var f = new Fixture(); f.Tick(); f.Tick(100);
