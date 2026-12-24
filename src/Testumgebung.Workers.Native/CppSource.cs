@@ -34,6 +34,7 @@ internal static class CppSource
         #include <sstream>
         #include <cstdio>
         #include <locale>
+        #include <limits>
         #include <type_traits>
         #include <utility>
 
@@ -154,7 +155,16 @@ internal static class CppSource
                 if (!response) throw HostError(H->last_error(H->ctx));
                 return response;
             }
-            inline std::string num(double value) { std::ostringstream numberStream; numberStream.imbue(std::locale::classic()); numberStream << value; return numberStream.str(); }
+            inline std::string num(double value)
+            {
+                if (std::isnan(value)) return "[\"$tu.nonfinite\",\"NaN\"]";
+                if (std::isinf(value)) return value > 0 ? "[\"$tu.nonfinite\",\"Infinity\"]" : "[\"$tu.nonfinite\",\"-Infinity\"]";
+                std::ostringstream numberStream; numberStream.imbue(std::locale::classic());
+                numberStream.precision(std::numeric_limits<double>::max_digits10); numberStream << value;
+                std::string text = numberStream.str();
+                if (text.find_first_of(".eE") == std::string::npos) text += ".0";
+                return text;
+            }
         }
         inline void CommSend(const std::string& resource, const std::string& text) { tu::device("comm.send", resource, "\"data\":" + tu::json(text)); }
         inline std::string CommReceive(const std::string& resource, int timeoutMs = 1000, const std::string& end = "\r\n")
@@ -165,6 +175,9 @@ internal static class CppSource
         {
             std::string response = tu::device("modbus.read", resource, "\"address\":" + tu::json(address) + ",\"type\":" + tu::json(type));
             if (response == "true") return 1; if (response == "false") return 0;
+            if (response == "NaN") return std::numeric_limits<double>::quiet_NaN();
+            if (response == "Infinity") return std::numeric_limits<double>::infinity();
+            if (response == "-Infinity") return -std::numeric_limits<double>::infinity();
             std::istringstream responseStream(response); responseStream.imbue(std::locale::classic()); double registerValue = 0; responseStream >> registerValue; return registerValue;
         }
         inline void ModbusWrite(const std::string& resource, const std::string& address, double value, const std::string& type = "UInt16")
