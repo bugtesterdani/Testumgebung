@@ -139,17 +139,17 @@ public sealed partial class StationViewModel
 
     /// <summary>
     /// Lauf eines Projekts (freigegebene Version oder Entwurf) bis zum Ende. Aus der Auswahl: mit Vorbelegung
-    /// (Kennung, Auftrag, Prüfparameter) und genau einem Prüfling.
+    /// (Kennung, Auftrag, Prüfparameter) und genau einem Prüfling. Null, wenn kein Prüfling abgeschlossen wurde.
     /// </summary>
-    internal async Task RunProjectAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets, int? dutLimit,
+    internal async Task<RunStatus?> RunProjectAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets, int? dutLimit,
         string? selectionNote = null, bool simulationOnly = false, bool orderSession = false, string? pythonVenv = null)
         => await RunProjectWithReferenceAsync(project, release, presets, dutLimit, selectionNote, simulationOnly, orderSession, pythonVenv, null).ConfigureAwait(true);
 
-    private async Task RunProjectWithReferenceAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets,
+    private async Task<RunStatus?> RunProjectWithReferenceAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets,
         int? dutLimit, string? selectionNote, bool simulationOnly, bool orderSession, string? pythonVenv, ReferenceRunRequest? reference)
     {
-        if (!CanBeginRun || (!simulationOnly && reference is null && BlockProductionForReference())) return;
-        if (!simulationOnly && BlockWearStart()) return;
+        if (!CanBeginRun || (!simulationOnly && reference is null && BlockProductionForReference())) return null;
+        if (!simulationOnly && BlockWearStart()) return null;
         _referenceRun = reference;
         _activeEmergencyGeneration = _coordinator?.EmergencyGeneration ?? 0;
         var completion = _completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -161,7 +161,7 @@ public sealed partial class StationViewModel
         RaiseRunState();
         try
         {
-            await RunProjectCoreAsync(project, release, presets, dutLimit, selectionNote, orderSession, pythonVenv).ConfigureAwait(true);
+            return await RunProjectCoreAsync(project, release, presets, dutLimit, selectionNote, orderSession, pythonVenv).ConfigureAwait(true);
         }
         finally
         {
@@ -301,7 +301,7 @@ public sealed partial class StationViewModel
     private LabelPrinter? RunLabelPrinter()
         => !_simulationOnly && _coordinator is not null ? new LabelPrinter() : null;
 
-    private async Task RunProjectCoreAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets, int? dutLimit,
+    private async Task<RunStatus?> RunProjectCoreAsync(TestProject project, ReleaseInfo? release, IReadOnlyDictionary<string, object?>? presets, int? dutLimit,
         string? selectionNote, bool orderSession, string? pythonVenv)
     {
         var emergencyGeneration = _coordinator?.EmergencyGeneration;
@@ -311,20 +311,20 @@ public sealed partial class StationViewModel
         _rejectedReleaseId = null;
         PendingVersionText = null;
         ActiveRelease = release;
-        if (!TryPreparePresets(project, ref presets, orderSession, out var rootPresets)) return;
-        if (!await ValidateRunProjectAsync(project, release, pythonVenv).ConfigureAwait(true)) return;
-        if (EmergencyChanged(emergencyGeneration)) return;
+        if (!TryPreparePresets(project, ref presets, orderSession, out var rootPresets)) return null;
+        if (!await ValidateRunProjectAsync(project, release, pythonVenv).ConfigureAwait(true)) return null;
+        if (EmergencyChanged(emergencyGeneration)) return null;
 
         var devices = CalibrationDevices();
         var today = DateOnly.FromDateTime(_clock.Now.LocalDateTime);
         if (StationHardware.CalibrationRefusal(devices, today, _runIsDraft) is { } refusal)
         {
             Error = refusal;
-            return;
+            return null;
         }
 
         var registry = BuildRunRegistry(project);
-        if (registry is null) return;
+        if (registry is null) return null;
 
         var reference = _referenceRun;
         var runTask = StartPreparedRun(project, registry, presets, rootPresets, dutLimit, selectionNote, orderSession, pythonVenv, devices, today);
@@ -332,6 +332,8 @@ public sealed partial class StationViewModel
         var activeRun = _run!;
         try { await CompletePreparedRunAsync(runTask, activeRun, _eventPump!, reference).ConfigureAwait(false); }
         finally { FinishTrace(recording, runTask, activeRun); }
+        if (activeRun.DutsCompleted == 0) return null;
+        return runTask.IsCompletedSuccessfully ? runTask.Result : new RunStatus(ResultRating.Error, activeRun.OperatorAborted);
     }
 
     private async Task CompletePreparedRunAsync(Task<RunStatus> runTask, TestRun activeRun, EngineEventPump eventPump, ReferenceRunRequest? reference)

@@ -40,7 +40,7 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
         ValidateRaw(raw);
         var definitions = Channels.Select(channel => new TraceChannelDefinition(channel.Name, channel.Unit, channel.Limits?.ToCurve(channel.Unit)) { AbortLimits = channel.AbortLimits?.ToCurve(channel.Unit) }).ToArray();
         // Disable stopping rules for display replay: saved violations and the saved rating remain authoritative.
-        var replay = new EnvelopeRecording(definitions, raw[0].Start, MaxPoints, MaxGap, MinimumDuration, TouchAllowed, null,
+        var replay = new EnvelopeRecording(definitions, raw[0].Start, raw[0].Start, MaxPoints, MaxGap, MinimumDuration, TouchAllowed, null,
             Duration, Slope, LowerFormula is null ? null : new FormulaLimits(LowerFormula, UpperFormula!), null, MinimumPoints, Target, false);
         for (var index = 0; index < AssessedRawPoints; index++)
             replay.Add(raw[0].TimeOf(index), raw.Select(channel => channel.Values[index]).ToArray(), raw[0].Start);
