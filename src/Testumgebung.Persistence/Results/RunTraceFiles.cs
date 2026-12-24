@@ -24,7 +24,7 @@ public static class RunTraceFiles
         => string.Concat(name.Select(character => Path.GetInvalidFileNameChars().Contains(character) ? '_' : character));
 
     public static IEnumerable<string> Secrets(StationSetup setup)
-        => setup.Devices.SelectMany(device => device.Options ?? []).Where(option => RunTraceRecorder.IsSecret(option.Key)).Select(option => option.Value);
+        => setup.Devices.SelectMany(device => device.Options ?? []).Where(option => RunTraceRecorder.IsConfiguredSecret(option.Key)).Select(option => option.Value);
 
     public static RunTraceRecorder Create(StationSetup setup, string station, string program, string runId, object header)
     {

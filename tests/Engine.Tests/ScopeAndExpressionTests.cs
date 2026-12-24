@@ -112,6 +112,65 @@ public class ScopeAndExpressionTests
     }
 
     [Theory]
+    [InlineData("M < 5")]
+    [InlineData("M <= 5")]
+    [InlineData("5 > M")]
+    [InlineData("5 >= M")]
+    [InlineData("M == M")]
+    [InlineData("M != 5")]
+    [InlineData("!(M == 5)")]
+    [InlineData("0.0 / 0.0 <= 5")]
+    [InlineData("1.0 / 0.0 > 5")]
+    [InlineData("5 > -1.0 / 0.0")]
+    public void Vergleich_mit_nicht_endlicher_Zahl_ist_ein_Auswertungsfehler(string source)
+    {
+        var scope = new Scope("Prüfung", null);
+        scope.Define("M", VarType.Double, double.NaN);
+        Assert.Contains("nicht endlicher Zahl", Assert.Throws<ExpressionException>(() => Expression.Parse(source).EvaluateBool(scope)).Message);
+    }
+
+    [Theory]
+    [InlineData("L < H")]
+    [InlineData("L != H")]
+    [InlineData("H > F")]
+    [InlineData("F < H")]
+    [InlineData("L == F")]
+    [InlineData("F == L")]
+    [InlineData("H != F")]
+    [InlineData("F != H")]
+    [InlineData("!(H == F)")]
+    [InlineData("L == F && F < H && L < H")]
+    [InlineData("H >= L && H > F && F <= L")]
+    [InlineData("Max > BeforeMax && BeforeMax > Min")]
+    [InlineData("Max < AboveMax && AboveMax > Max")]
+    [InlineData("Max != AboveMax")]
+    [InlineData("Min > BelowMin && BelowMin < Min")]
+    [InlineData("Min == MinFloat && MinFloat == Min")]
+    [InlineData("NextMin > MinFloat && MinFloat < NextMin")]
+    [InlineData("Min < Max && Max > Min")]
+    [InlineData("Zero > -0.25 && -0.25 < Zero")]
+    [InlineData("Zero < 0.25 && 0.25 > Zero")]
+    [InlineData("1 == 1.0 && 1.0 == 1")]
+    [InlineData("Zero == -0.0 && -0.0 == Zero")]
+    [InlineData("0.25 < 0.5 && 0.25 != 0.5")]
+    public void Numerische_Vergleiche_bewahren_Ganzzahlpraezision_und_Gleitkommagrenzen(string comparison)
+    {
+        var scope = new Scope("Prüfung", null);
+        scope.Define("L", VarType.Int, 9007199254740992L);
+        scope.Define("H", VarType.Int, 9007199254740993L);
+        scope.Define("F", VarType.Double, 9007199254740992d);
+        scope.Define("Min", VarType.Int, long.MinValue);
+        scope.Define("Max", VarType.Int, long.MaxValue);
+        scope.Define("NextMin", VarType.Int, long.MinValue + 1);
+        scope.Define("MinFloat", VarType.Double, (double)long.MinValue);
+        scope.Define("AboveMax", VarType.Double, 9223372036854775808d);
+        scope.Define("BeforeMax", VarType.Double, double.BitDecrement(9223372036854775808d));
+        scope.Define("BelowMin", VarType.Double, double.BitDecrement((double)long.MinValue));
+        scope.Define("Zero", VarType.Int, 0L);
+        Assert.True(Expression.Parse(comparison).EvaluateBool(scope), comparison);
+    }
+
+    [Theory]
     [InlineData("Kennung > 3")]
     [InlineData("Spannung && true")]
     [InlineData("Spannung")]

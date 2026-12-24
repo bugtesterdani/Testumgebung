@@ -110,6 +110,84 @@ public sealed class RecoveryTests : IDisposable
         await task.Within();
     }
 
+    [Theory]
+    [InlineData("Untergrenze", "0.0 / 0.0")]
+    [InlineData("Untergrenze", "-1.0 / 0.0")]
+    [InlineData("Obergrenze", "1.0 / 0.0")]
+    [InlineData("Obergrenze", "0.0 / 0.0")]
+    public async Task Nicht_endliche_Grenze_ergibt_ERROR_mit_Exit_Finalization_und_Ergebnisdatei(string name, string expression)
+    {
+        var probe = new Probe();
+        var dut = Group("dut").Var("Kennung", VarType.String, "SN-1");
+        dut.IsDutRun = true;
+        dut.ExitGroup = Group("dut-exit").Add(probe.Mark("cleanup"));
+        dut.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Measure, "mess", "Messung",
+            new Dictionary<string, string> { ["Ressource"] = "U", [name] = expression }));
+        var definition = Test(Group("loop").Add(dut), finalization: Group("fin").Add(probe.Mark("finalization")));
+        var sim = new Testumgebung.Hardware.SimulationAdapter();
+        sim.SetInput("ai0", 2);
+        var journal = new RunJournal(Dir("journal"));
+        var pipeline = new ResultPipeline(new ResultFileStore(Dir("ergebnisse")), null) { Journal = journal };
+        var run = new TestRun(definition, new TestRunOptions
+        {
+            Clock = new VirtualClock(), Hardware = new Testumgebung.Hardware.HardwareRegistry().Bind("U", sim, "ai0"),
+        });
+        var resolver = new StorageResolver(definition);
+        var recorder = new ResultRecorder(run, journal, resolver);
+        var recorded = new TaskCompletionSource<ResultRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        recorder.RunRecorded += result => recorded.TrySetResult(result);
+
+        Assert.Equal(ResultRating.Error, (await run.RunAsync().Within()).Rating);
+        Assert.Equal(["cleanup", "finalization"], probe.Marks);
+        var step = Assert.Single(run.Steps("mess"));
+        Assert.Equal(ResultRating.Error, step.Rating);
+        Assert.Null(step.LowLimit);
+        Assert.Null(step.HighLimit);
+        Assert.Contains("Nicht endlicher", step.Message);
+        var report = await pipeline.ProcessAsync(await recorded.Task.Within(), resolver).Within();
+        Assert.True(report.File!.Success, report.File.Error);
+        var saved = ResultFile.Read(report.File.Path!).Run;
+        Assert.Equal(ResultRating.Error, saved.Rating);
+        Assert.Contains(saved.Events, evt => evt.NodeId == "mess" && evt.Rating == ResultRating.Error);
+        Assert.Empty(new RunJournal(Dir("journal")).FindIncomplete());
+    }
+
+    [Theory]
+    [InlineData("0.0 / 0.0 <= 5")]
+    [InlineData("M <= 5")]
+    [InlineData("M != 0")]
+    [InlineData("1.0 / 0.0 > 5")]
+    public async Task Ungueltiger_Vergleich_wird_vom_Bewertungsbaustein_als_ERROR_gemeldet(string condition)
+    {
+        var step = BlockCatalog.Default.Create(BlockCatalog.Evaluate, "eval", parameters:
+            new Dictionary<string, string> { ["Bedingung"] = condition });
+        var group = Group("loop").Var("M", VarType.Double, double.NaN).Add(step);
+        var run = new TestRun(Test(group), new TestRunOptions { Clock = new VirtualClock() });
+        Assert.Equal(ResultRating.Error, (await run.RunAsync().Within()).Rating);
+        Assert.Contains("nicht endlicher", Assert.Single(run.Steps("eval")).Message);
+    }
+
+    [Theory]
+    [InlineData(ResultRating.Pass, double.NaN, false)]
+    [InlineData(ResultRating.Fail, double.PositiveInfinity, false)]
+    [InlineData(ResultRating.Pass, double.NegativeInfinity, true)]
+    [InlineData(ResultRating.NResult, double.NaN, false)]
+    [InlineData(ResultRating.Pass, 2.5, false)]
+    [InlineData(ResultRating.Pass, 2.5, true)]
+    public async Task Bewerteter_nicht_endlicher_Wert_ist_Error_aber_unbewertete_Werte_bleiben_erhalten(ResultRating rating, double value, bool single)
+    {
+        var step = Steps.Code("mess", "Messung", _ => new StepOutcome(rating, single ? (object)(float)value : value, LowLimit: 1, HighLimit: 3));
+        var run = new TestRun(Test(Group("loop").Add(step)), new TestRunOptions { Clock = new VirtualClock() });
+        var expected = rating != ResultRating.NResult && !double.IsFinite(value) ? ResultRating.Error : rating;
+        Assert.Equal(expected, (await run.RunAsync().Within()).Rating);
+        var completed = Assert.Single(run.Steps("mess"));
+        Assert.Equal(expected, completed.Rating);
+        Assert.Equal(1, completed.LowLimit);
+        Assert.Equal(3, completed.HighLimit);
+        if (expected == ResultRating.Error) Assert.Null(completed.Value);
+        else Assert.Equal(value, Convert.ToDouble(completed.Value));
+    }
+
     [Fact]
     public async Task Regulaerer_Abschluss_entfernt_das_Journal()
     {

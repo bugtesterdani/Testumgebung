@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Threading.Channels;
 using Testumgebung.Contracts;
 using Testumgebung.Engine;
@@ -34,7 +35,15 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
     private readonly Action? _afterClose;
     private readonly Dictionary<string, DateTimeOffset> _last = new(StringComparer.Ordinal);
     private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals, Converters = { new JsonStringEnumConverter() } };
-    private static readonly string[] Sensitive = ["passwort", "password", "kennwort", "token", "secret", "apikey", "pin"];
+    private static readonly string[] Sensitive = ["passwort", "password", "kennwort", "token", "secret", "apikey"];
+    // PIN als eigenes Namenssegment oder typische Anmeldewortbildung, nicht als
+    // Teil von „Spindel“ bzw. einer nummerierten elektrischen Kontaktbezeichnung.
+    private static readonly Regex PinName = new(
+        @"pin(?:(?![\p{L}\p{N}])|\d+(?=$|[^\p{L}\p{N}_])|(?:\d+[_ -]?)?(?:code|nummer|number|wert|value|credential|zugang|login|auth|key|schluessel|schlüssel))",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex PinCamelCase = new(
+        @"(?<=[\p{Ll}\p{Nd}])(?:Pin|PIN)(?:(?![\p{Ll}\p{Nd}])|\d+(?=$|[^\p{L}\p{N}_]))|(?<![\p{L}\p{N}])(?:pin|Pin|PIN)(?=\p{Lu})",
+        RegexOptions.CultureInvariant);
 
     public RunTraceRecorder(Func<Stream> open, object header, long maxBytes = 500L * 1024 * 1024,
         int capacity = 100_000, Action<string>? error = null, IEnumerable<string>? secrets = null, Action? afterClose = null)
@@ -235,7 +244,13 @@ public sealed class RunTraceRecorder : IRunTraceSink, IDisposable
         _bytes += bytes.Length;
     }
 
-    internal static bool IsSecret(string name) => Sensitive.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));
+    internal static bool IsSecret(string name) => Sensitive.Any(word => name.Contains(word, StringComparison.OrdinalIgnoreCase))
+        || PinName.IsMatch(name) || PinCamelCase.IsMatch(name);
+
+    // Gerätekonfiguration kann beliebig benannte Zugangsdaten enthalten. Dort
+    // bleibt die bisherige konservative PIN-Suche auch für unbekannte Komposita.
+    internal static bool IsConfiguredSecret(string name)
+        => IsSecret(name) || name.Contains("pin", StringComparison.OrdinalIgnoreCase);
 
     private object CleanString(string text)
     {
