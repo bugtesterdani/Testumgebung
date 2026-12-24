@@ -9,21 +9,21 @@ namespace Testumgebung.Engine.Tests;
 public sealed class TraceRawStorageTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
-    private static TraceEvaluation Record(bool slope = false)
+    private static TraceEvaluation Record(bool slope = false, DateTimeOffset? wallStart = null)
     {
         var recordings = new EnvelopeRecordings();
         var curve = new CurveDefinition { Id = "band", Version = "7", Name = "Band", Times = [0, 1, 2],
             Channels = [new("Untergrenze", "V", [0, 0, 0]), new("Obergrenze", "V", [10, 10, 10])] };
         recordings.Start("owner", "trace", [new("U", "V", slope ? null : curve), new("I", "A", slope ? null :
             new CurveDefinition { Id = "current", Version = "1", Name = "Current", Times = [0, 1, 2], Channels = [new("Untergrenze", "A", [0, 0, 0]), new("Obergrenze", "A", [10, 10, 10])] })],
-            Now, maxGap: 3, slope: slope ? new(SlopeWindowMode.Consecutive, 2, -10, 10) : null);
+            wallStart ?? Now, Now, maxGap: 3, slope: slope ? new(SlopeWindowMode.Consecutive, 2, -10, 10) : null);
         recordings.Add("owner", "trace", 0, [2, 1], Now);
         recordings.Add("owner", "trace", 2, [6, 3], Now);
         return recordings.Stop("owner", "trace");
     }
-    private static ResultRun Run(TraceEvaluation trace)
+    private static ResultRun Run(TraceEvaluation trace, DateTimeOffset? wallStart = null)
     {
-        var run = new ResultRun { RunId = "raw", Started = Now, Ended = Now.AddSeconds(2), Rating = ResultRating.Pass };
+        var run = new ResultRun { RunId = "raw", Started = wallStart ?? Now, Ended = (wallStart ?? Now).AddSeconds(2), Rating = ResultRating.Pass };
         for (var i = 0; i < trace.Data.Channels.Count; i++)
             run.Waveforms.Add(new("wave" + i, 1, "trace", trace.Data.Channels[i]) { Recording = i == 0 ? trace.Data.Recording : null });
         return run;
@@ -179,15 +179,18 @@ public sealed class TraceRawStorageTests
             var connectionString = $"Data Source={Path.Combine(directory, "raw.db")}";
             var db = new Testumgebung.DatabaseAdapters.SqlRunDatabase(NativeSqliteFactory.Instance, connectionString,
                 new Testumgebung.DatabaseAdapters.SqliteDialect());
-            await db.StoreAsync(Run(Record(true)), default);
+            var wallStart = new DateTimeOffset(2026, 12, 23, 12, 0, 0, TimeSpan.FromHours(1));
+            await db.StoreAsync(Run(Record(true, wallStart), wallStart), default);
             using var connection = NativeSqliteFactory.Instance.CreateConnection()!;
             connection.ConnectionString = connectionString; await connection.OpenAsync();
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT count(*),count(times),count(quality),sum(length(samples)) FROM tu_waveform_chunks";
+            command.CommandText = "SELECT count(*),count(times),count(quality),sum(length(samples)),min(start_utc),max(start_utc) FROM tu_waveform_chunks";
             using var reader = await command.ExecuteReaderAsync(); Assert.True(await reader.ReadAsync());
             Assert.Equal(2, reader.GetInt64(0)); Assert.Equal(1, reader.GetInt64(1));
             Assert.Equal(1, reader.GetInt64(2)); Assert.Equal(32, reader.GetInt64(3));
+            Assert.Equal(wallStart.UtcTicks, reader.GetInt64(4)); Assert.Equal(wallStart.UtcTicks, reader.GetInt64(5));
             var restored = (await db.LoadRunAsync("raw", default))!;
+            Assert.All(restored.Waveforms, wave => Assert.Equal(wallStart.UtcTicks, wave.Data.Start.UtcTicks));
             Assert.Contains(restored.Waveforms, wave => wave.Data.Unit == "V/s");
             Assert.Contains(restored.Waveforms, wave => wave.Data.Channel == "U · Messwert");
         }

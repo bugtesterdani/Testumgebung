@@ -1,3 +1,5 @@
+[![bugtesterdani/testumgebung, explained in a one-minute video](https://gitdiagram.com/api/video/file?username=bugtesterdani&repo=testumgebung&format=poster)](https://gitdiagram.com/bugtesterdani/testumgebung/video)
+
 # Testumgebung
 
 Testumgebung ist eine Windows-Anwendung für Prüfplätze in Fertigung und Labor. Werker führen freigegebene Prüfprogramme aus und sehen die Ergebnisse direkt am Prüfplatz. Prüfentwickler erstellen und simulieren Abläufe, binden Geräte an und bereiten Prüfprogramme zur Freigabe vor.

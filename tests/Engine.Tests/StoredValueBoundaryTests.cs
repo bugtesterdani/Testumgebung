@@ -33,8 +33,14 @@ public sealed class StoredValueBoundaryTests
     [InlineData("true", "Bool", true)]
     [InlineData("false", "Bool", false)]
     [InlineData("123.9", "Int", 123L)]
+    [InlineData("9223372036854775807", "Int", long.MaxValue)]
+    [InlineData("-9223372036854775808", "Int", long.MinValue)]
+    [InlineData("9007199254740993", "Int", 9007199254740993L)]
     [InlineData("\"123\"", "Int", 123L)]
     [InlineData("2.5", "Double", 2.5)]
+    [InlineData("[\"$tu.nonfinite\",\"NaN\"]", "Double", double.NaN)]
+    [InlineData("[\"$tu.nonfinite\",\"Infinity\"]", "Double", double.PositiveInfinity)]
+    [InlineData("[\"$tu.nonfinite\",\"-Infinity\"]", "Double", double.NegativeInfinity)]
     [InlineData("\"text\"", "String", "text")]
     [InlineData("123", "String", "123")]
     [InlineData("{\"value\":1}", "Unknown", "{\"value\":1}")]
@@ -46,11 +52,19 @@ public sealed class StoredValueBoundaryTests
     }
 
     [Fact]
+    public void Csharp_worker_rejects_malformed_nonfinite_markers()
+    {
+        var method = Worker.GetMethod("FromJson", BindingFlags.NonPublic | BindingFlags.Static)!;
+        foreach (var json in new[] { "[\"$tu.nonfinite\",\"bad\"]", "[\"$tu.nonfinite\",1]", "[\"other\",\"NaN\"]", "[1,\"NaN\"]" })
+            Assert.IsType<InvalidOperationException>(Assert.Throws<TargetInvocationException>(() => method.Invoke(null, [JsonNode.Parse(json), "Double"])).InnerException);
+    }
+
+    [Fact]
     public void Csharp_worker_serializes_numeric_dates_enums_and_fallback_values()
     {
         var serialize = Worker.GetMethod("ToJson", BindingFlags.NonPublic | BindingFlags.Static, null, [typeof(object)], null)!;
         var date = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
-        foreach (var (value, json) in new (object?, string)[] { (null, "null"), (true, "true"), (1, "1"), (1L, "1"), (2.5, "2.5"), (2.5f, "2.5"), ("text", "\"text\""), (double.PositiveInfinity, "\"Infinity\""), (double.NaN, "\"NaN\""), (date, "\"" + date.ToString("O", CultureInfo.InvariantCulture) + "\""), (ResultRating.Pass, "\"Pass\""), (new TextValue(), "\"fixture\"") })
+        foreach (var (value, json) in new (object?, string)[] { (null, "null"), (true, "true"), (1, "1"), (1L, "1"), (2.5, "2.5"), (2.5f, "2.5"), ("text", "\"text\""), (double.PositiveInfinity, "[\"$tu.nonfinite\",\"Infinity\"]"), (double.NaN, "[\"$tu.nonfinite\",\"NaN\"]"), (date, "\"" + date.ToString("O", CultureInfo.InvariantCulture) + "\""), (ResultRating.Pass, "\"Pass\""), (new TextValue(), "\"fixture\"") })
         {
             var node = (JsonNode?)serialize.Invoke(null, [value]); Assert.Equal(json, node?.ToJsonString() ?? "null");
         }

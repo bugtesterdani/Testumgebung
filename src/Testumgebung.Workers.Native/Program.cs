@@ -384,14 +384,14 @@ public static class Program
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         public static double GetDouble(nint ctx, byte* name)
         {
-            try { return Value(ctx, name) is { } node ? node.GetValue<double>() : 0; }
+            try { return Value(ctx, name) is { } node ? WireNumber.ReadDouble(node) : 0; }
             catch (Exception) { return double.NaN; }
         }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         public static long GetInt(nint ctx, byte* name)
         {
-            try { return Value(ctx, name) is { } node ? (long)node.GetValue<double>() : 0; }
+            try { return Value(ctx, name) is { } node ? WireNumber.ReadInt(node) : 0; }
             catch (Exception) { return 0; }
         }
 
@@ -415,7 +415,7 @@ public static class Program
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         public static void SetDouble(nint ctx, byte* name, double value)
-            => S(ctx).Outputs[Str(name)] = double.IsFinite(value) ? JsonValue.Create(value) : JsonValue.Create(value.ToString(CultureInfo.InvariantCulture));
+            => S(ctx).Outputs[Str(name)] = WireNumber.Write(value);
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         public static void SetInt(nint ctx, byte* name, long value) => S(ctx).Outputs[Str(name)] = value;
@@ -434,11 +434,11 @@ public static class Program
             S(ctx).Outcome = new JsonObject
             {
                 ["rating"] = rating switch { 1 => "Pass", 2 => "Fail", 3 => "Error", _ => "NResult" },
-                ["value"] = hasValue != 0 && double.IsFinite(value) ? value : null,
+                ["value"] = hasValue != 0 ? WireNumber.Write(value) : null,
                 ["message"] = msg.Length == 0 ? null : msg,
                 ["unit"] = unitText.Length == 0 ? null : unitText,
-                ["low"] = hasLow != 0 ? low : null,
-                ["high"] = hasHigh != 0 ? high : null,
+                ["low"] = hasLow != 0 ? WireNumber.Write(low) : null,
+                ["high"] = hasHigh != 0 ? WireNumber.Write(high) : null,
             };
         }
 
@@ -447,7 +447,7 @@ public static class Program
         {
             var resourceText = Str(resource);
             double result = 0;
-            var rc = Try(ctx, () => result = Call(S(ctx).Id, "read", new JsonObject { ["resource"] = resourceText })!.GetValue<double>());
+            var rc = Try(ctx, () => result = WireNumber.ReadDouble(Call(S(ctx).Id, "read", new JsonObject { ["resource"] = resourceText })!));
             *value = result;
             return rc;
         }
@@ -509,6 +509,7 @@ public static class Program
                     JsonValueKind.True => 1,
                     JsonValueKind.False => 0,
                     JsonValueKind.Number => node.GetValue<double>(),
+                    JsonValueKind.Array when WireNumber.TryReadNonFinite(node, out var nonfinite) => nonfinite,
                     _ => throw new InvalidOperationException($"Variable '{pathText}' ist keine Zahl – VarText verwenden."),
                 };
             });
@@ -532,6 +533,7 @@ public static class Program
                         null => "",
                         JsonObject jsonObject when jsonObject["data"] is { } node2 => (string?)node2 ?? "",
                         _ when node.GetValueKind() == JsonValueKind.String => (string)node!,
+                        _ when WireNumber.TryReadNonFinite(node, out var nonfinite) => nonfinite.ToString(CultureInfo.InvariantCulture),
                         _ => node.ToJsonString(),
                     };
                 }) != 0) return null;
@@ -546,7 +548,9 @@ public static class Program
             if (Try(ctx, () =>
                 {
                     var node = Call(S(ctx).Id, "get", new JsonObject { ["path"] = pathText });
-                    result = node is null ? "" : node.GetValueKind() == JsonValueKind.String ? (string)node! : node.ToJsonString();
+                    result = node is null ? "" : WireNumber.TryReadNonFinite(node, out var nonfinite)
+                        ? nonfinite.ToString(CultureInfo.InvariantCulture)
+                        : node.GetValueKind() == JsonValueKind.String ? (string)node! : node.ToJsonString();
                 }) != 0) return null;
             return S(ctx).Utf8(result!);
         }
@@ -555,7 +559,7 @@ public static class Program
         public static int VarSetDouble(nint ctx, byte* path, double value)
         {
             var pathText = Str(path);
-            return Try(ctx, () => Call(S(ctx).Id, "set", new JsonObject { ["path"] = pathText, ["value"] = value }));
+            return Try(ctx, () => Call(S(ctx).Id, "set", new JsonObject { ["path"] = pathText, ["value"] = WireNumber.Write(value) }));
         }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]

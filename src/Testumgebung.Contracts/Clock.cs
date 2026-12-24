@@ -10,7 +10,14 @@ namespace Testumgebung.Contracts;
 /// </summary>
 public interface IClock
 {
+    /// <summary>Reale bzw. virtuelle Uhrzeit für Zeitstempel.</summary>
     DateTimeOffset Now { get; }
+
+    /// <summary>
+    /// Stetige Zeitachse für Zeitdifferenzen, nicht für Zeitstempel.
+    /// Virtuelle Uhren verwenden standardmäßig ihre eigene deterministische Zeitachse.
+    /// </summary>
+    DateTimeOffset MonotonicNow => Now;
 
     /// <summary>Wartet die angegebene Dauer; bricht bei Cancellation mit <see cref="OperationCanceledException"/> ab.</summary>
     Task Delay(TimeSpan duration, CancellationToken cancellationToken);
@@ -32,10 +39,23 @@ public sealed class SystemClock : IClock
 {
     public static SystemClock Instance { get; } = new();
 
-    public DateTimeOffset Now => DateTimeOffset.Now;
+    private readonly TimeProvider _provider;
+    private readonly long _origin;
+
+    public SystemClock() : this(TimeProvider.System) { }
+
+    public SystemClock(TimeProvider provider)
+    {
+        _provider = provider;
+        _origin = provider.GetTimestamp();
+    }
+
+    public DateTimeOffset Now => _provider.GetLocalNow();
+
+    public DateTimeOffset MonotonicNow => DateTimeOffset.UnixEpoch + _provider.GetElapsedTime(_origin);
 
     public Task Delay(TimeSpan duration, CancellationToken cancellationToken)
-        => duration <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(duration, cancellationToken);
+        => duration <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(duration, _provider, cancellationToken);
 }
 
 /// <summary>

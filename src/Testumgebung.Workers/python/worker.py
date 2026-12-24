@@ -14,6 +14,7 @@ import json
 import hashlib
 import importlib.metadata
 import keyword
+import math
 import os
 import queue
 import signal
@@ -51,10 +52,36 @@ def _interrupt_signal(signum, frame):
         raise KeyboardInterrupt
 
 
+_NONFINITE_TAG = "$tu.nonfinite"
+_NONFINITE_VALUES = {"NaN": float("nan"), "Infinity": float("inf"), "-Infinity": -float("inf")}
+
+
+def _encode_wire(value):
+    # _out stringifies arbitrary user objects; the marker only represents a scalar IEEE value.
+    if isinstance(value, float) and not math.isfinite(value):
+        name = "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+        return [_NONFINITE_TAG, name]
+    if isinstance(value, dict):
+        return {key: _encode_wire(item) for key, item in value.items()}
+    if isinstance(value, (tuple, list)):
+        return [_encode_wire(item) for item in value]
+    return value
+
+
+def _decode_wire(value):
+    if isinstance(value, list):
+        if len(value) == 2 and value[0] == _NONFINITE_TAG and isinstance(value[1], str) and value[1] in _NONFINITE_VALUES:
+            return _NONFINITE_VALUES[value[1]]
+        return [_decode_wire(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _decode_wire(item) for key, item in value.items()}
+    return value
+
+
 def send(message):
     # Ein vollständiger JSON-Datensatz pro Zeile ist die Nachrichtengrenze des Host-Protokolls.
     with _write_lock:
-        _stdout.write(json.dumps(message, ensure_ascii=False) + "\n")
+        _stdout.write(json.dumps(_encode_wire(message), ensure_ascii=False, allow_nan=False) + "\n")
         _stdout.flush()
 
 
@@ -65,7 +92,7 @@ def _reader():
         if not line:
             continue
         try:
-            msg = json.loads(line)
+            msg = _decode_wire(json.loads(line))
         except ValueError:
             continue
         messageType = msg.get("t")

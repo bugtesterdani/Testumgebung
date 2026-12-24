@@ -506,10 +506,10 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
             switch (op)
             {
                 case "read":
-                    reply["value"] = await host.ReadAsync((string)args["resource"]!).ConfigureAwait(false);
+                    reply["value"] = WireNumber.Write(await host.ReadAsync((string)args["resource"]!).ConfigureAwait(false));
                     break;
                 case "write":
-                    await host.WriteAsync((string)args["resource"]!, args["value"]!.GetValue<double>()).ConfigureAwait(false);
+                    await host.WriteAsync((string)args["resource"]!, ReadFiniteWriteValue(args["value"]!)).ConfigureAwait(false);
                     break;
             }
         }
@@ -517,7 +517,7 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
         async Task HandleDeviceAsync(string op)
         {
             var arguments = new Dictionary<string, object?>(StringComparer.Ordinal);
-            foreach (var (key, node) in args) arguments[key] = FromJson(node);
+            foreach (var (key, node) in args) arguments[key] = ReadDeviceArgument(key, node);
             reply["value"] = ToJsonDeep(await host.DeviceAsync(op, arguments).ConfigureAwait(false));
         }
 
@@ -573,6 +573,22 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
         }
     }
 
+    private static double ReadFiniteWriteValue(JsonNode node)
+    {
+        var number = WireNumber.ReadDouble(node);
+        if (!double.IsFinite(number))
+            throw new CodeExecutionException("Ein Geräte-Sollwert muss endlich sein.");
+        return number;
+    }
+
+    private static object? ReadDeviceArgument(string name, JsonNode? node)
+    {
+        var value = FromJson(node);
+        if (value is double number && !double.IsFinite(number))
+            throw new CodeExecutionException($"Geräteargument '{name}' muss endlich sein.");
+        return value;
+    }
+
     private static CodeResult ParseResult(JsonObject msg, IReadOnlyDictionary<string, VarType> types)
     {
         var rating = Enum.TryParse<ResultRating>((string?)msg["rating"], ignoreCase: true, out var rating2) ? rating2 : ResultRating.NResult;
@@ -586,21 +602,44 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
                 {
                     values[name] = Convert(node, type);
                 }
-                catch (Exception ex) when (ex is TypeMismatchException or FormatException or InvalidOperationException)
+                catch (Exception ex) when (ex is TypeMismatchException or FormatException or InvalidOperationException or OverflowException)
                 {
                     throw new CodeExecutionException($"Variable '{name}': {ex.Message}");
                 }
             }
         }
+        var value = ReadOutcomeValue(msg["value"]);
+        var low = ReadLimit(msg["low"]);
+        var high = ReadLimit(msg["high"]);
+        if (value is double number && !double.IsFinite(number))
+            throw new CodeExecutionException("Code-Ergebnis: Messwert muss endlich sein.");
         return new CodeResult(
             rating,
             values,
-            FromJson(msg["value"]),
+            value,
             (string?)msg["unit"],
-            (double?)msg["low"],
-            (double?)msg["high"],
+            low,
+            high,
             (string?)msg["message"],
             (bool?)msg["cancelled"] ?? false);
+    }
+
+    private static object? ReadOutcomeValue(JsonNode? node)
+    {
+        try { return FromJson(node); }
+        catch (OverflowException ex)
+        {
+            throw new CodeExecutionException("Code-Ergebnis: Ganzzahl liegt außerhalb des Int64-Wertebereichs.", ex.Message);
+        }
+    }
+
+    private static double? ReadLimit(JsonNode? node)
+    {
+        if (node is null) return null;
+        var limit = WireNumber.ReadDouble(node);
+        if (!double.IsFinite(limit))
+            throw new CodeExecutionException("Code-Ergebnis: Grenzwerte müssen endlich sein.");
+        return limit;
     }
 
     // ------------------------------------------------------------------ Werte
@@ -630,7 +669,8 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
         bool flag => JsonValue.Create(flag),
         int index => JsonValue.Create((long)index),
         long integerValue => JsonValue.Create(integerValue),
-        double number => JsonValue.Create(number),
+        double number => WireNumber.Write(number),
+        float number => WireNumber.Write(number),
         string text => JsonValue.Create(text),
         DateTime dt => JsonValue.Create(dt.ToString("O", CultureInfo.InvariantCulture)),
         _ => JsonValue.Create(value.ToString()),
@@ -658,16 +698,23 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
     internal static object? FromJson(JsonNode? node)
     {
         if (node is null) return null;
+        if (WireNumber.TryReadNonFinite(node, out var nonfinite)) return nonfinite;
         return node.GetValueKind() switch
         {
             JsonValueKind.True => true,
             JsonValueKind.False => false,
-            JsonValueKind.Number => node.ToJsonString() is var text && (text.Contains('.') || text.Contains('e') || text.Contains('E'))
-                ? node.GetValue<double>()
-                : long.TryParse(node.ToJsonString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var length) ? length : node.GetValue<double>(),
+            JsonValueKind.Number => ReadJsonNumber(node),
             JsonValueKind.String => (string?)node,
             _ => node.ToJsonString(),
         };
+    }
+
+    private static object ReadJsonNumber(JsonNode node)
+    {
+        var text = node.ToJsonString();
+        if (text.Contains('.') || text.Contains('e') || text.Contains('E'))
+            return node.GetValue<double>();
+        return long.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture);
     }
 
     private static object Convert(JsonNode node, VarType type)
@@ -678,7 +725,7 @@ public sealed partial class CodeRuntime(CodeRuntimeOptions? options = null) : IC
         if (type == VarType.Double && raw is string ds && double.TryParse(ds, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
             return number; // NaN/Infinity
         if (type == VarType.Int && raw is double dbl && dbl == Math.Floor(dbl))
-            return (long)dbl;
+            return checked((long)dbl);
         return TypedValue.Coerce(raw, type);
     }
 
