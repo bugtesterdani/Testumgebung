@@ -424,11 +424,10 @@
       },
       "MySqlConnector": {
         "type": "Transitive",
-        "resolved": "3.0.0",
-        "contentHash": "ioYpdWl4xa9iVNsnWzIsYUuSr5MJ3KRZJ69QvzQdfDd1ax6s6GDXs65gCTt/eY/fzG4IiYxCgiu5urWUfk3AwQ==",
+        "resolved": "3.1.0",
+        "contentHash": "XFQCENSOKRnell5F7eY42dTDbQra5g7PMVmjhSwXF61y0E0P2MIbCJTJD99pMpQ4jFBowqyT0fLO7H85VOLkMQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.15",
-          "Microsoft.Extensions.Logging.Abstractions": "10.0.15"
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.16"
         }
       },
       "Npgsql": {
@@ -780,7 +779,7 @@
           "Microsoft.Data.Sqlite": "[10.0.16, )",
           "Microsoft.Identity.Client": "[4.94.0, )",
           "Microsoft.Web.WebView2": "[1.0.4402.50, 1.0.4402.50]",
-          "MySqlConnector": "[3.0.0, )",
+          "MySqlConnector": "[3.1.0, )",
           "Npgsql": "[10.0.4, )",
           "OPCFoundation.NetStandard.Opc.Ua.Client": "[2.0.4, )",
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[2.0.4, )",
