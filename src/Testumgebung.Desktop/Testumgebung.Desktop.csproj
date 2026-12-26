@@ -92,7 +92,7 @@
     <!-- Managed networking only: native SNI has separate redistribution terms. -->
     <PackageReference Include="Microsoft.Data.SqlClient.SNI.runtime" Version="8.0.0" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
-    <PackageReference Include="MySqlConnector" Version="3.0.0" />
+    <PackageReference Include="MySqlConnector" Version="3.1.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <!-- Entra-Anmeldung über MSAL im Systembrowser -->
     <PackageReference Include="Microsoft.Identity.Client" Version="4.94.0" />
