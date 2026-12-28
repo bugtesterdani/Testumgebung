@@ -18,6 +18,14 @@ public static class TraceBlocks
     public const string PercentMargin = "Prozent", AbsoluteMargin = "Absolut";
     public const string PercentMarginParameter = "AbweichungProzent", AbsoluteMarginParameter = "AbweichungAbsolut";
     public const string AbortCurvesParameter = "Abbruchgrenzkurven";
+    public const string SlopeStartParameter = "SteigungStartwerte";
+    public static bool UsesSlopeStart(StepDefinition step)
+        => step.BlockType is Start or Record
+            && step.Parameters.GetValueOrDefault(EvaluationParameter) is PairSlope or DisjointSlope or RollingSlope
+            && HasSlopeStartValues(step.Parameters.GetValueOrDefault(SlopeStartParameter));
+
+    public static bool HasSlopeStartValues(string? text)
+        => !string.IsNullOrWhiteSpace(text?.Replace(";", "", StringComparison.Ordinal));
     public const string TargetEnabledParameter = "ZielerkennungAktiv";
     public const string ExitDutOnEndParameter = "BeiAufnahmeendeZurExitGruppe";
     private static ParameterDescriptor ExitOnEndOption() => new(ExitDutOnEndParameter,
@@ -106,6 +114,9 @@ public static class TraceBlocks
         Hint: "t = Messzeit in Sekunden. Beispiel: 6 + 0.2 * t"),
      new("Steigungsfenster", "Punkte je Steigungsfenster", ParameterKind.Number, "5",
         Hint: "Für getrennte und gleitende Fenster. Getrennte Restfenster werden am regulären Aufnahmeende verkürzt bewertet; ein einzelner Restpunkt verwendet den vorherigen Messpunkt."),
+     new(SlopeStartParameter, "Auswertungsstart ab Messwert ≥ (je Kanal, Semikolon; leer = aus)", ParameterKind.Text,
+        Hint: "In der Kanaltabelle. Erste Messung ≥ Schwelle ist Ausgangspunkt; Messdauer beginnt, wenn alle Kanäle bereit sind. Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+        Advanced: true),
      new("SteigungMin", "Minimale Steigung [Kanaleinheit/s]", ParameterKind.Number),
      new("SteigungMax", "Maximale Steigung [Kanaleinheit/s]", ParameterKind.Number),
      new("SteigungAnlaufAnzahl", "Anlaufausnahmen: Anzahl je Kanal (0 = aus)", ParameterKind.Number, "0",

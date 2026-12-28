@@ -9,6 +9,8 @@ public sealed record EnvelopeTraceMetadata(string Curve, string Hash, string Cha
     public IReadOnlyList<double> PartialWindowTimes { get; init; } = [];
     public EnvelopeEarlyStop? EarlyStop { get; init; }
     public double? PlannedDuration { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? EvaluationStartTime { get; init; }
     public const string Prefix = "Grenzband:";
     public string Encode() => Prefix + JsonSerializer.Serialize(this);
     public static EnvelopeTraceMetadata? Decode(string? text)

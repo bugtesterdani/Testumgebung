@@ -1,6 +1,6 @@
 {
   "format": "testumgebung.projekt",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "operatorViews": {
     "projectFields": [
       "operatorViews",
@@ -6507,6 +6507,29 @@
           "section": "Grenzauswertung"
         },
         {
+          "name": "SteigungStartwerte",
+          "label": "Auswertungsstart ab Messwert \u2265 (je Kanal, Semikolon; leer = aus)",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "In der Kanaltabelle. Erste Messung \u2265 Schwelle ist Ausgangspunkt; Messdauer beginnt, wenn alle Kan\u00E4le bereit sind. Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": true,
+          "section": "Grenzauswertung"
+        },
+        {
           "name": "SteigungMin",
           "label": "Minimale Steigung [Kanaleinheit/s]",
           "kind": "Number",
@@ -7746,6 +7769,29 @@
             "all": null
           },
           "advanced": false,
+          "section": "Grenzauswertung"
+        },
+        {
+          "name": "SteigungStartwerte",
+          "label": "Auswertungsstart ab Messwert \u2265 (je Kanal, Semikolon; leer = aus)",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "In der Kanaltabelle. Erste Messung \u2265 Schwelle ist Ausgangspunkt; Messdauer beginnt, wenn alle Kan\u00E4le bereit sind. Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": true,
           "section": "Grenzauswertung"
         },
         {

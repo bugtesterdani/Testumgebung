@@ -14,7 +14,11 @@ public sealed record FrozenTraceCurve(string Key, string Hash, double[] Times, d
 }
 
 public sealed record TraceReplayChannel(string Name, string Unit, FrozenTraceCurve? Limits, FrozenTraceCurve? AbortLimits,
-    double? SafetyMinimum, double? SafetyMaximum);
+    double? SafetyMinimum, double? SafetyMaximum)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SlopeStartMinimum { get; init; }
+}
 
 /// <summary>Frozen configuration and authoritative assessment, never copies of the sample time axis.</summary>
 public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayChannel[] Channels,
@@ -24,6 +28,7 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
     EnvelopeTraceMetadata[] Assessments)
 {
     public const int CurrentAlgorithmVersion = 1;
+    public const int TriggerAlgorithmVersion = 2;
     public bool InvalidData { get; init; }
 
     public static TraceRecordingSnapshot Parse(string json)
@@ -38,7 +43,7 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
     public WaveformSet Reconstruct(IReadOnlyList<Waveform> raw)
     {
         ValidateRaw(raw);
-        var definitions = Channels.Select(channel => new TraceChannelDefinition(channel.Name, channel.Unit, channel.Limits?.ToCurve(channel.Unit)) { AbortLimits = channel.AbortLimits?.ToCurve(channel.Unit) }).ToArray();
+        var definitions = Channels.Select(channel => new TraceChannelDefinition(channel.Name, channel.Unit, channel.Limits?.ToCurve(channel.Unit)) { AbortLimits = channel.AbortLimits?.ToCurve(channel.Unit), SlopeStartMinimum = channel.SlopeStartMinimum }).ToArray();
         // Disable stopping rules for display replay: saved violations and the saved rating remain authoritative.
         var replay = new EnvelopeRecording(definitions, raw[0].Start, raw[0].Start, MaxPoints, MaxGap, MinimumDuration, TouchAllowed, null,
             Duration, Slope, LowerFormula is null ? null : new FormulaLimits(LowerFormula, UpperFormula!), null, MinimumPoints, Target, false);
@@ -48,7 +53,7 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
         var (baseline, calculated, hasSavedPartial) = EvaluateReplay(replay);
         var comparison = hasSavedPartial ? calculated : baseline;
         var newPartialViolation = !hasSavedPartial && calculated.Violations > baseline.Violations;
-        var changed = AlgorithmVersion != CurrentAlgorithmVersion || AssessmentChanged(comparison.Channels) || newPartialViolation;
+        var changed = AlgorithmVersion != (Channels.Any(channel => channel.SlopeStartMinimum is not null) ? TriggerAlgorithmVersion : CurrentAlgorithmVersion) || AssessmentChanged(comparison.Channels) || newPartialViolation;
         var waves = calculated.Data.Channels.Select(wave =>
         {
             var metadata = EnvelopeTraceMetadata.Decode(wave.Quality);
@@ -99,6 +104,7 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
     private bool AssessmentChanged(IReadOnlyList<EnvelopeTraceMetadata> calculated)
         => Assessments.Where(saved => saved.Curve != "Messwert-Sicherheitsgrenze").Any(saved => calculated.FirstOrDefault(channel => channel.Channel == saved.Channel) is not { } current
             || saved.ViolationCount != current.ViolationCount || saved.MaximumDeviation != current.MaximumDeviation || (saved.EarlyStop is not { HardLimit: true } && saved.Complete != current.Complete)
+            || saved.EvaluationStartTime != current.EvaluationStartTime
             || JsonSerializer.Serialize(saved.Details) != JsonSerializer.Serialize(current.Details)
             || JsonSerializer.Serialize(saved.SuppressedSlopes) != JsonSerializer.Serialize(current.SuppressedSlopes));
 
@@ -118,6 +124,7 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
             var channel = Channels[index]; var source = raw[index];
             if (Slope is not null || !waves.Any(wave => wave.Channel == channel.Name))
                 waves.Add(source with { Channel = channel.Name + " · Messwert", Quality = null });
+            AddEvaluationStart(waves, source, channel);
             AddConstant(waves, source, channel.Name + " · Sicherheit Untergrenze", channel.SafetyMinimum);
             AddConstant(waves, source, channel.Name + " · Sicherheit Obergrenze", channel.SafetyMaximum);
             if (AssessedRawPoints > 0 && Assessments.FirstOrDefault(saved => saved.Channel == channel.Name)?.EarlyStop
@@ -132,6 +139,30 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
 
         }
         return new(waves);
+    }
+
+    private void AddEvaluationStart(List<Waveform> waves, Waveform source, TraceReplayChannel channel)
+    {
+        if (channel.SlopeStartMinimum is null) return;
+        var start = Assessments.FirstOrDefault(saved => saved.Channel == channel.Name)?.EvaluationStartTime;
+        if (start is not { } time) return;
+        var index = FindSample(source.TimeValues!, time);
+        if (index >= 0)
+            waves.Add(new(channel.Name + " · Auswertungsstart", channel.Unit, 0, source.Start, [source.Values[index]], [time]));
+    }
+
+    private static int FindSample(IReadOnlyList<double> times, double time)
+    {
+        var low = 0;
+        var high = times.Count - 1;
+        while (low <= high)
+        {
+            var middle = low + (high - low) / 2;
+            if (times[middle] == time) return middle;
+            if (times[middle] < time) low = middle + 1;
+            else high = middle - 1;
+        }
+        return -1;
     }
 
     private static void AddConstant(List<Waveform> waves, Waveform source, string name, double? value)
