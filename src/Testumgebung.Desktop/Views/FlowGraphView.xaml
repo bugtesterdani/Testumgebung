@@ -28,7 +28,7 @@
    <Button Content="Über Gruppe · F10" Command="{Binding SelectedStation.Debug.StepOverCommand}" Style="{StaticResource ToolButton}"/>
    <Button Content="Abbruch" Command="{Binding SelectedStation.AbortCommand}" Style="{StaticResource ToolButton}"/>
   </WrapPanel>
-  <TextBlock DockPanel.Dock="Bottom" x:Name="Status" Text="Mausrad: Zoom · freie Fläche: schieben · Griff: Block bewegen · Anschlüsse ziehen: verbinden · ⋯: Details" TextWrapping="Wrap" Foreground="#52647E" FontSize="11" Margin="4,6"/>
+  <TextBlock DockPanel.Dock="Bottom" x:Name="Status" Text="Mausrad: Zoom · freie Fläche: schieben · Griff: Block bewegen · Anschlüsse ziehen: verbinden · ⋯: Details" TextWrapping="Wrap" Foreground="{DynamicResource AuraTone52647E}" FontSize="11" Margin="4,6"/>
   <Grid>
    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition>
     <ColumnDefinition.Style><Style TargetType="ColumnDefinition"><Setter Property="Width" Value="0"/>
@@ -39,23 +39,23 @@
      </Style.Triggers>
     </Style></ColumnDefinition.Style>
    </ColumnDefinition></Grid.ColumnDefinitions>
-   <Border x:Name="Viewport" ClipToBounds="True" BorderBrush="#C5D4E7" BorderThickness="1" CornerRadius="8"
+   <Border x:Name="Viewport" ClipToBounds="True" BorderBrush="{DynamicResource AuraToneC5D4E7}" BorderThickness="1" CornerRadius="8"
     PreviewMouseWheel="OnWheel" PreviewMouseDown="OnPointerDown" PreviewMouseMove="OnPointerMove" PreviewMouseUp="OnPointerUp" LostMouseCapture="OnCaptureLost">
     <Border.Background><DrawingBrush TileMode="Tile" Viewport="0,0,24,24" ViewportUnits="Absolute"><DrawingBrush.Drawing><DrawingGroup>
-     <GeometryDrawing Brush="#F5F8FD"><GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,24,24"/></GeometryDrawing.Geometry></GeometryDrawing>
-     <GeometryDrawing Brush="#B9CBE3"><GeometryDrawing.Geometry><EllipseGeometry Center="12,12" RadiusX="1" RadiusY="1"/></GeometryDrawing.Geometry></GeometryDrawing>
+     <GeometryDrawing Brush="{DynamicResource AuraToneF5F8FD}"><GeometryDrawing.Geometry><RectangleGeometry Rect="0,0,24,24"/></GeometryDrawing.Geometry></GeometryDrawing>
+     <GeometryDrawing Brush="{DynamicResource AuraToneB9CBE3}"><GeometryDrawing.Geometry><EllipseGeometry Center="12,12" RadiusX="1" RadiusY="1"/></GeometryDrawing.Geometry></GeometryDrawing>
     </DrawingGroup></DrawingBrush.Drawing></DrawingBrush></Border.Background>
     <Canvas x:Name="World" Background="Transparent" HorizontalAlignment="Left" VerticalAlignment="Top"><Canvas x:Name="Wires" IsHitTestVisible="False"/></Canvas>
    </Border>
-   <Border Grid.Column="1" Background="#FFFFFF" BorderBrush="#C5D4E7" BorderThickness="1" Padding="10" Margin="8,0,0,0" ClipToBounds="True">
+   <Border Grid.Column="1" Background="{DynamicResource AuraToneFFFFFF}" BorderBrush="{DynamicResource AuraToneC5D4E7}" BorderThickness="1" Padding="10" Margin="8,0,0,0" ClipToBounds="True">
     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel DataContext="{Binding SelectedStation.Debug}">
      <TextBlock Text="Debugwerte" FontSize="20" FontWeight="SemiBold"/>
      <TextBlock Text="{Binding NodeName}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6"/>
-     <TextBlock Text="Block ausgeführt · vor Ergebnisweitergabe" Foreground="#8A4B00" TextWrapping="Wrap" Visibility="{Binding IsPaused, Converter={StaticResource BoolVis}}"/>
+     <TextBlock Text="Block ausgeführt · vor Ergebnisweitergabe" Foreground="{DynamicResource AuraTone8A4B00}" TextWrapping="Wrap" Visibility="{Binding IsPaused, Converter={StaticResource BoolVis}}"/>
      <TextBlock Text="{Binding PositionText}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,8"/>
      <TextBlock Text="{Binding OutputText}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,6"/>
      <TextBlock Text="{Binding PendingRating, StringFormat='Ausstehendes Ergebnis: {0}'}" FontSize="12" Visibility="{Binding IsPaused, Converter={StaticResource BoolVis}}"/>
-     <TextBlock Text="Werte werden am nächsten Haltepunkt erfasst." TextWrapping="Wrap" Foreground="#52647E" Visibility="{Binding IsPaused, Converter={StaticResource BoolVis}, ConverterParameter=invert}"/>
+     <TextBlock Text="Werte werden am nächsten Haltepunkt erfasst." TextWrapping="Wrap" Foreground="{DynamicResource AuraTone52647E}" Visibility="{Binding IsPaused, Converter={StaticResource BoolVis}, ConverterParameter=invert}"/>
      <DataGrid ItemsSource="{Binding Variables}" IsReadOnly="True" AutoGenerateColumns="False" MaxHeight="550">
       <DataGrid.Columns><DataGridTextColumn Header="Variable" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="Aktueller Wert" Binding="{Binding ValueText}" Width="*"/><DataGridTextColumn Header="Typ" Binding="{Binding Type}" Width="65"/></DataGrid.Columns>
      </DataGrid>

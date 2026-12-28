@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -73,7 +73,8 @@ public partial class FlowGraphView
         var normal = new Vector(-direction.Y, direction.X);
         Wires.Children.Add(new Polygon { Fill = color, Points = new PointCollection([end, end - direction * 12 + normal * 5, end - direction * 12 - normal * 5]) });
         if (label.Length == 0) return;
-        var text = new TextBlock { Text = label, Foreground = color, Background = Brushes.White, FontSize = 12, MaxWidth = 260, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(4, 2, 4, 2) };
+        var text = new TextBlock { Text = label, Foreground = color, FontSize = 12, MaxWidth = 260, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(4, 2, 4, 2) };
+        text.SetResourceReference(TextBlock.BackgroundProperty, "GraphWireLabelBrush");
         Canvas.SetLeft(text, repeat || bypass ? outside + 8 : (start.X + end.X) / 2 + 8); Canvas.SetTop(text, mid - 22); Wires.Children.Add(text);
     }
     private static Brush LinkBrush(GraphLinkKind kind) => kind switch

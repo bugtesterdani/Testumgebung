@@ -22,7 +22,7 @@ public sealed partial class DevelopmentWorkspaceTests
     {
         // OnStartup selects OnLastWindowClose for production. This fixture opens/closes several independent windows.
         Application.Current.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        foreach (var mode in new[] { "normal", "dirty-save", "fault", "example", "bad-stations", "startup-error", "running" })
+        foreach (var mode in new[] { "normal", "dirty-save", "fault", "example", "bad-stations", "startup-error", "aura", "running" })
         {
             var directory = Path.Combine(Path.GetTempPath(), "tu-ui-window-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
@@ -42,7 +42,7 @@ public sealed partial class DevelopmentWorkspaceTests
                 SettingsStore = settingsStore,
                 AccessStore = new AccessConfigStore(Path.Combine(directory, "access.json")),
                 StationStore = new StationSetupStore(stationPath),
-                Arguments = mode == "example" ? ["--development", "--example-order"] : mode == "running" ? ["--development"] : [],
+                Arguments = mode == "example" ? ["--development", "--example-order"] : mode is "running" or "aura" ? ["--development"] : [],
                 ExamplesDirectory = Path.Combine(projectDirectory, "docs", "beispiele"),
                 ShowMessage = (text, _, _) => { prompts.Add(text); return answer; },
                 CreateResultServices = loaded => services = new ResultServices(loaded, new NoDatabase(), Path.Combine(directory, "outbox"), Path.Combine(directory, "database"),
@@ -82,6 +82,7 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.True(station.CanStart);
                     Assert.Contains("keine Abschaltbestätigung", station.StartupSafetyStatus);
                 }
+                if (mode == "aura") VerifyAuraMilestone(window, dispatcher, projectDirectory);
                 Task? running = null;
                 if (mode == "running")
                 {

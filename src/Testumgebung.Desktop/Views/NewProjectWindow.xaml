@@ -7,7 +7,7 @@
         <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
             <Label Target="{Binding ElementName=ProjectName}" Content="_Projektname" Padding="0" FontWeight="SemiBold" />
             <TextBox x:Name="ProjectName" Text="Neues Prüfprogramm" Margin="0,6,0,4" />
-            <TextBlock x:Name="ValidationMessage" Style="{StaticResource Caption}" Foreground="{StaticResource FailBrush}" TextWrapping="Wrap" />
+            <TextBlock x:Name="ValidationMessage" Style="{StaticResource Caption}" Foreground="{DynamicResource FailBrush}" TextWrapping="Wrap" />
             <WrapPanel HorizontalAlignment="Right" Margin="0,10,0,0">
                 <Button Content="Abbrechen" IsCancel="True" Margin="0,0,8,0" />
                 <Button Content="Prüfprogramm erstellen" IsDefault="True" Click="OnCreate" Style="{StaticResource PrimaryButton}" />

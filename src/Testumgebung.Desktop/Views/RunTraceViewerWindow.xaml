@@ -31,7 +31,7 @@
                 </ItemsControl>
             </ScrollViewer>
             <ProgressBar Value="{Binding Progress, Mode=OneWay}" Maximum="1" Height="5" Margin="0,6"/>
-            <TextBlock Text="{Binding Error}" Foreground="Firebrick"/>
+            <TextBlock Text="{Binding Error}" Foreground="{DynamicResource AuraToneB22222}"/>
         </StackPanel>
         <Grid>
             <Grid.RowDefinitions><RowDefinition Height="3*"/><RowDefinition Height="5"/><RowDefinition Height="2*"/></Grid.RowDefinitions>

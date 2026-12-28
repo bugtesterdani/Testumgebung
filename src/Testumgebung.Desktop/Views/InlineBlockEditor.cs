@@ -159,7 +159,7 @@ public sealed partial class InlineBlockEditor : UserControl
             return;
         }
         if (Node?.Group?.EntryCondition?.TrimStart('!').StartsWith("_BlockZweig_", StringComparison.Ordinal) == true)
-        { fields.Children.Add(new TextBlock { Text = "Auswahl über die Bedingung im Wenn-Block", Foreground = Brushes.DarkSlateGray, Margin = new Thickness(4) }); return; }
+        { var hint = new TextBlock { Text = "Auswahl über die Bedingung im Wenn-Block", Margin = new Thickness(4) }; hint.SetResourceReference(TextBlock.ForegroundProperty, "InlineLabelBrush"); fields.Children.Add(hint); return; }
         var condition = new StackPanel(); condition.Children.Add(Text(group, "EntryCondition", 220));
         condition.Children.Add(ExpressionSlot(group, "entry"));
         AddField(fields, "Nur wenn (leer = immer)", condition);
@@ -227,7 +227,9 @@ public sealed partial class InlineBlockEditor : UserControl
     private static void AddField(Panel panel, string label, FrameworkElement input, string? hint = null)
     {
         var field = new StackPanel { Margin = new Thickness(4, 2, 12, 8), ToolTip = hint };
-        field.Children.Add(new TextBlock { Text = label, FontSize = 12, Foreground = Brushes.DarkSlateGray, Margin = new Thickness(0, 0, 0, 4) });
+        var caption = new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) };
+        caption.SetResourceReference(TextBlock.ForegroundProperty, "InlineLabelBrush");
+        field.Children.Add(caption);
         field.Children.Add(input); panel.Children.Add(field);
     }
     private static Button Button(string label, RoutedEventHandler click, string hint)

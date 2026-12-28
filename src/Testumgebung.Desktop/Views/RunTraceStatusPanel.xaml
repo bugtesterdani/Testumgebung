@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <UserControl.Resources><BooleanToVisibilityConverter x:Key="TraceBool"/></UserControl.Resources>
     <StackPanel Orientation="Horizontal">
-        <TextBlock Text="● Aufzeichnung" Foreground="Firebrick" FontWeight="SemiBold" ToolTip="{Binding ActiveTraceFile}"
+        <TextBlock Text="● Aufzeichnung" Foreground="{DynamicResource AuraToneB22222}" FontWeight="SemiBold" ToolTip="{Binding ActiveTraceFile}"
                    Visibility="{Binding IsRecording, Converter={StaticResource TraceBool}}" AutomationProperties.Name="Aufzeichnung aktiv"/>
         <Button Content="Aufzeichnung gespeichert – öffnen" Click="Open_Click" ToolTip="{Binding LastTraceFile}"
                 Visibility="{Binding CanOpenLastTrace, Converter={StaticResource TraceBool}}" Padding="4,2" />

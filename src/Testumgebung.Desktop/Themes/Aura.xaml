@@ -1,0 +1,355 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- Easter Egg „Aura“: überschreibt nur Pinsel und Schrift, keine Abläufe. -->
+    <SolidColorBrush x:Key="HeaderBrush" Color="#06070A" />
+    <SolidColorBrush x:Key="PrimaryBrush" Color="#7DF9D0" />
+    <SolidColorBrush x:Key="PrimaryDarkBrush" Color="#A8FFE2" />
+    <SolidColorBrush x:Key="OnPrimaryBrush" Color="#06070A" />
+    <RadialGradientBrush x:Key="BackgroundBrush" Center="0.5,0.42" GradientOrigin="0.5,0.42" RadiusX="0.8" RadiusY="0.85">
+        <GradientStop Color="#141A45" Offset="0"/>
+        <GradientStop Color="#06070A" Offset="1"/>
+    </RadialGradientBrush>
+    <SolidColorBrush x:Key="SurfaceBrush" Color="#141724" />
+    <SolidColorBrush x:Key="BorderBrush" Color="#24FFFFFF" />
+    <SolidColorBrush x:Key="TextBrush" Color="#F2F4F8" />
+    <SolidColorBrush x:Key="MutedBrush" Color="#AEB6C6" />
+    <SolidColorBrush x:Key="SelectionBrush" Color="#1D3F49" />
+    <SolidColorBrush x:Key="PassBrush" Color="#3FD38A" />
+    <SolidColorBrush x:Key="FailBrush" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="WarnBrush" Color="#FFC24D" />
+    <SolidColorBrush x:Key="IdleBrush" Color="#7C869C" />
+    <SolidColorBrush x:Key="FailLightBrush" Color="#3A1520" />
+    <SolidColorBrush x:Key="PassLightBrush" Color="#10331F" />
+    <SolidColorBrush x:Key="InfoLightBrush" Color="#171F45" />
+    <SolidColorBrush x:Key="SubtleBrush" Color="#171A30" />
+    <SolidColorBrush x:Key="HoverBrush" Color="#20264A" />
+    <SolidColorBrush x:Key="TableHeaderBrush" Color="#1A1E36" />
+    <SolidColorBrush x:Key="GridLineBrush" Color="#262B47" />
+    <SolidColorBrush x:Key="DisabledBrush" Color="#23263A" />
+    <SolidColorBrush x:Key="InputBrush" Color="#080A14" />
+    <FontFamily x:Key="AppFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <SolidColorBrush x:Key="AuraTone1359C9" Color="#7DF9D0" />
+    <SolidColorBrush x:Key="AuraTone175DCE" Color="#7DF9D0" />
+    <SolidColorBrush x:Key="AuraTone331565D8" Color="#337DF9D0" />
+    <SolidColorBrush x:Key="AuraTone43516A" Color="#AEB6C6" />
+    <SolidColorBrush x:Key="AuraTone46566D" Color="#AEB6C6" />
+    <SolidColorBrush x:Key="AuraTone52647E" Color="#AEB6C6" />
+    <SolidColorBrush x:Key="AuraTone53657D" Color="#AEB6C6" />
+    <SolidColorBrush x:Key="AuraTone5C7FA8" Color="#414766" />
+    <SolidColorBrush x:Key="AuraTone66768B" Color="#AEB6C6" />
+    <SolidColorBrush x:Key="AuraTone85580D" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraTone8A4B00" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraTone8A5A00" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraTone9BAFC2" Color="#37405B" />
+    <SolidColorBrush x:Key="AuraToneAD211E" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraToneB22222" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraToneB26A00" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraToneB42318" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraToneB5C3D3" Color="#37405B" />
+    <SolidColorBrush x:Key="AuraToneB9CBE3" Color="#414766" />
+    <SolidColorBrush x:Key="AuraToneB9CBE4" Color="#37405B" />
+    <SolidColorBrush x:Key="AuraToneC5D4E7" Color="#37405B" />
+    <SolidColorBrush x:Key="AuraToneC62828" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraToneC7D1DE" Color="#37405B" />
+    <SolidColorBrush x:Key="AuraToneCCD5E1" Color="#37405B" />
+    <SolidColorBrush x:Key="AuraToneE9EEF4" Color="#24283C" />
+    <SolidColorBrush x:Key="AuraToneEEF1F5" Color="#37405B" />
+    <SolidColorBrush x:Key="AuraToneEEF2F7" Color="#24283C" />
+    <SolidColorBrush x:Key="AuraToneF2FFFFFF" Color="#F206070A" />
+    <SolidColorBrush x:Key="AuraToneF3F6FA" Color="#24283C" />
+    <SolidColorBrush x:Key="AuraToneF4F6F9" Color="#24283C" />
+    <SolidColorBrush x:Key="AuraToneF5F8FD" Color="#111426" />
+    <SolidColorBrush x:Key="AuraToneF6F9FC" Color="#24283C" />
+    <SolidColorBrush x:Key="AuraToneF7FAFD" Color="#24283C" />
+    <SolidColorBrush x:Key="AuraToneF8FAFF" Color="#24283C" />
+    <SolidColorBrush x:Key="AuraToneFBFCFE" Color="#111426" />
+    <SolidColorBrush x:Key="AuraToneFF8C00" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="AuraToneFFFFFF" Color="#111426" />
+    <!-- Expression nodes (empty, text, boolean, variable and numeric/operator). -->
+    <SolidColorBrush x:Key="BlockEEF2F7" Color="#263540" />
+    <SolidColorBrush x:Key="BlockF1E3FF" Color="#372A52" />
+    <SolidColorBrush x:Key="BlockD7F3D9" Color="#213B31" />
+    <SolidColorBrush x:Key="BlockFFE3B8" Color="#443721" />
+    <SolidColorBrush x:Key="BlockD8EBFF" Color="#203B50" />
+    <SolidColorBrush x:Key="BlockD3F0DC" Color="#213B31" />
+    <SolidColorBrush x:Key="BlockD4EAFB" Color="#203B50" />
+    <SolidColorBrush x:Key="BlockDCE7F8" Color="#243853" />
+    <SolidColorBrush x:Key="BlockDEF3DF" Color="#244334" />
+    <SolidColorBrush x:Key="BlockDFEAF1" Color="#263540" />
+    <SolidColorBrush x:Key="BlockE8DEFB" Color="#372A52" />
+    <SolidColorBrush x:Key="BlockEBDFFF" Color="#382D50" />
+    <SolidColorBrush x:Key="BlockFFE0EA" Color="#482C3D" />
+    <SolidColorBrush x:Key="BlockFFE2CA" Color="#4B3027" />
+    <SolidColorBrush x:Key="BlockFFE5D0" Color="#4A3529" />
+    <SolidColorBrush x:Key="BlockFFEDBB" Color="#443721" />
+    <SolidColorBrush x:Key="ErrorBorderBrush" Color="#6A3144" />
+    <SolidColorBrush x:Key="GraphErrorBrush" Color="#FF6B7C" />
+    <SolidColorBrush x:Key="GraphSocketBrush" Color="#252A40" />
+    <SolidColorBrush x:Key="GraphSocketEdge" Color="#7DF9D0" />
+    <SolidColorBrush x:Key="GraphWireLabelBrush" Color="#161A30" />
+    <SolidColorBrush x:Key="InlineLabelBrush" Color="#AEB6C6" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#37405B" />
+    <SolidColorBrush x:Key="OutcomeBadgeText" Color="#06070A" />
+    <CornerRadius x:Key="ButtonCornerRadius">22</CornerRadius>
+    <CornerRadius x:Key="PanelCornerRadius">22</CornerRadius>
+    <sys:Double x:Key="AuraButtonMinHeight">40</sys:Double>
+    <sys:Double x:Key="HeaderTitleSize">18</sys:Double>
+    <sys:Double x:Key="HeaderPageSize">16</sys:Double>
+    <Visibility x:Key="AuraOnlyVisibility">Visible</Visibility>
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}" Color="#101321"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.WindowTextBrushKey}" Color="#F2F4F8"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="#171A30"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.ControlTextBrushKey}" Color="#F2F4F8"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.GrayTextBrushKey}" Color="#AEB6C6"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightBrushKey}" Color="#1D3F49"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.HighlightTextBrushKey}" Color="#F2F4F8"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightBrushKey}" Color="#252A40"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.InactiveSelectionHighlightTextBrushKey}" Color="#F2F4F8"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuBrushKey}" Color="#171A30"/>
+    <SolidColorBrush x:Key="{x:Static SystemColors.MenuTextBrushKey}" Color="#F2F4F8"/>
+    <Style TargetType="ComboBox">
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Padding" Value="6,5"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ComboBox">
+                    <Grid>
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="5">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>
+                                <ToggleButton x:Name="DropDownToggle" Grid.ColumnSpan="2" Focusable="False"
+                                    IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" ClickMode="Press">
+                                    <ToggleButton.Template>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Grid Background="Transparent"><Path Data="M 0 0 L 5 5 L 10 0" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"/></Grid>
+                                        </ControlTemplate>
+                                    </ToggleButton.Template>
+                                </ToggleButton>
+                                <ContentPresenter x:Name="SelectedContent" Margin="{TemplateBinding Padding}" IsHitTestVisible="False"
+                                    Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                    ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                <TextBox x:Name="PART_EditableTextBox" Visibility="Collapsed" BorderThickness="0" Padding="{TemplateBinding Padding}"
+                                    Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}" IsReadOnly="{TemplateBinding IsReadOnly}"/>
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                            <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1"
+                                MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}" CornerRadius="5">
+                                <ScrollViewer CanContentScroll="True"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEditable" Value="True"><Setter TargetName="SelectedContent" Property="Visibility" Value="Collapsed"/><Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/></Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/></Trigger>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/></Trigger>
+                        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Chrome" Property="Opacity" Value="0.55"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+        <Setter Property="Padding" Value="6,4"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger>
+                <Trigger Property="IsSelected" Value="True"><Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectionBrush}"/></Trigger>
+                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ListBox"><Setter Property="Background" Value="{DynamicResource InputBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}"/></Style>
+    <Style TargetType="TreeView"><Setter Property="Background" Value="{DynamicResource InputBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
+    <Style TargetType="TabControl"><Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/></Style>
+    <Style TargetType="ToolTip"><Setter Property="Background" Value="{DynamicResource InputBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
+    <Style TargetType="ContextMenu"><Setter Property="Background" Value="{DynamicResource InputBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/></Style>
+    <Style TargetType="Window"><Setter Property="Background" Value="{DynamicResource BackgroundBrush}"/><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="FontFamily" Value="{DynamicResource AppFont}"/></Style>
+    <SolidColorBrush x:Key="Tone1E8E3E" Color="#7DF9D0"/>
+    <SolidColorBrush x:Key="ToneD32F2F" Color="#FF6B7C"/>
+    <SolidColorBrush x:Key="ToneE8A200" Color="#FFC24D"/>
+    <SolidColorBrush x:Key="Tone9AA5B1" Color="#AEB6C6"/>
+    <SolidColorBrush x:Key="Tone1565D8" Color="#7DF9D0"/>
+    <SolidColorBrush x:Key="Tone14243A" Color="#F2F4F8"/>
+    <SolidColorBrush x:Key="ToneE2EDFC" Color="#1D3F49"/>
+    <SolidColorBrush x:Key="ToneFDECEC" Color="#3A1520"/>
+    <SolidColorBrush x:Key="Tone1F6FD1" Color="#77AFFF"/>
+    <SolidColorBrush x:Key="ToneE07B00" Color="#FFC24D"/>
+    <SolidColorBrush x:Key="Tone2E9E5B" Color="#7DF9D0"/>
+    <SolidColorBrush x:Key="Tone8E44AD" Color="#C7A7FF"/>
+    <SolidColorBrush x:Key="ToneC0392B" Color="#FF6B7C"/>
+    <SolidColorBrush x:Key="Tone16A085" Color="#63D9D1"/>
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#0DFFFFFF"/>
+    <!-- Only the active-session dictionary supplies these templates. Keep the WPF
+         control, selection model, scroll commands and native Track/Thumb contract. -->
+    <Style TargetType="TabItem">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="HeaderBorder" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6"
+                            Margin="1,1,1,0" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter x:Name="ContentSite" ContentSource="Header" RecognizesAccessKey="True"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                            <Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="HeaderBorder" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="HeaderBorder" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="AuraScrollPageButton" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border Background="Transparent"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="AuraScrollArrowButton" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RepeatButton">
+                    <Border x:Name="ArrowBackground" Background="{TemplateBinding Background}" CornerRadius="3">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ArrowBackground" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="ArrowBackground" Property="Background" Value="{DynamicResource BorderBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="AuraScrollThumb" TargetType="Thumb">
+        <Setter Property="Background" Value="{DynamicResource MutedBrush}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Thumb">
+                    <Border x:Name="ThumbSurface" Background="{TemplateBinding Background}" CornerRadius="5" Margin="2"/>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ThumbSurface" Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="ThumbSurface" Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="ThumbSurface" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <ControlTemplate x:Key="AuraVerticalScrollBar" TargetType="ScrollBar">
+        <Grid Background="{TemplateBinding Background}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <RepeatButton Height="{DynamicResource {x:Static SystemParameters.VerticalScrollBarButtonHeightKey}}" Style="{StaticResource AuraScrollArrowButton}"
+                          Command="{x:Static ScrollBar.LineUpCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                <Path Data="M0,4 L4,0 8,4" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5"/>
+            </RepeatButton>
+            <Track x:Name="PART_Track" Grid.Row="1" Orientation="Vertical" IsDirectionReversed="True"
+                   Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}"
+                   Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AuraScrollPageButton}" Command="{x:Static ScrollBar.PageUpCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb><Thumb Style="{StaticResource AuraScrollThumb}"/></Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AuraScrollPageButton}" Command="{x:Static ScrollBar.PageDownCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+            <RepeatButton Grid.Row="2" Height="{DynamicResource {x:Static SystemParameters.VerticalScrollBarButtonHeightKey}}" Style="{StaticResource AuraScrollArrowButton}"
+                          Command="{x:Static ScrollBar.LineDownCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                <Path Data="M0,0 L4,4 8,0" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5"/>
+            </RepeatButton>
+        </Grid>
+    </ControlTemplate>
+    <ControlTemplate x:Key="AuraHorizontalScrollBar" TargetType="ScrollBar">
+        <Grid Background="{TemplateBinding Background}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <RepeatButton Width="{DynamicResource {x:Static SystemParameters.HorizontalScrollBarButtonWidthKey}}" Style="{StaticResource AuraScrollArrowButton}"
+                          Command="{x:Static ScrollBar.LineLeftCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                <Path Data="M4,0 L0,4 4,8" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5"/>
+            </RepeatButton>
+            <Track x:Name="PART_Track" Grid.Column="1" Orientation="Horizontal" IsDirectionReversed="False"
+                   Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}" ViewportSize="{TemplateBinding ViewportSize}"
+                   Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AuraScrollPageButton}" Command="{x:Static ScrollBar.PageLeftCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb><Thumb Style="{StaticResource AuraScrollThumb}"/></Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton Style="{StaticResource AuraScrollPageButton}" Command="{x:Static ScrollBar.PageRightCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                </Track.IncreaseRepeatButton>
+            </Track>
+            <RepeatButton Grid.Column="2" Width="{DynamicResource {x:Static SystemParameters.HorizontalScrollBarButtonWidthKey}}" Style="{StaticResource AuraScrollArrowButton}"
+                          Command="{x:Static ScrollBar.LineRightCommand}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                <Path Data="M0,0 L4,4 0,8" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.5"/>
+            </RepeatButton>
+        </Grid>
+    </ControlTemplate>
+    <Style TargetType="ScrollBar">
+        <Setter Property="Background" Value="{DynamicResource InputBrush}"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Width" Value="{DynamicResource {x:Static SystemParameters.VerticalScrollBarWidthKey}}"/>
+        <Setter Property="Template" Value="{StaticResource AuraVerticalScrollBar}"/>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="Height" Value="{DynamicResource {x:Static SystemParameters.HorizontalScrollBarHeightKey}}"/>
+                <Setter Property="Template" Value="{StaticResource AuraHorizontalScrollBar}"/>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

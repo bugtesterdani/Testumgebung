@@ -1,6 +1,6 @@
 <UserControl x:Class="Testumgebung.Desktop.Views.ProtocolGrid"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes">
     <!-- DataContext: StationViewModel -->
     <DataGrid x:Name="ProtocolTable" PreviewMouseRightButtonUp="OnRowMouse" PreviewMouseLeftButtonDown="OnRowMouse" ItemsSource="{Binding Protocol}" IsReadOnly="True" EnableRowVirtualization="True">
         <DataGrid.RowStyle>
@@ -8,7 +8,7 @@
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsHeader}" Value="True">
                         <Setter Property="FontWeight" Value="SemiBold" />
-                        <Setter Property="Background" Value="#F7F9FB" />
+                        <Setter Property="Background" Value="{DynamicResource TableHeaderBrush}" />
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
@@ -28,11 +28,11 @@
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Kind}" Value="Abort">
                                 <Setter TargetName="KindIcon" Property="Text" Value="&#xE71A;" />
-                                <Setter TargetName="KindIcon" Property="Foreground" Value="{StaticResource FailBrush}" />
+                                <Setter TargetName="KindIcon" Property="Foreground" Value="{DynamicResource FailBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Kind}" Value="Error">
                                 <Setter TargetName="KindIcon" Property="Text" Value="&#xE783;" />
-                                <Setter TargetName="KindIcon" Property="Foreground" Value="{StaticResource FailBrush}" />
+                                <Setter TargetName="KindIcon" Property="Foreground" Value="{DynamicResource FailBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding Kind}" Value="Run">
                                 <Setter TargetName="KindIcon" Property="Text" Value="&#xE7B8;" />
@@ -54,9 +54,9 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Icon}" FontSize="14" Width="20"
                                        Text="{Binding Rating, Converter={StaticResource RatingGlyph}}"
-                                       Foreground="{Binding Rating, Converter={StaticResource RatingBrush}}" />
+                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
                             <TextBlock Text="{Binding RatingText}" FontWeight="SemiBold"
-                                       Foreground="{Binding Rating, Converter={StaticResource RatingBrush}}" />
+                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
                         </StackPanel>
                     </DataTemplate>
                 </DataGridTemplateColumn.CellTemplate>

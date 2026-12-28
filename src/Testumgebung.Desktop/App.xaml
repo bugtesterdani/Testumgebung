@@ -1,6 +1,6 @@
 <Application x:Class="Testumgebung.Desktop.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes"
              xmlns:conv="clr-namespace:Testumgebung.Desktop.Converters"
              xmlns:vm="clr-namespace:Testumgebung.Presentation.ViewModels;assembly=Testumgebung.Presentation">
     <Application.Resources>
@@ -30,13 +30,13 @@
 
             <!-- Karte der Ablaufliste (Editor und Debugger) -->
             <HierarchicalDataTemplate x:Key="FlowNodeTemplate" DataType="{x:Type vm:NodeViewModel}" ItemsSource="{Binding Children}">
-                <Border x:Name="Card" Background="{Binding RunMarker, Converter={StaticResource RunMarkerBrush}}" CornerRadius="4" Padding="4,5" MinWidth="380">
+                <Border x:Name="Card" Background="{aura:ThemeBrush RunMarker, Converter={StaticResource RunMarkerBrush}}" CornerRadius="4" Padding="4,5" MinWidth="380">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding Number}" MinWidth="46" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Number}" MinWidth="46" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                         <TextBlock x:Name="NodeIcon" Style="{StaticResource Icon}" Text="{Binding Icon, Converter={StaticResource NodeGlyph}}" Margin="0,0,10,0" />
                         <TextBlock x:Name="NodeName" Text="{Binding Name}" VerticalAlignment="Center" />
                         <TextBlock Text="&#xE90A;" Style="{StaticResource Icon}" Margin="10,0,0,0"
-                                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                                    AutomationProperties.Name="Kommentar vorhanden"
                                    Visibility="{Binding HasComment, Converter={StaticResource BoolVis}}">
                             <TextBlock.ToolTip>
@@ -45,12 +45,12 @@
                                 </ScrollViewer></ToolTip>
                             </TextBlock.ToolTip>
                         </TextBlock>
-                        <TextBlock Text="{Binding Annotation}" Foreground="{StaticResource MutedBrush}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" />
-                        <TextBlock Text="deaktiviert" Foreground="{StaticResource MutedBrush}" Margin="10,0,0,0" Visibility="{Binding IsInactive, Converter={StaticResource BoolVis}}"/>
-                        <Ellipse Width="13" Height="13" Fill="{StaticResource FailBrush}" Stroke="White" StrokeThickness="2" Margin="12,0,0,0"
+                        <TextBlock Text="{Binding Annotation}" Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="deaktiviert" Foreground="{DynamicResource MutedBrush}" Margin="10,0,0,0" Visibility="{Binding IsInactive, Converter={StaticResource BoolVis}}"/>
+                        <Ellipse Width="13" Height="13" Fill="{DynamicResource FailBrush}" Stroke="White" StrokeThickness="2" Margin="12,0,0,0"
                                  ToolTip="Haltepunkt (vor Bewertungsrückgabe)"
                                  Visibility="{Binding HasBreakpoint, Converter={StaticResource BoolVis}}" />
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" Foreground="{StaticResource FailBrush}" FontSize="15" Margin="10,0,0,0"
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE783;" Foreground="{DynamicResource FailBrush}" FontSize="15" Margin="10,0,0,0"
                                    ToolTip="{Binding Diagnostic}" Visibility="{Binding HasDiagnostic, Converter={StaticResource BoolVis}}" />
                     </StackPanel>
                 </Border>
@@ -65,7 +65,7 @@
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsExit}" Value="True">
                         <Setter TargetName="NodeName" Property="FontStyle" Value="Italic" />
-                        <Setter TargetName="NodeIcon" Property="Foreground" Value="#B26A00" />
+                        <Setter TargetName="NodeIcon" Property="Foreground" Value="{DynamicResource AuraToneB26A00}" />
                     </DataTrigger>
                 </HierarchicalDataTemplate.Triggers>
             </HierarchicalDataTemplate>

@@ -13,17 +13,17 @@
                         </Border.Height>
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{StaticResource PrimaryBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Highlight}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource FailBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource FailBrush}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
                     </Border>
                 </Grid>
-                <TextBlock Text="{Binding Label}" FontSize="9" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                <TextBlock Text="{Binding Label}" FontSize="9" HorizontalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -44,7 +44,7 @@
                 <Button Style="{StaticResource OutlineButton}" Command="{Binding CsvCommand}" Content="CSV …" Margin="0,0,8,0" />
                 <Button Style="{StaticResource PrimaryButton}" Command="{Binding PdfCommand}">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE749;" FontSize="14" Foreground="White" Margin="0,0,8,0" />
+                        <TextBlock Style="{StaticResource Icon}" Text="&#xE749;" FontSize="14" Foreground="{DynamicResource OnPrimaryBrush}" Margin="0,0,8,0" />
                         <TextBlock Text="Bericht (PDF) …" />
                     </StackPanel>
                 </Button>
@@ -52,7 +52,7 @@
             <StackPanel>
                 <TextBlock Style="{StaticResource PageTitle}" Text="Auswertung &amp; Berichte" />
                 <TextBlock Text="Ausbeute, Fehlerhäufigkeit und Prozessfähigkeit aus den Ergebnisdateien; Prüfberichte je Prüfling unter „Ergebnisse“."
-                           FontSize="14" Foreground="{StaticResource MutedBrush}" />
+                           FontSize="14" Foreground="{DynamicResource MutedBrush}" />
             </StackPanel>
         </DockPanel>
 
@@ -201,13 +201,13 @@
                                          ToolTip="0 schaltet die Warnung aus; ein Trend beginnt bei zwei aufeinanderfolgenden Messwerten." />
                             </StackPanel>
                         </WrapPanel>
-                        <TextBlock Text="{Binding FailStreakWarning}" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding FailStreakWarning}" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"
                                    Visibility="{Binding FailStreakWarning, Converter={StaticResource NullVis}}" Margin="0,0,0,8" />
                         <StackPanel Visibility="{Binding HasControlCharts, Converter={StaticResource BoolVis}}">
                             <ComboBox ItemsSource="{Binding ControlCharts}" SelectedItem="{Binding SelectedControlChart}"
                                       DisplayMemberPath="Series.Label" HorizontalAlignment="Left" MinWidth="220" AutomationProperties.Name="Messreihe" />
                             <TextBlock Text="{Binding ControlLimitsText}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,6,0,4" />
-                            <TextBlock Text="{Binding TrendWarning}" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap"
+                            <TextBlock Text="{Binding TrendWarning}" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"
                                        Visibility="{Binding TrendWarning, Converter={StaticResource NullVis}}" Margin="0,0,0,6" />
                             <views:WaveformPlot DataContext="{Binding ControlPlot}" Height="285" />
                         </StackPanel>
