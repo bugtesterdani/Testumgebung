@@ -206,7 +206,7 @@ public sealed partial class DevelopmentWorkspaceTests
     private static (Color Background, Color Label, Color Type) ExpressionBlockColors(FrameworkElement view, VisualExpressionNode node)
     {
         view.UpdateLayout();
-        var block = Assert.Single(Descendants(view).OfType<Border>().Where(b => b.ReadLocalValue(UIElement.AllowDropProperty) is true && ReferenceEquals(b.DataContext, node)));
+        var block = Assert.Single(Descendants(view).OfType<Border>(), b => b.ReadLocalValue(UIElement.AllowDropProperty) is true && ReferenceEquals(b.DataContext, node));
         var header = Assert.IsType<DockPanel>(Assert.IsType<StackPanel>(block.Child).Children[0]);
         var label = Assert.Single(header.Children.OfType<Button>());
         var type = Assert.Single(header.Children.OfType<TextBlock>());
