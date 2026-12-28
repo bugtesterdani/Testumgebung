@@ -31,6 +31,18 @@ Eine vollständig erfasste Haltephase unterhalb der Mindeststeigung zählt je Ka
 
 Anlaufausnahmen lassen sich zusätzlich mit **SteigungAnlaufDauer** auf eine endliche Dauer > 0 s nach dem ersten Messpunkt begrenzen. Das Feld steht unter „Erweitert“ bei positiver Ausnahmeanzahl. Neue Bausteine verwenden 1 s. Eine spätere Spitze bleibt eine echte Grenzverletzung, auch nach einer langen flachen Phase. Alte Konfigurationen ohne Dauer bleiben kompatibel und melden „Anlaufphase unbegrenzt“; die Zeitgrenze wird in gespeicherten Aufnahmen mitgeführt.
 
+### Optionaler Auswertungsstart ab Messwert
+
+In der Tabelle **Messkanäle** kann bei jeder Steigungsart je Kanal ein optionaler absoluter Startmesswert hinterlegt werden (z. B. 5 V). Leer bedeutet bisherige Auswertung ab dem ersten Messpunkt. Bei einem Startwert beginnt die Steigungsauswertung mit dem ersten endlichen Messwert **≥ Startmesswert** als Basis; die Differenz zum vorherigen Messpunkt zählt nicht. Auch bei anschließendem Unterschreiten der Schwelle bleibt die Auswertung aktiv. Nachbarpaare, getrennte und gleitende Fenster sowie deren optionale Filter beginnen für diesen Kanal an seiner eigenen Basis. Eine Anlaufausnahmedauer bezieht sich bei aktivem Startwert auf diese Basis.
+
+Beispiel: Bei einer Schwelle von 5 V und einer maximalen Steigung von 1,5 V/s werden die Messwerte 0 V, 0,1 V, 5 V (jeweils im Abstand 1 s) vollständig aufgezeichnet, aber noch nicht als Steigung bewertet. 6 V nach einer weiteren Sekunde ergibt 1 V/s; 9,5 V in der nächsten Sekunde ergibt 3,5 V/s und damit FAIL, sofern keine ausdrücklich konfigurierte Steigungsausnahme greift.
+
+Bei zeitgesteuerter Aufnahme beginnt die konfigurierte Messdauer, sobald **alle** Kanäle ihre Basis erreicht haben. Es gibt keine zusätzliche Wartezeitbegrenzung für den Startwert. Das bestehende Punktlimit (auch für Rohdaten vor Auswertungsbeginn), maximale Messlücken, ein ausdrücklich eingestelltes Schrittlimit, Werkerabbruch und Not-Aus bleiben wirksam. Harte Messwert-Sicherheitsgrenzen gelten bereits vor dem Trigger; die Steigungs-Abbruchabweichung bleibt für jedes berechnete Fenster wirksam. Ein stabiles Ziel kann bei aktivem Trigger erst nach der Basis aller Kanäle und mindestens einem nutzbaren Fenster je Kanal zum Ende führen. Mindestpunktzahl und Mindestdauer werden ab der letzten Basis geprüft. Wird manuell beendet, ohne dass alle Schwellen erreicht sind oder genügend gültige Punkte/Fenster vorliegen, entsteht kein PASS.
+
+Die Rohkurven behalten alle Messpunkte mit ihrer ursprünglichen Zeitachse. In der Messwertansicht erscheint je ausgelöstem Kanal die Markierung **Auswertungsstart**. Der eingefrorene Snapshot speichert `Channels[].SlopeStartMinimum` und `Assessments[].EvaluationStartTime` (Sekunden seit Aufnahmebeginn); die Auswerteversion ist 2 für Aufnahmen mit Schwelle. Aufnahmen ohne Startwert behalten Auswerteversion 1, und das Rohdatenformat bleibt `TraceRaw:1:`.
+
+Der gespeicherte Bausteinparameter `SteigungStartwerte` ist eine Semikolonliste in Kanaltabellen-Reihenfolge (z. B. `5;0.25;` für drei Kanäle, der dritte ohne Schwelle). Projekte mit aktiver Startschwelle verwenden Projektformat 2: Ältere Testumgebung-Versionen können diese Projekte nicht unbemerkt ohne Trigger ausführen. Projekte ohne aktive Startschwelle bleiben im Projektformat 1.
+
 ## Zwei getrennte Grenzen: Bewertung und vorzeitiges Aufnahmeende
 
 Das normale Grenzband entscheidet immer über PASS/FAIL. Die zusätzliche Abweichung erweitert dieses zulässige Band nicht. Sie entscheidet ausschließlich, ob die Aufnahme früher endet. Die nächsten Prüfschritte laufen anschließend regulär weiter; ein späteres PASS überschreibt das bereits entstandene FAIL nicht.

@@ -64,16 +64,18 @@ public sealed record ParameterTable(string[] Columns, IReadOnlyList<string?[]> R
         throw new ArgumentException("Prozent muss eine Zahl zwischen 0 und 100 sein.");
     }
 
-    private static readonly string[] ChannelFields = ["Kanaele", "Einheiten", "Grenzkurven", TraceBlocks.AbortCurvesParameter];
+    private static readonly string[] ChannelFields = ["Kanaele", "Einheiten", "Grenzkurven", TraceBlocks.AbortCurvesParameter, TraceBlocks.SlopeStartParameter];
+
+    private static char ChannelSeparator(string name) => name == TraceBlocks.SlopeStartParameter ? ';' : ',';
 
     private static bool UsesCurves(StepPropertiesViewModel owner) =>
         owner.Parameters.Single(row => row.Descriptor.Name == TraceBlocks.EvaluationParameter).Value == TraceBlocks.ValueBand;
 
     private static ParameterTable ReadChannels(StepPropertiesViewModel owner)
     {
-        string[] columns = ["Kanalname", "Einheit", "Grenzkurve (ID@Version)", "Abbruchgrenzkurve (optional)"];
+        string[] columns = ["Kanalname", "Einheit", "Grenzkurve (ID@Version)", "Abbruchgrenzkurve (optional)", "Auswertungsstart ≥ Messwert (optional, Steigung)"];
         var values = ChannelFields.Take(columns.Length).Select(name =>
-            owner.Parameters.Single(row => row.Descriptor.Name == name).Value.Split(',', StringSplitOptions.TrimEntries)).ToArray();
+            owner.Parameters.Single(row => row.Descriptor.Name == name).Value.Split(ChannelSeparator(name), StringSplitOptions.TrimEntries)).ToArray();
         return new(columns, Enumerable.Range(0, values.Max(column => column.Length))
             .Select(index => values.Select(column => column.ElementAtOrDefault(index) ?? "").ToArray()).ToArray());
     }
@@ -86,12 +88,23 @@ public sealed record ParameterTable(string[] Columns, IReadOnlyList<string?[]> R
         {
             Required(row[0], "Kanalname");
             if (requireCurves) Required(row[2], "Grenzkurve");
-            if (row.Any(cell => cell?.Contains(',') == true)) throw new ArgumentException("Kanalspalten dürfen kein Komma enthalten.");
+            if (row.Take(4).Any(cell => cell?.Contains(',') == true)) throw new ArgumentException("Kanalspalten dürfen kein Komma enthalten.");
+            _ = NormalizeSlopeStart(row.ElementAtOrDefault(4));
         }
         if (rows.Select(row => row[0]?.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Count)
             throw new ArgumentException("Kanalnamen müssen eindeutig sein.");
         return Enumerable.Range(0, ChannelFields.Length).ToDictionary(index => ChannelFields[index],
-            index => string.Join(",", rows.Select(row => row[index]?.Trim())));
+            index => string.Join(ChannelSeparator(ChannelFields[index]), rows.Select(row =>
+                index == 4 ? NormalizeSlopeStart(row.ElementAtOrDefault(index)) : row[index]?.Trim())));
+    }
+
+    private static string? NormalizeSlopeStart(string? entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry)) return null;
+        if ((double.TryParse(entry, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            || double.TryParse(entry, NumberStyles.Float, CultureInfo.GetCultureInfo("de-DE"), out value)) && double.IsFinite(value))
+            return value.ToString("R", CultureInfo.InvariantCulture);
+        throw new ArgumentException("Startmesswert muss eine endliche Zahl sein.");
     }
 
     private static string Required(string? value, string label) =>

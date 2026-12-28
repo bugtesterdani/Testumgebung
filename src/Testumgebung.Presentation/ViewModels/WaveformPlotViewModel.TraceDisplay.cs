@@ -115,6 +115,8 @@ public sealed partial class WaveformPlotViewModel
         foreach (var raw in waves.Where(wave => wave.Channel.EndsWith(" · Messwert", StringComparison.Ordinal)
             && !metadata.Any(pair => pair.Key == wave.Channel[..^11] && pair.Value is { Curve: not "Steigung" })))
             samples[raw.Channel] = Enumerable.Range(0, raw.Count).Select(raw.TimeOf).ToArray();
+        foreach (var marker in waves.Where(wave => wave.Channel.EndsWith(" · Auswertungsstart", StringComparison.Ordinal)))
+            samples[marker.Channel] = [marker.TimeOf(0)];
         var suppressed = metadata.SelectMany(pair => (pair.Value?.SuppressedSlopes ?? []).Select(sample => new SuppressedSlopeRow(pair.Key, sample))).ToArray();
         _hasTraceData = metadata.Values.Any(value => value is not null) || samples.Count > 0;
         ReplayWarning = string.Join(" ", waves.Select(wave => wave.DisplayWarning).Where(warning => !string.IsNullOrWhiteSpace(warning)).Distinct());

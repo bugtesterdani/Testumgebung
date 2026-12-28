@@ -1,3 +1,4 @@
+using System.Globalization;
 using Testumgebung.Contracts;
 using Testumgebung.Domain.Curves;
 using Testumgebung.Domain.Definitions;
@@ -16,6 +17,7 @@ internal sealed class TraceRecordingSettings
     private readonly bool _touchAllowed, _targetEnabled;
     private readonly double? _stopPercent, _stopAbsolute;
     private readonly SlopeLimits? _slope;
+    private readonly double?[] _slopeStarts;
     private readonly FormulaLimits? _formula;
     public string Name { get; }
     public int Maximum { get; }
@@ -31,6 +33,7 @@ internal sealed class TraceRecordingSettings
         Maximum = (int)maximum; MaxGap = p.Number("MaxLuecke") ?? 0;
         var mode = p.Choice(TraceBlocks.EvaluationParameter);
         _slope = ReadSlopeLimits(p, Maximum, mode);
+        _slopeStarts = ReadSlopeStarts(_slope is null ? "" : p.Text(TraceBlocks.SlopeStartParameter), _names.Length);
         if (mode == TraceBlocks.FormulaBand) _formula = ReadFormulaLimits(p);
         if (mode == TraceBlocks.ValueBand && (_names.Length != _curves.Length || _curves.Any(string.IsNullOrWhiteSpace)))
             throw new BlockConfigurationException("Je Messkanal eine Grenzkurve angeben.");
@@ -61,7 +64,7 @@ internal sealed class TraceRecordingSettings
         var channels = _names.Select((name, index) => new TraceChannelDefinition(name, _units[index], _slope is null && _formula is null ? Resolve(ctx, _curves[index]) : null)
         {
             AbortLimits = _abortCurves[index].Length == 0 ? null : Resolve(ctx, _abortCurves[index]),
-            SafetyMinimum = safetyMin, SafetyMaximum = safetyMax
+            SafetyMinimum = safetyMin, SafetyMaximum = safetyMax, SlopeStartMinimum = _slopeStarts[index]
         }).ToArray();
         var minimum = _minimumPoints is null ? 2 : BlockCatalog.ToDouble(_minimumPoints.Evaluate(new ContextResolver(ctx)), "Mindestanzahl");
         if (minimum < 2 || minimum > Maximum || minimum != Math.Truncate(minimum))
@@ -156,6 +159,24 @@ internal sealed class TraceRecordingSettings
             "Beide" => SlopeExceptionDirection.Both,
             _ => SlopeExceptionDirection.Rising
         };
+
+    private static double?[] ReadSlopeStarts(string text, int channelCount)
+    {
+        if (!TraceBlocks.HasSlopeStartValues(text)) return new double?[channelCount];
+        var entries = Split(text, ';');
+        if (entries.Length != channelCount)
+            throw new BlockConfigurationException("Je Messkanal einen Startmesswert oder einen leeren Eintrag angeben.");
+        return entries.Select(ParseSlopeStart).ToArray();
+    }
+
+    private static double? ParseSlopeStart(string entry)
+    {
+        if (entry.Length == 0) return null;
+        if ((double.TryParse(entry, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            || double.TryParse(entry, NumberStyles.Float, CultureInfo.GetCultureInfo("de-DE"), out value)) && double.IsFinite(value))
+            return value;
+        throw new BlockConfigurationException("Startmesswert muss eine endliche Zahl sein.");
+    }
 
     private static string[] ReadAbortCurves(string value, int channelCount)
     {
@@ -289,7 +310,8 @@ internal sealed class TimedTraceAction : IStepAction
                 ctx.ReportProgress();
                 if (preview is not null) ctx.ReportTrace(preview.Data, preview.Channels.Any(channel => channel.Violations.Length > 0));
                 if (ctx.Recordings.IsEnded(ctx.ProcessOwner, _settings.Name)) break;
-                time = Math.Min(_duration, Math.Max(time + _interval, (ctx.Clock.MonotonicNow - started).TotalSeconds));
+                var next = Math.Max(time + _interval, (ctx.Clock.MonotonicNow - started).TotalSeconds);
+                time = Math.Min(ctx.Recordings.EndTime(ctx.ProcessOwner, _settings.Name) ?? double.PositiveInfinity, next);
             }
             var result = ctx.Recordings.Stop(ctx.ProcessOwner, _settings.Name, !ctx.IsOperatorAborted);
             TraceBlocks.WriteDetails(ctx, _target, result);
