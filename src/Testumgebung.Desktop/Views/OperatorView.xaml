@@ -291,11 +291,15 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <TextBlock FontWeight="SemiBold" VerticalAlignment="Center">
+                        <TextBlock x:Name="ScanLabel" FontWeight="SemiBold" VerticalAlignment="Center">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Text" Value="{DynamicResource Operator_ScanLabel}" />
                                     <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                                            <Setter Property="TextWrapping" Value="Wrap"/>
+                                            <Setter Property="Margin" Value="0,0,6,8"/>
+                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding OrderSession}" Value="True">
                                             <Setter Property="Text" Value="{DynamicResource Operator_OrderLabel}" />
                                         </DataTrigger>

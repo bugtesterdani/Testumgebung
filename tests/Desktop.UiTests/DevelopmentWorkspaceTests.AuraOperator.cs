@@ -70,12 +70,15 @@ public sealed partial class DevelopmentWorkspaceTests
         var station = shell.SelectedStation;
         station.Selection.Activate();
         var view = new OperatorView { DataContext = shell };
+        view.SetResourceReference(Control.BackgroundProperty, "BackgroundBrush");
         var host = Sta.ShowHost(view);
         host.Width = 1100; host.Height = 650;
         try
         {
             Sta.Flush(dispatcher);
             var card = Assert.IsType<Border>(view.FindName("ScanCard"));
+            var scanLabel = Assert.IsType<TextBlock>(view.FindName("ScanLabel"));
+            Assert.Equal(TextWrapping.NoWrap, scanLabel.TextWrapping);
             var box = Assert.IsType<TextBox>(view.FindName("KennungBox"));
             Assert.True(card.IsVisible);
             Assert.Equal(Dock.Top, DockPanel.GetDock(card));
@@ -88,6 +91,8 @@ public sealed partial class DevelopmentWorkspaceTests
             activate();
             Assert.Equal(Dock.Bottom, DockPanel.GetDock(card));
             Assert.True(card.IsVisible);
+            Assert.Equal(TextWrapping.Wrap, scanLabel.TextWrapping);
+            Assert.IsType<RadialGradientBrush>(view.Background);
             Assert.Same(box, view.FindName("KennungBox"));
             Assert.Equal("000123", box.Text);
             Assert.Same(station.Selection.AssignCommand, enter.Command);
@@ -99,6 +104,7 @@ public sealed partial class DevelopmentWorkspaceTests
             using (var stream = File.Create(Path.Combine(output, "07-aura-scan.png"))) encoder.Save(stream);
             deactivate();
             Assert.Equal(Dock.Top, DockPanel.GetDock(card));
+            Assert.Equal(TextWrapping.NoWrap, scanLabel.TextWrapping);
             Assert.Equal("000123", box.Text);
         }
         finally
@@ -112,58 +118,76 @@ public sealed partial class DevelopmentWorkspaceTests
     private static void VerifyAuraPairedDashboard(PairedStationsView view, StationViewModel first, StationViewModel second, Dispatcher dispatcher, string output)
     {
         Assert.False(AuraState.Current.IsActive);
-        var overlays = Descendants(view).OfType<HtmlOperatorOverlay>().ToArray();
-        Assert.Equal(2, overlays.Length);
-        var firstPrompt = first.ActiveContent;
-        var secondPrompt = second.ActiveContent;
-        var resources = Application.Current.Resources.MergedDictionaries;
-        var aura = new ResourceDictionary { Source = new Uri("/Testumgebung.Desktop;component/Themes/Aura.xaml", UriKind.Relative) };
-        resources.Add(aura);
-        AuraState.Current.SetActive(true);
+        // An unattached visual does not receive application resource invalidation.
+        // Host the same live paired view before toggling Aura, as the real shell does.
+        view.Width = 1200; view.Height = 700;
+        view.SetResourceReference(Control.BackgroundProperty, "BackgroundBrush");
+        var host = Sta.ShowHost(view);
         try
         {
-            var size = new Size(1200, 700);
-            view.Width = size.Width; view.Height = size.Height;
-            view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout(); Sta.Flush(dispatcher);
-            var heroes = Descendants(view).OfType<AuraMeasurementHero>().ToArray();
-            Assert.Equal(2, heroes.Length);
-            var left = Assert.Single(heroes, h => ReferenceEquals(h.Measurements, first.Measurements));
-            var right = Assert.Single(heroes, h => ReferenceEquals(h.Measurements, second.Measurements));
-            Assert.Equal("230", left.DisplayedMeasurement!.Value);
-            Assert.Equal("229", right.DisplayedMeasurement!.Value);
+            host.Width = 1200; host.Height = 700;
+            Sta.Flush(dispatcher);
+            var overlays = Descendants(view).OfType<HtmlOperatorOverlay>().ToArray();
+            Assert.Equal(2, overlays.Length);
+            var firstPrompt = first.ActiveContent;
+            var secondPrompt = second.ActiveContent;
+            var resources = Application.Current.Resources.MergedDictionaries;
+            var aura = new ResourceDictionary { Source = new Uri("/Testumgebung.Desktop;component/Themes/Aura.xaml", UriKind.Relative) };
+            resources.Add(aura);
+            AuraState.Current.SetActive(true);
+            try
+            {
+                var size = new Size(1200, 700);
+                view.Width = size.Width; view.Height = size.Height;
+                view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout(); Sta.Flush(dispatcher);
+                var heroes = Descendants(view).OfType<AuraMeasurementHero>().ToArray();
+                Assert.Equal(2, heroes.Length);
+                var left = Assert.Single(heroes, h => ReferenceEquals(h.Measurements, first.Measurements));
+                var right = Assert.Single(heroes, h => ReferenceEquals(h.Measurements, second.Measurements));
+                Assert.Equal("230", left.DisplayedMeasurement!.Value);
+                Assert.Equal("229", right.DisplayedMeasurement!.Value);
+                Assert.True(left.IsVisible && right.IsVisible);
+                Assert.True(left.ActualHeight > 0 && right.ActualHeight > 0);
+                Assert.IsType<RadialGradientBrush>(view.Background);
+                var cardBrush = Assert.IsType<SolidColorBrush>(Application.Current.FindResource("CardSurfaceBrush"));
+                Assert.All(Descendants(view).OfType<PairedStationPane>(), pane =>
+                    Assert.Equal(cardBrush.Color,
+                        Assert.IsType<SolidColorBrush>(Assert.IsType<Border>(pane.Content).Background).Color));
+                Assert.Same(firstPrompt, first.ActiveContent);
+                Assert.Same(secondPrompt, second.ActiveContent);
+                Assert.Equal(overlays, Descendants(view).OfType<HtmlOperatorOverlay>().ToArray());
+                Assert.Equal(2, Descendants(view).OfType<TextBox>().Count(t => t.IsEnabled
+                    && t.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path == "Input"));
+                var replacement = new MeasurementRow("Spannung", "247", "V", "220 – 240", ResultRating.Fail)
+                    { NumericValue = 247, LowLimit = 220, HighLimit = 240 };
+                first.Measurements[0] = replacement;
+                Assert.Same(replacement, left.DisplayedMeasurement);
+                Assert.Equal("229", right.DisplayedMeasurement!.Value);
+                first.Measurements.Clear();
+                Assert.Null(left.DisplayedMeasurement);
+                Assert.Equal("229", right.DisplayedMeasurement!.Value);
+                first.Measurements.Add(new("Spannung", "230", "V", "220 – 240", ResultRating.Pass)
+                    { NumericValue = 230, LowLimit = 220, HighLimit = 240 });
+                view.UpdateLayout(); Sta.Flush(dispatcher);
+                var bitmap = new RenderTargetBitmap(1200, 700, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(view);
+                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                var directory = Path.Combine(Directory.GetParent(output)!.FullName, "coverage", "ci", "aura");
+                Directory.CreateDirectory(directory);
+                using var stream = File.Create(Path.Combine(directory, "06-aura-zwei-pruefplaetze.png"));
+                encoder.Save(stream);
+            }
+            finally
+            {
+                resources.Remove(aura);
+                AuraState.Current.SetActive(false);
+                Sta.Flush(dispatcher);
+            }
             Assert.Same(firstPrompt, first.ActiveContent);
             Assert.Same(secondPrompt, second.ActiveContent);
             Assert.Equal(overlays, Descendants(view).OfType<HtmlOperatorOverlay>().ToArray());
-            Assert.Equal(2, Descendants(view).OfType<TextBox>().Count(t => t.IsEnabled
-                && t.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path == "Input"));
-            var replacement = new MeasurementRow("Spannung", "247", "V", "220 – 240", ResultRating.Fail)
-                { NumericValue = 247, LowLimit = 220, HighLimit = 240 };
-            first.Measurements[0] = replacement;
-            Assert.Same(replacement, left.DisplayedMeasurement);
-            Assert.Equal("229", right.DisplayedMeasurement!.Value);
-            first.Measurements.Clear();
-            Assert.Null(left.DisplayedMeasurement);
-            Assert.Equal("229", right.DisplayedMeasurement!.Value);
-            first.Measurements.Add(new("Spannung", "230", "V", "220 – 240", ResultRating.Pass)
-                { NumericValue = 230, LowLimit = 220, HighLimit = 240 });
-            view.UpdateLayout(); Sta.Flush(dispatcher);
-            var bitmap = new RenderTargetBitmap(1200, 700, 96, 96, PixelFormats.Pbgra32);
-            bitmap.Render(view);
-            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            var directory = Path.Combine(Directory.GetParent(output)!.FullName, "coverage", "ci", "aura");
-            Directory.CreateDirectory(directory);
-            using var stream = File.Create(Path.Combine(directory, "06-aura-zwei-pruefplaetze.png"));
-            encoder.Save(stream);
         }
-        finally
-        {
-            resources.Remove(aura);
-            AuraState.Current.SetActive(false);
-            Sta.Flush(dispatcher);
-        }
-        Assert.Same(firstPrompt, first.ActiveContent);
-        Assert.Same(secondPrompt, second.ActiveContent);
-        Assert.Equal(overlays, Descendants(view).OfType<HtmlOperatorOverlay>().ToArray());
+        finally { host.Close(); Sta.Flush(dispatcher); }
     }
 }
 
