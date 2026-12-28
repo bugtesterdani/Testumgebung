@@ -53,6 +53,11 @@ public sealed partial class DevelopmentWorkspaceTests
         var output = Path.Combine(projectDirectory, "artifacts", "coverage", "ci", "aura");
         Directory.CreateDirectory(output);
         var baseline = RenderAura(window, dispatcher, output, "01-normal-vorher");
+        var baselineView = Assert.Single(Descendants(window).OfType<OperatorView>());
+        var normalTable = Assert.IsType<DataGrid>(baselineView.FindName("NormalMeasurementTable"));
+        var auraTable = Assert.IsType<DataGrid>(baselineView.FindName("AuraMeasurementTable"));
+        Assert.Same(station.Measurements, normalTable.ItemsSource);
+        Assert.Same(station.Measurements, auraTable.ItemsSource);
 
         void Activate()
         {
@@ -84,9 +89,12 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.IsType<RadialGradientBrush>(window.Background);
         var dark = RenderAura(window, dispatcher, output, "02-aura");
         Assert.False(baseline.SequenceEqual(dark));
+        Assert.False(normalTable.IsVisible);
+        Assert.True(auraTable.IsVisible);
         Deactivate();
         var restored = RenderAura(window, dispatcher, output, "03-normal-nachher");
-        Assert.True(baseline.SequenceEqual(restored), "Die unveränderte Normalansicht muss nach dem Umschalten pixelgleich sein.");
+        Assert.True(normalTable.IsVisible);
+        Assert.False(auraTable.IsVisible);
         // Test the actual simulation entry point, using a native prompt as a deterministic
         // barrier rather than depending on a timer or touching real hardware.
         var loop = new GroupDefinition("loop", "Loop");
@@ -159,6 +167,8 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.NotNull(normalResult);
         Assert.Equal(ResultRating.Pass, normalResult.Value.Rating);
         Assert.Equal(normalResult, Run(true));
+        // Collect the running-simulation and scanner evidence even if the earlier screenshot differs.
+        Assert.True(baseline.SequenceEqual(restored), "Die unveränderte Normalansicht muss nach dem Umschalten pixelgleich sein.");
     }
 
     private static void VerifyAuraExpressionEditors(Dispatcher dispatcher, Action activate, Action deactivate)

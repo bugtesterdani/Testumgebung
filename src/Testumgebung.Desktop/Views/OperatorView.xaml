@@ -567,27 +567,53 @@
                     </DockPanel>
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="{Binding HiddenMeasurementsText}" Margin="0,0,0,4"
                                Visibility="{Binding HiddenMeasurementsText, Converter={StaticResource NullVis}}" />
-                    <DataGrid ItemsSource="{Binding Measurements}" IsReadOnly="True" BorderThickness="0">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Binding="{Binding Name}" Width="2*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Name}" /></DataGridTextColumn.Header></DataGridTextColumn>
-                            <DataGridTextColumn Binding="{Binding Value}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Value}" /></DataGridTextColumn.Header></DataGridTextColumn>
-                            <DataGridTextColumn Binding="{Binding Unit}" Width="60" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Unit}" /></DataGridTextColumn.Header></DataGridTextColumn>
-                            <DataGridTextColumn Binding="{Binding Limits}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Limits}" /></DataGridTextColumn.Header></DataGridTextColumn>
-                            <DataGridTemplateColumn Width="90"><DataGridTemplateColumn.Header><TextBlock Text="{DynamicResource Operator_Result}" /></DataGridTemplateColumn.Header>
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Width="20"
-                                                       Text="{Binding Rating, Converter={StaticResource RatingGlyph}}"
-                                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
-                                            <TextBlock FontWeight="SemiBold" Text="{Binding Rating, Converter={StaticResource RatingText}}"
-                                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <!-- Keep the ordinary table's own realized column widths while Aura uses a different
+                         viewport. Both read the very same measurement collection; the filter above
+                         remains a single native control. The ordinary table is not arranged at Aura width. -->
+                    <Grid>
+                        <DataGrid x:Name="NormalMeasurementTable" Visibility="{DynamicResource NormalOnlyVisibility}" ItemsSource="{Binding Measurements}" IsReadOnly="True" BorderThickness="0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Binding="{Binding Name}" Width="2*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Name}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Value}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Value}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Unit}" Width="60" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Unit}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Limits}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Limits}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTemplateColumn Width="90"><DataGridTemplateColumn.Header><TextBlock Text="{DynamicResource Operator_Result}" /></DataGridTemplateColumn.Header>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Icon}" FontSize="14" Width="20"
+                                                           Text="{Binding Rating, Converter={StaticResource RatingGlyph}}"
+                                                           Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding Rating, Converter={StaticResource RatingText}}"
+                                                           Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <DataGrid x:Name="AuraMeasurementTable" Visibility="{DynamicResource AuraOnlyVisibility}" ItemsSource="{Binding Measurements}" IsReadOnly="True" BorderThickness="0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Binding="{Binding Name}" Width="2*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Name}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Value}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Value}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Unit}" Width="60" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Unit}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Limits}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Limits}" /></DataGridTextColumn.Header></DataGridTextColumn>
+                                <DataGridTemplateColumn Width="90"><DataGridTemplateColumn.Header><TextBlock Text="{DynamicResource Operator_Result}" /></DataGridTemplateColumn.Header>
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Style="{StaticResource Icon}" FontSize="14" Width="20"
+                                                           Text="{Binding Rating, Converter={StaticResource RatingGlyph}}"
+                                                           Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
+                                                <TextBlock FontWeight="SemiBold" Text="{Binding Rating, Converter={StaticResource RatingText}}"
+                                                           Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
                 </DockPanel>
             </Border>
         </DockPanel>
