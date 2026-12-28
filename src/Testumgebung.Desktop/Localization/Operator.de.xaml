@@ -47,4 +47,8 @@
     <sys:String x:Key="Operator_Parameters" xml:space="preserve">Prüfparameter: </sys:String>
     <sys:String x:Key="Operator_Completed" xml:space="preserve">Geprüft in dieser Auswahl: </sys:String>
     <sys:String x:Key="Operator_LastDut" xml:space="preserve">Letzter Prüfling: </sys:String>
+    <sys:String x:Key="Operator_NoMeasurement">Noch kein Messwert</sys:String>
+    <sys:String x:Key="Operator_AuraSteps">Schritte</sys:String>
+    <sys:String x:Key="Operator_AuraDetails">Messdetails</sys:String>
+    <sys:String x:Key="Operator_AuraLog">Protokoll</sys:String>
 </ResourceDictionary>

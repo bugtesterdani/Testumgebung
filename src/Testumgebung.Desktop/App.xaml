@@ -12,6 +12,7 @@
             <conv:RatingToBrushConverter x:Key="RatingBrush" />
             <conv:RatingToTextConverter x:Key="RatingText" />
             <conv:RatingToGlyphConverter x:Key="RatingGlyph" />
+            <conv:AuraRatingTextConverter x:Key="AuraRatingText" />
             <conv:StatusKindToBrushConverter x:Key="StatusBrush" />
             <conv:ItemStateToGlyphConverter x:Key="StateGlyph" />
             <conv:ItemStateToBrushConverter x:Key="StateBrush" />

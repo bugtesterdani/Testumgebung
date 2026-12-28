@@ -1,0 +1,47 @@
+<UserControl x:Class="Testumgebung.Desktop.Views.AuraMeasurementHero"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes"
+             xmlns:views="clr-namespace:Testumgebung.Desktop.Views"
+             Focusable="False">
+    <Grid>
+        <ContentControl x:Name="Readout" Focusable="False" HorizontalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+                <DataTemplate>
+                    <StackPanel HorizontalAlignment="Stretch" Margin="8,4,8,4">
+                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center"
+                                   FontSize="15" HorizontalAlignment="Center"/>
+                        <Viewbox StretchDirection="DownOnly" Stretch="Uniform" MaxHeight="108" HorizontalAlignment="Center" Margin="0,3">
+                            <TextBlock Text="{Binding Value}" FontSize="132" FontWeight="Light" Foreground="{DynamicResource TextBrush}"
+                                       AutomationProperties.Name="{Binding Name}"/>
+                        </Viewbox>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,3">
+                            <TextBlock Text="{Binding Unit}" FontSize="20" Foreground="{DynamicResource MutedBrush}" Margin="0,0,10,0"/>
+                            <TextBlock Style="{StaticResource Icon}" FontSize="18" VerticalAlignment="Center" Margin="0,0,6,0"
+                                       Text="{Binding Rating, Converter={StaticResource RatingGlyph}}"
+                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}"/>
+                            <TextBlock Text="{Binding Rating, Converter={StaticResource RatingText}}" FontSize="20"
+                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}"/>
+                        </StackPanel>
+                        <views:AuraLimitBand Measurement="{Binding}" Height="18" Margin="12,0"/>
+                        <TextBlock Text="{Binding Limits}" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}"
+                                   TextWrapping="Wrap" FontSize="13" AutomationProperties.Name="{DynamicResource Operator_Limits}"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ContentControl.ContentTemplate>
+        </ContentControl>
+        <TextBlock Text="{DynamicResource Operator_NoMeasurement}" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center"
+                   VerticalAlignment="Center" Margin="8" TextWrapping="Wrap">
+            <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Content, ElementName=Readout}" Value="{x:Null}">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </TextBlock.Style>
+        </TextBlock>
+    </Grid>
+</UserControl>

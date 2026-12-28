@@ -352,4 +352,17 @@
             </Trigger>
         </Style.Triggers>
     </Style>
+
+    <!-- Werkerlayout: Normalwerte entsprechen exakt dem bisherigen Layout. -->
+    <GridLength x:Key="OperatorOverviewWidth">0</GridLength>
+    <GridLength x:Key="OperatorOverviewGap">0</GridLength>
+    <GridLength x:Key="OperatorCenterWidth">3*</GridLength>
+    <GridLength x:Key="OperatorRightWidth">2*</GridLength>
+    <GridLength x:Key="OperatorMainGap">0</GridLength>
+    <sys:Double x:Key="OperatorMainMinHeight">0</sys:Double>
+    <sys:Double x:Key="OperatorStepWidth">175</sys:Double>
+    <ScrollBarVisibility x:Key="OperatorPanelScroll">Auto</ScrollBarVisibility>
+    <ScrollBarVisibility x:Key="OperatorInnerScroll">Disabled</ScrollBarVisibility>
+    <Visibility x:Key="NormalOnlyVisibility">Collapsed</Visibility>
+    <ItemsPanelTemplate x:Key="OperatorOverviewPanel"><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
 </ResourceDictionary>

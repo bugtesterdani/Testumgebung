@@ -330,4 +330,17 @@
     <sys:Double x:Key="HeaderPageSize">20</sys:Double>
     <Visibility x:Key="AuraOnlyVisibility">Collapsed</Visibility>
     <SolidColorBrush x:Key="CardSurfaceBrush" Color="#FFFFFF"/>
+
+    <!-- Werkerlayout: Normalwerte entsprechen exakt dem bisherigen Layout. -->
+    <GridLength x:Key="OperatorOverviewWidth">280</GridLength>
+    <GridLength x:Key="OperatorOverviewGap">14</GridLength>
+    <GridLength x:Key="OperatorCenterWidth">*</GridLength>
+    <GridLength x:Key="OperatorRightWidth">470</GridLength>
+    <GridLength x:Key="OperatorMainGap">12</GridLength>
+    <sys:Double x:Key="OperatorMainMinHeight">320</sys:Double>
+    <sys:Double x:Key="OperatorStepWidth">NaN</sys:Double>
+    <ScrollBarVisibility x:Key="OperatorPanelScroll">Disabled</ScrollBarVisibility>
+    <ScrollBarVisibility x:Key="OperatorInnerScroll">Auto</ScrollBarVisibility>
+    <Visibility x:Key="NormalOnlyVisibility">Visible</Visibility>
+    <ItemsPanelTemplate x:Key="OperatorOverviewPanel"><StackPanel Orientation="Vertical"/></ItemsPanelTemplate>
 </ResourceDictionary>

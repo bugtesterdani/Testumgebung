@@ -6,20 +6,61 @@
     <!-- Werkeransicht eines Prüfplatzes (Abbildungen 7, 11, 13) -->
     <Grid DataContext="{Binding SelectedStation}" Margin="16" Visibility="{Binding DataContext.PairedStations.Enabled, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
         <Grid.RowDefinitions>
-            <RowDefinition Height="*" MinHeight="320" />
-            <RowDefinition Height="12" />
-            <RowDefinition Height="250" />
+            <RowDefinition Height="*" MinHeight="{DynamicResource OperatorMainMinHeight}" />
+            <RowDefinition Height="{DynamicResource OperatorMainGap}" />
+            <RowDefinition>
+                <RowDefinition.Style>
+                    <Style TargetType="RowDefinition">
+                        <Setter Property="Height" Value="250"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"><Setter Property="Height" Value="0"/></DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
+                                    <Condition Binding="{Binding ShowProtocol}" Value="True"/>
+                                    <Condition Binding="{Binding IsChecked, ElementName=AuraProtocolToggle}" Value="True"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Height" Value="140"/>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </RowDefinition.Style>
+            </RowDefinition>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="280" />
+            <ColumnDefinition Width="{DynamicResource OperatorOverviewWidth}" />
+            <ColumnDefinition Width="{DynamicResource OperatorOverviewGap}" />
+            <ColumnDefinition Width="{DynamicResource OperatorCenterWidth}" />
             <ColumnDefinition Width="14" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="14" />
-            <ColumnDefinition Width="470" />
+            <ColumnDefinition Width="{DynamicResource OperatorRightWidth}" />
         </Grid.ColumnDefinitions>
 
         <!-- ============================== Ablaufübersicht (Layout des Ablaufs: ein-/ausblendbar, Fortschritt links/oben/unten) -->
-        <Border Style="{StaticResource Card}" Grid.RowSpan="{Binding MainRowSpan}" Visibility="{Binding ShowOverview, Converter={StaticResource BoolVis}}">
+        <Border x:Name="OverviewCard">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Setter Property="Grid.RowSpan" Value="{Binding MainRowSpan}"/>
+                    <Setter Property="Visibility" Value="{Binding ShowOverview, Converter={StaticResource BoolVis}}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                            <Setter Property="Grid.Row" Value="3"/>
+                            <Setter Property="Grid.RowSpan" Value="1"/>
+                            <Setter Property="Grid.ColumnSpan" Value="5"/>
+                            <Setter Property="Margin" Value="0,6,0,0"/>
+                            <Setter Property="Padding" Value="12,4"/>
+                        </DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
+                                <Condition Binding="{Binding IsChecked, ElementName=AuraStepsToggle}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Text="{DynamicResource Operator_Overview}" />
                 <TextBlock DockPanel.Dock="Top" Text="{Binding ProgressText}" FontWeight="SemiBold" Margin="0,0,0,8"
@@ -29,17 +70,19 @@
                              Visibility="{Binding ProgressLeft, Converter={StaticResource BoolVis}}" />
                 <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"
                            Text="{DynamicResource Operator_LoopHint}" />
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl ItemsSource="{Binding Overview}">
+                <ScrollViewer VerticalScrollBarVisibility="{DynamicResource OperatorInnerScroll}"
+                              HorizontalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
+                    <ItemsControl ItemsSource="{Binding Overview}" ItemsPanel="{DynamicResource OperatorOverviewPanel}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border x:Name="Row" CornerRadius="5" Padding="6,7" Margin="0,1">
+                                <Border x:Name="Row" CornerRadius="5" Padding="6,7" Margin="0,1" Width="{DynamicResource OperatorStepWidth}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="34" />
                                             <ColumnDefinition Width="26" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                         <Border Width="26" Height="26" CornerRadius="13" BorderThickness="2"
                                                 BorderBrush="{aura:ThemeBrush State, Converter={StaticResource StateBrush}}">
                                             <TextBlock Style="{StaticResource Icon}" FontSize="12" HorizontalAlignment="Center"
@@ -48,6 +91,13 @@
                                         </Border>
                                         <TextBlock Grid.Column="1" Text="{Binding Number}" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" />
                                         <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Orientation="Horizontal" Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,3,0,0">
+                                            <TextBlock Style="{StaticResource Icon}" FontSize="12" Margin="0,0,4,0"
+                                                       Text="{Binding Rating, Converter={StaticResource RatingGlyph}}"
+                                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}"/>
+                                            <TextBlock FontSize="12" Text="{Binding Rating, Converter={StaticResource RatingText}}"
+                                                       Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}"/>
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                                 <DataTemplate.Triggers>
@@ -63,7 +113,32 @@
         </Border>
 
         <!-- ============================== Aktueller Inhalt -->
-        <DockPanel Grid.Column="{Binding ContentColumn}" Grid.ColumnSpan="{Binding ContentSpan}" Grid.RowSpan="{Binding MainRowSpan}">
+        <ScrollViewer x:Name="WorkScroll" Focusable="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
+            <ScrollViewer.Style>
+                <Style TargetType="ScrollViewer">
+                    <Setter Property="Grid.Column" Value="{Binding ContentColumn}"/>
+                    <Setter Property="Grid.ColumnSpan" Value="{Binding ContentSpan}"/>
+                    <Setter Property="Grid.RowSpan" Value="{Binding MainRowSpan}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                            <Setter Property="Grid.Column" Value="4"/>
+                            <Setter Property="Grid.ColumnSpan" Value="1"/>
+                            <Setter Property="Grid.RowSpan" Value="1"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ScrollViewer.Style>
+        <DockPanel x:Name="WorkPanel">
+            <DockPanel.Style>
+                <Style TargetType="DockPanel">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                            <Setter Property="MinHeight" Value="{Binding ActualHeight, ElementName=WorkScroll}"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DockPanel.Style>
             <views:StartupSafetyPanel DockPanel.Dock="Top"/>
             <views:RunTraceStatusPanel DockPanel.Dock="Top"/>
             <Border DockPanel.Dock="Top" Style="{StaticResource ErrorBox}" Margin="0,0,0,10"
@@ -160,8 +235,16 @@
             </Border>
 
             <!-- Auswahl-/Auftragsablauf: Prüfling erfassen und Prüfauftrag zuordnen (Abbildung „Prüfling erfassen“) -->
-            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="18" DataContext="{Binding Selection}"
+            <Border x:Name="ScanCard" Margin="0,0,0,12" Padding="18" DataContext="{Binding Selection}"
                     Visibility="{Binding ShowPanel, Converter={StaticResource BoolVis}}">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Setter Property="DockPanel.Dock" Value="Top"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"><Setter Property="DockPanel.Dock" Value="Bottom"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <StackPanel>
                     <TextBlock FontSize="26" FontWeight="Bold">
                         <TextBlock.Style>
@@ -190,7 +273,16 @@
                     </TextBlock>
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="190" />
+                            <ColumnDefinition>
+                                <ColumnDefinition.Style>
+                                    <Style TargetType="ColumnDefinition">
+                                        <Setter Property="Width" Value="190"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"><Setter Property="Width" Value="115"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ColumnDefinition.Style>
+                            </ColumnDefinition>
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
@@ -270,7 +362,16 @@
             </Border>
 
             <!-- Werkerinteraktionen -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <ScrollViewer VerticalScrollBarVisibility="{DynamicResource OperatorInnerScroll}">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                                <Setter Property="VerticalContentAlignment" Value="Bottom"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
                 <StackPanel>
                     <Border>
                         <Border.Style>
@@ -351,9 +452,26 @@
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>
+        </ScrollViewer>
 
         <!-- ============================== Bewertung und Messwerte -->
-        <DockPanel Grid.Column="4" Grid.RowSpan="{Binding MainRowSpan}">
+        <ScrollViewer x:Name="MeasurementScroll" Focusable="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
+            <ScrollViewer.Style>
+                <Style TargetType="ScrollViewer">
+                    <Setter Property="Grid.Column" Value="4"/>
+                    <Setter Property="Grid.RowSpan" Value="{Binding MainRowSpan}"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                            <Setter Property="Grid.Column" Value="2"/>
+                            <Setter Property="Grid.RowSpan" Value="1"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ScrollViewer.Style>
+        <DockPanel>
+            <views:AuraMeasurementHero x:Name="MeasurementHero" DockPanel.Dock="Top" Measurements="{Binding Measurements}"
+                                       Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,0,0,10"/>
             <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -364,7 +482,7 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource Caption}" FontSize="13" Text="{DynamicResource Operator_UnitRating}" />
                         <TextBlock x:Name="DutResultSymbol" FontSize="28" FontWeight="Bold" Margin="0,6,0,0"
-                                   Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{Binding DutResultText}">
+                                   Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="{Binding DutResultText}" Visibility="{DynamicResource NormalOnlyVisibility}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Text" Value="-" />
@@ -376,6 +494,17 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
+                        <StackPanel Orientation="Horizontal" Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,6,0,0">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="20" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{Binding DutRating, Converter={StaticResource RatingGlyph}}"/>
+                                        <Style.Triggers><DataTrigger Binding="{Binding DutWerror}" Value="True"><Setter Property="Text" Value="&#xE783;"/></DataTrigger></Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding DutResultText}" FontSize="22" FontWeight="SemiBold"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="2" Style="{StaticResource Card}">
@@ -390,15 +519,41 @@
                 </Border>
             </Grid>
             <!-- Kurven L1–L3 der letzten Aufnahme: Cursor (Klick), Zoom (Aufziehen/Mausrad, Doppelklick = alles), Effektivwerte -->
-            <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="12,10"
-                    Visibility="{Binding HasLiveWaveform, Converter={StaticResource BoolVis}}">
+            <Border DockPanel.Dock="Top" Margin="0,0,0,12" Padding="12,10">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Setter Property="Visibility" Value="{Binding HasLiveWaveform, Converter={StaticResource BoolVis}}"/>
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
+                                    <Condition Binding="{Binding IsChecked, ElementName=AuraDetailsToggle}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Text="{DynamicResource Operator_Curves}" Margin="0,0,0,2" />
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="{Binding LiveWaveformTitle}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
                     <views:WaveformPlot DataContext="{Binding LiveWaveform}" ShowToolbar="False" Height="{Binding PreferredHeight}" />
                 </DockPanel>
             </Border>
-            <Border Style="{StaticResource Card}">
+            <Border x:Name="MeasurementDetails">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
+                                    <Condition Binding="{Binding IsChecked, ElementName=AuraDetailsToggle}" Value="False"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top">
                         <CheckBox DockPanel.Dock="Right" Content="{DynamicResource Operator_ShowAll}" IsChecked="{Binding ShowAllMeasurements}" VerticalAlignment="Center"
@@ -408,6 +563,11 @@
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="{Binding HiddenMeasurementsText}" Margin="0,0,0,4"
                                Visibility="{Binding HiddenMeasurementsText, Converter={StaticResource NullVis}}" />
                     <DataGrid ItemsSource="{Binding Measurements}" IsReadOnly="True" BorderThickness="0">
+                        <DataGrid.Style>
+                            <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                                <Style.Triggers><DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"><Setter Property="MaxHeight" Value="180"/></DataTrigger></Style.Triggers>
+                            </Style>
+                        </DataGrid.Style>
                         <DataGrid.Columns>
                             <DataGridTextColumn Binding="{Binding Name}" Width="2*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Name}" /></DataGridTextColumn.Header></DataGridTextColumn>
                             <DataGridTextColumn Binding="{Binding Value}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Value}" /></DataGridTextColumn.Header></DataGridTextColumn>
@@ -431,15 +591,45 @@
                 </DockPanel>
             </Border>
         </DockPanel>
+        </ScrollViewer>
 
         <!-- ============================== Protokoll -->
-        <Border Grid.Row="2" Grid.ColumnSpan="5" Style="{StaticResource Card}" Padding="14,10"
-                Visibility="{Binding ShowProtocol, Converter={StaticResource BoolVis}}">
+        <Border x:Name="ProtocolCard" Grid.Row="2" Grid.ColumnSpan="5" Padding="14,10">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Setter Property="Visibility" Value="{Binding ShowProtocol, Converter={StaticResource BoolVis}}"/>
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
+                                <Condition Binding="{Binding IsChecked, ElementName=AuraProtocolToggle}" Value="False"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Style="{StaticResource SectionTitle}" Text="{DynamicResource Operator_Log}" />
                 <views:ProtocolGrid />
             </DockPanel>
         </Border>
-        <views:HtmlOperatorOverlay Grid.RowSpan="3" Grid.ColumnSpan="5" Panel.ZIndex="100" />
+        <Border Grid.Row="4" Grid.ColumnSpan="5" Style="{StaticResource Card}" Padding="10,5" Margin="0,6,0,0"
+                Visibility="{DynamicResource AuraOnlyVisibility}">
+            <DockPanel>
+                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <CheckBox x:Name="AuraStepsToggle" Content="{DynamicResource Operator_AuraSteps}" IsChecked="True" Margin="8,0"
+                              Visibility="{Binding ShowOverview, Converter={StaticResource BoolVis}}"/>
+                    <CheckBox x:Name="AuraDetailsToggle" Content="{DynamicResource Operator_AuraDetails}" IsChecked="True" Margin="8,0"/>
+                    <CheckBox x:Name="AuraProtocolToggle" Content="{DynamicResource Operator_AuraLog}" IsChecked="False" Margin="8,0"
+                              Visibility="{Binding ShowProtocol, Converter={StaticResource BoolVis}}"/>
+                </WrapPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource MutedBrush}"/>
+                    <ProgressBar Value="{Binding DutProgress, Mode=OneWay}" Maximum="100" Height="4" Foreground="{DynamicResource PrimaryBrush}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <views:HtmlOperatorOverlay Grid.RowSpan="5" Grid.ColumnSpan="5" Panel.ZIndex="100" />
     </Grid>
 </UserControl>

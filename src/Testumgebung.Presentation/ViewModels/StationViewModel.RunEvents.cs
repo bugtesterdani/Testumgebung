@@ -366,7 +366,12 @@ public sealed partial class StationViewModel
         if (isMeasurement && !sc.Cancelled)
         {
             var name = Last(sc.Path);
-            SetMeasurement(new MeasurementRow(name, value, sc.Unit ?? "", limits, sc.Rating));
+            SetMeasurement(new MeasurementRow(name, value, sc.Unit ?? "", limits, sc.Rating)
+            {
+                NumericValue = sc.Value switch { double number => number, long integer => integer, int integer => integer, _ => null },
+                LowLimit = sc.LowLimit,
+                HighLimit = sc.HighLimit,
+            });
         }
 
         AddProtocol(new ProtocolEntry(sc.Time, isMeasurement ? ProtocolKind.Measure : ProtocolKind.Step, Last(sc.Path), value, sc.Unit ?? "—", limits,

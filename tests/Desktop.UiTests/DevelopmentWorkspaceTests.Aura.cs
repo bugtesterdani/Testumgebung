@@ -90,10 +90,17 @@ public sealed partial class DevelopmentWorkspaceTests
         // Test the actual simulation entry point, using a native prompt as a deterministic
         // barrier rather than depending on a timer or touching real hardware.
         var loop = new GroupDefinition("loop", "Loop");
+        loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Measure, "current", "Strom",
+            new Dictionary<string, string> { ["Ressource"] = "I", ["Einheit"] = "A", ["Untergrenze"] = "1", ["Obergrenze"] = "3" }));
+        loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Measure, "voltage", "Spannung",
+            new Dictionary<string, string> { ["Ressource"] = "U", ["Einheit"] = "V", ["Untergrenze"] = "220", ["Obergrenze"] = "240" }));
         loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Operator, "confirm", "Bestätigen"));
         loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.SetRating, "pass", "Bewertung"));
-        shell.Editor.Load(new TestProject(new TestDefinition("Aura simulation", "1",
-            new GroupDefinition("init", "Init"), loop, new GroupDefinition("end", "End"))));
+        var simulation = new TestProject(new TestDefinition("Aura simulation", "1",
+            new GroupDefinition("init", "Init"), loop, new GroupDefinition("end", "End")));
+        simulation.Simulation.Add(new("I", "current", "A", 2));
+        simulation.Simulation.Add(new("U", "voltage", "V", 230));
+        shell.Editor.Load(simulation);
         shell.Page = ShellPage.Editor;
         shell.Editor.VisualBlocks = true;
         Sta.Flush(dispatcher);
@@ -103,6 +110,7 @@ public sealed partial class DevelopmentWorkspaceTests
         VerifyAuraTabsAndScrollBars(dispatcher);
         Deactivate();
         VerifyAuraExpressionEditors(dispatcher, Activate, Deactivate);
+        VerifyAuraScanLayout(dispatcher, Activate, Deactivate, output);
         shell.Editor.VisualBlocks = false;
         shell.Page = ShellPage.Operator;
         Sta.Flush(dispatcher);
@@ -121,6 +129,7 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.Same(engine, station.Run);
                     Assert.Same(prompt, station.ActiveContent);
                     Assert.True(prompt.IsAwaiting);
+                    VerifyAuraOperatorDashboard(window, dispatcher, station, prompt);
                     RenderAura(window, dispatcher, output, "05-aura-simulation");
                     Deactivate();
                     Assert.Same(engine, station.Run);
