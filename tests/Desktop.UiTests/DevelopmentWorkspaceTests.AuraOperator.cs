@@ -122,15 +122,17 @@ public sealed partial class DevelopmentWorkspaceTests
         // Host the same live paired view before toggling Aura, as the real shell does.
         view.Width = 1200; view.Height = 700;
         view.SetResourceReference(Control.BackgroundProperty, "BackgroundBrush");
-        var host = Sta.ShowHost(view);
+        // CI's physical desktop is narrower than 1200 pixels. Keep the actual logical
+        // 1200×700 layout in a fitted host, avoiding a clipped right-hand pane.
+        var host = Sta.ShowHost(new Viewbox { Child = view, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly });
         try
         {
             host.Width = 1200; host.Height = 700;
             Sta.Flush(dispatcher);
             var overlays = Descendants(view).OfType<HtmlOperatorOverlay>().ToArray();
             Assert.Equal(2, overlays.Length);
-            var firstPrompt = first.ActiveContent;
-            var secondPrompt = second.ActiveContent;
+            var firstPrompt = Assert.IsType<OperatorContentViewModel>(first.ActiveContent);
+            var secondPrompt = Assert.IsType<OperatorContentViewModel>(second.ActiveContent);
             var resources = Application.Current.Resources.MergedDictionaries;
             var aura = new ResourceDictionary { Source = new Uri("/Testumgebung.Desktop;component/Themes/Aura.xaml", UriKind.Relative) };
             resources.Add(aura);
@@ -138,8 +140,9 @@ public sealed partial class DevelopmentWorkspaceTests
             try
             {
                 var size = new Size(1200, 700);
-                view.Width = size.Width; view.Height = size.Height;
-                view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout(); Sta.Flush(dispatcher);
+                host.UpdateLayout(); Sta.Flush(dispatcher);
+                Assert.Equal(size.Width, view.ActualWidth);
+                Assert.Equal(size.Height, view.ActualHeight);
                 var heroes = Descendants(view).OfType<AuraMeasurementHero>().ToArray();
                 Assert.Equal(2, heroes.Length);
                 var left = Assert.Single(heroes, h => ReferenceEquals(h.Measurements, first.Measurements));
@@ -158,6 +161,20 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.Equal(overlays, Descendants(view).OfType<HtmlOperatorOverlay>().ToArray());
                 Assert.Equal(2, Descendants(view).OfType<TextBox>().Count(t => t.IsEnabled
                     && t.GetBindingExpression(TextBox.TextProperty)?.ParentBinding.Path.Path == "Input"));
+                var errorLabel = Assert.Single(Descendants(view).OfType<TextBlock>(), t =>
+                    ReferenceEquals(t.DataContext, firstPrompt)
+                    && t.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path.Path == "Error");
+                Assert.Equal(Visibility.Collapsed, errorLabel.Visibility);
+                firstPrompt.Input = "";
+                firstPrompt.Confirm();
+                Sta.Flush(dispatcher);
+                Assert.True(firstPrompt.IsAwaiting);
+                Assert.False(string.IsNullOrEmpty(firstPrompt.Error));
+                Assert.Equal(Visibility.Visible, errorLabel.Visibility);
+                Assert.Equal(firstPrompt.Error, errorLabel.Text);
+                firstPrompt.Input = "SN-001";
+                Sta.Flush(dispatcher);
+                Assert.Equal(Visibility.Collapsed, errorLabel.Visibility);
                 var replacement = new MeasurementRow("Spannung", "247", "V", "220 – 240", ResultRating.Fail)
                     { NumericValue = 247, LowLimit = 220, HighLimit = 240 };
                 first.Measurements[0] = replacement;

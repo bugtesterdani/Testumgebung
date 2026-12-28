@@ -3,6 +3,31 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:Testumgebung.Desktop.Views"
              xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes">
+    <UserControl.Resources>
+        <!-- Keep all warnings/results, but remove their unused line height in compact Aura panes. -->
+        <Style x:Key="AuraCollapseEmptyText" TargetType="TextBlock">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
+                        <Condition Binding="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource NullVis}}" Value="Collapsed"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="AuraCollapseEmptyError" TargetType="TextBlock" BasedOn="{StaticResource ErrorText}">
+            <Style.Triggers>
+                <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                        <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
+                        <Condition Binding="{Binding Text, RelativeSource={RelativeSource Self}, Converter={StaticResource NullVis}}" Value="Collapsed"/>
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </MultiDataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
     <Border Style="{StaticResource Card}" Margin="6" Padding="12">
         <Grid>
             <ContentControl x:Name="PairedScroll" Focusable="False" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
@@ -55,9 +80,9 @@
                 <WrapPanel><TextBlock Text="Auftrag: "/><TextBlock Text="{Binding CurrentOrder}" FontWeight="Bold" Margin="0,0,18,0"/>
                     <TextBlock Text="Seriennummer: "/><TextBlock Text="{Binding CurrentDutId}" FontWeight="Bold"/></WrapPanel>
                 <TextBlock Text="{Binding Hint}" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,4"/>
-                <TextBlock Text="{Binding ProgramVersionWarning}" TextWrapping="Wrap" Foreground="{DynamicResource WarnBrush}"/>
-                <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding StorageError}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding ProgramVersionWarning}" Style="{StaticResource AuraCollapseEmptyText}" TextWrapping="Wrap" Foreground="{DynamicResource WarnBrush}"/>
+                <TextBlock Text="{Binding Error}" Style="{StaticResource AuraCollapseEmptyError}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding StorageError}" Style="{StaticResource AuraCollapseEmptyError}" TextWrapping="Wrap"/>
                 <DockPanel Margin="0,4" Visibility="{Binding HasReferenceCheck, Converter={StaticResource BoolVis}}">
                     <Button DockPanel.Dock="Right" Content="Referenz prüfen" Command="{Binding StartReferenceCommand}" Style="{StaticResource OutlineButton}" />
                     <TextBox Text="{Binding ReferenceScan, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" AutomationProperties.Name="Referenzkennung"
@@ -122,13 +147,13 @@
                                     <TextBox Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" FontSize="22" IsEnabled="{Binding IsAwaiting}">
                                         <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding ConfirmCommand}"/></TextBox.InputBindings>
                                     </TextBox>
-                                    <TextBlock Text="{Binding RangeText}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="{Binding Unit}"/>
+                                    <TextBlock Text="{Binding RangeText}" Style="{StaticResource AuraCollapseEmptyText}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Unit}" Style="{StaticResource AuraCollapseEmptyText}"/>
                                 </StackPanel>
                                 <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}" IsEnabled="{Binding IsAwaiting}"
                                     Visibility="{Binding IsChoice, Converter={StaticResource BoolVis}}"/>
-                                <TextBlock Text="{Binding AudioError}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding Error}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding AudioError}" Style="{StaticResource AuraCollapseEmptyError}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding Error}" Style="{StaticResource AuraCollapseEmptyError}" TextWrapping="Wrap"/>
                                 <Button Content="{Binding ConfirmText}" Command="{Binding ConfirmCommand}" Style="{StaticResource PrimaryButton}"
                                     Margin="0,8,0,0" HorizontalAlignment="Left" Visibility="{Binding IsAwaiting, Converter={StaticResource BoolVis}}"/>
                             </StackPanel>
