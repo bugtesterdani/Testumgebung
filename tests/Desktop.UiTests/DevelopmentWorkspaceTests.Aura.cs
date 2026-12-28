@@ -3,6 +3,7 @@ using Testumgebung.Desktop.Controls;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -98,6 +99,7 @@ public sealed partial class DevelopmentWorkspaceTests
         Activate();
         RenderAura(window, dispatcher, output, "04-aura-blockansicht");
         VerifyAuraInputControls(dispatcher);
+        VerifyAuraTabsAndScrollBars(dispatcher);
         Deactivate();
         shell.Editor.VisualBlocks = false;
         shell.Page = ShellPage.Operator;
@@ -165,6 +167,75 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Equal("A", combo.SelectedItem);
         }
         finally { host.Close(); Sta.Flush(dispatcher); }
+    }
+
+    private static void VerifyAuraTabsAndScrollBars(Dispatcher dispatcher)
+    {
+        var tabs = new TabControl();
+        var first = new TabItem { Header = "_Protokoll", Content = "A" };
+        var second = new TabItem { Header = "_Debug", Content = "B" };
+        tabs.Items.Add(first); tabs.Items.Add(second);
+        tabs.SelectedIndex = 0;
+        var vertical = new ScrollBar { Orientation = Orientation.Vertical, Height = 90, Maximum = 100, ViewportSize = 10, Value = 50 };
+        var horizontal = new ScrollBar { Orientation = Orientation.Horizontal, Width = 90, Maximum = 100, ViewportSize = 10, Value = 50 };
+        var viewer = new ScrollViewer
+        {
+            Width = 100, Height = 80, Content = new Border { Width = 300, Height = 300 },
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Visible,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Visible,
+        };
+        var panel = new StackPanel();
+        panel.Children.Add(tabs); panel.Children.Add(vertical); panel.Children.Add(horizontal); panel.Children.Add(viewer);
+        var host = Sta.ShowHost(panel);
+        try
+        {
+            Sta.Flush(dispatcher);
+            Assert.Equal("A", tabs.SelectedContent);
+            var active = Assert.IsType<Border>(first.Template.FindName("HeaderBorder", first));
+            Assert.Equal(Color.FromRgb(29, 63, 73), ((SolidColorBrush)active.Background).Color);
+            tabs.SelectedIndex = 1;
+            Sta.Flush(dispatcher);
+            Assert.Equal("B", tabs.SelectedContent);
+            Assert.Equal(Color.FromRgb(29, 63, 73), ((SolidColorBrush)Assert.IsType<Border>(
+                second.Template.FindName("HeaderBorder", second)).Background).Color);
+
+            VerifyAuraTrack(vertical, ScrollBar.PageUpCommand, ScrollBar.PageDownCommand, true);
+            VerifyAuraTrack(horizontal, ScrollBar.PageLeftCommand, ScrollBar.PageRightCommand, false);
+
+            viewer.ApplyTemplate();
+            var attachedVertical = Assert.IsType<ScrollBar>(viewer.Template.FindName("PART_VerticalScrollBar", viewer));
+            var attachedHorizontal = Assert.IsType<ScrollBar>(viewer.Template.FindName("PART_HorizontalScrollBar", viewer));
+            attachedVertical.ApplyTemplate(); attachedHorizontal.ApplyTemplate();
+            Assert.IsType<Track>(attachedVertical.Template.FindName("PART_Track", attachedVertical));
+            Assert.IsType<Track>(attachedHorizontal.Template.FindName("PART_Track", attachedHorizontal));
+            viewer.ScrollToVerticalOffset(40);
+            viewer.ScrollToHorizontalOffset(30);
+            Sta.Flush(dispatcher);
+            Assert.Equal(40, viewer.VerticalOffset);
+            Assert.Equal(30, viewer.HorizontalOffset);
+            Assert.Equal(viewer.VerticalOffset, attachedVertical.Value);
+            Assert.Equal(viewer.HorizontalOffset, attachedHorizontal.Value);
+        }
+        finally { host.Close(); Sta.Flush(dispatcher); }
+    }
+
+    private static void VerifyAuraTrack(ScrollBar bar, RoutedCommand decrease, RoutedCommand increase, bool reversed)
+    {
+        bar.ApplyTemplate();
+        var track = Assert.IsType<Track>(bar.Template.FindName("PART_Track", bar));
+        Assert.Equal(bar.Orientation, track.Orientation);
+        Assert.Equal(reversed, track.IsDirectionReversed);
+        Assert.Same(decrease, track.DecreaseRepeatButton.Command);
+        Assert.Same(increase, track.IncreaseRepeatButton.Command);
+        Assert.Equal(Color.FromRgb(8, 10, 20), ((SolidColorBrush)bar.Background).Color);
+        Assert.Equal(bar.Value, track.Value);
+        bar.Value = 75;
+        Assert.Equal(75, track.Value);
+        bar.LargeChange = 10;
+        increase.Execute(null, bar);
+        Assert.Equal(85, bar.Value);
+        decrease.Execute(null, bar);
+        Assert.Equal(75, bar.Value);
     }
 
     private static byte[] RenderAura(MainWindow window, Dispatcher dispatcher, string output, string fileName)
