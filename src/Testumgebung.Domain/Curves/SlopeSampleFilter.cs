@@ -32,9 +32,9 @@ internal sealed class SlopeSampleFilter(SlopeLimits limits)
     }
 
     public bool Observe(int first, int last, double value, IReadOnlyList<double> times,
-        IReadOnlyList<double> values, int slopeIndex, bool touchAllowed)
+        IReadOnlyList<double> values, int slopeIndex, bool touchAllowed, int evaluationStart = 0)
     {
-        var reason = Reason(value, touchAllowed, times[last] - times[0]);
+        var reason = Reason(value, touchAllowed, times[last] - times[evaluationStart]);
         _pendingStart = reason == SlopeSuppressionReason.BelowThreshold ? first : null;
         if (reason == SlopeSuppressionReason.BelowThreshold) CollectedCount++;
         if (reason != SlopeSuppressionReason.None)

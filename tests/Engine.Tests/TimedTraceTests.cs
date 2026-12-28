@@ -241,6 +241,40 @@ public sealed class TimedTraceTests
         }
     }
 
+    [Fact]
+    public async Task Timed_trigger_waits_past_original_duration_then_measures_full_window()
+    {
+        var meter = new Meter(0, 0, 0, 0, 0, 0, 5, 5.2, 5.4, 5.5, 5.6);
+        var clock = new VirtualClock(); var start = clock.Now;
+        var definition = Test(Group("loop").Add(Capture(("Quelle", "Geräte"), ("Ressourcen", "U"),
+            (TraceBlocks.EvaluationParameter, TraceBlocks.PairSlope), ("SteigungMin", "-1.5"), ("SteigungMax", "1.5"),
+            (TraceBlocks.SlopeStartParameter, "5"))));
+        var run = new TestRun(definition, new TestRunOptions { Clock = clock,
+            Hardware = new Testumgebung.Hardware.HardwareRegistry().Bind("U", meter, "u") });
+        Assert.Equal(ResultRating.Pass, (await run.RunAsync().Within()).Rating);
+        Assert.Equal(11, meter.Calls);
+        Assert.Equal(5d, (clock.Now - start).TotalSeconds);
+        var data = Assert.IsType<WaveformSet>(Assert.Single(run.Steps("capture")).Value);
+        Assert.Equal(11, data.Recording!.RawChannels[0].Count);
+        Assert.Equal(3d, EnvelopeTraceMetadata.Decode(data.Channels[0].Quality)!.EvaluationStartTime);
+        Assert.Equal(new double[] { 3.5, 4, 4.5, 5 }, data.Channels[0].Times);
+    }
+
+    [Fact]
+    public async Task Abort_while_waiting_for_start_trigger_is_not_a_pass()
+    {
+        var dut = Group("dut").Var("Kennung", VarType.String, "SN-TRIGGER-ABORT"); dut.IsDutRun = true;
+        dut.Add(Capture((TraceBlocks.EvaluationParameter, TraceBlocks.PairSlope), ("SteigungMin", "-1.5"),
+            ("SteigungMax", "1.5"), (TraceBlocks.SlopeStartParameter, "6")));
+        var clock = new VirtualClock(autoAdvance: false); var run = new TestRun(Test(Group("loop").Add(dut)), new TestRunOptions { Clock = clock });
+        var preview = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        run.EventRaised += e => { if (e is TraceUpdated) preview.TrySetResult(); };
+        var running = run.RunAsync(); await preview.Task.Within(); run.RequestAbort();
+        var status = await running.Within();
+        Assert.True(status.OperatorAbort); Assert.NotEqual(ResultRating.Pass, status.Rating);
+        Assert.Contains(run.Events.OfType<StepCompleted>(), step => step.Value is WaveformSet { Recording: not null });
+    }
+
     private sealed class Meter(params double[] readings) : IHardwareAdapter
     {
         public int Calls { get; private set; }

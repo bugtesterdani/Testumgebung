@@ -60,7 +60,7 @@ public sealed record SimulatedOutput(string Name, string Channel, string Unit, d
 public sealed class ProjectSerializer(BlockCatalog catalog)
 {
     public const string FormatName = "testumgebung.projekt";
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -81,7 +81,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         var dto = new ProjectDto
         {
             Format = FormatName,
-            FormatVersion = FormatVersion,
+            FormatVersion = RequiresSlopeStartFormat(def) ? FormatVersion : 1,
             Name = def.Name,
             Version = def.Version,
             PythonEnvironmentId = def.PythonEnvironmentId,
@@ -167,6 +167,9 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         }
     }
 
+    private static bool RequiresSlopeStartFormat(TestDefinition definition)
+        => definition.AllNodes().OfType<StepDefinition>().Any(TraceBlocks.UsesSlopeStart);
+
     private TestProject ReadProject(string json, string? nameOverride)
     {
         ProjectDto? dto;
@@ -186,6 +189,8 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         def.PythonEnvironmentId = dto.PythonEnvironmentId;
         foreach (var variableDto in dto.Variables ?? []) def.Root.Variables.Add(FromDto(variableDto, "Hauptablauf"));
         ReadLibraries(dto, def);
+        if (dto.FormatVersion < 2 && RequiresSlopeStartFormat(def))
+            throw new ProjectFormatException("Aktive Startmesswerte benötigen Projektformat 2.");
         ReadOperatorViews(dto, def);
         var project = new TestProject(def) { Description = dto.Description };
         ReadLimitSets(dto.LimitSets, project);
@@ -423,6 +428,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             Block = step.BlockType,
             OperatorView = string.IsNullOrEmpty(step.OperatorView) ? null : step.OperatorView,
             Parameters = step.Parameters.Where(parameter => parameter.Key != StepLimitOptions.Parameter || !string.IsNullOrEmpty(parameter.Value))
+                .Where(parameter => parameter.Key != TraceBlocks.SlopeStartParameter || !string.IsNullOrEmpty(parameter.Value))
                 .Where(parameter => step.BlockType != TraceBlocks.Point
                 || parameter.Key != TraceBlocks.AfterEndCallParameter || parameter.Value != TraceBlocks.AfterEndAutomatic)
                 .ToDictionary(parameter => parameter.Key, parameter => parameter.Value),
