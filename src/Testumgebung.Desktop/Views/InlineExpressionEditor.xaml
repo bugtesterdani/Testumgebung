@@ -1,11 +1,12 @@
 <UserControl x:Class="Testumgebung.Desktop.Views.InlineExpressionEditor"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes"
  xmlns:vm="clr-namespace:Testumgebung.Presentation.ViewModels;assembly=Testumgebung.Presentation">
  <UserControl.Resources>
  <Style TargetType="Button" BasedOn="{StaticResource ToolButton}"/>
         <DataTemplate DataType="{x:Type vm:VisualExpressionNode}">
-            <Border Background="{Binding Color}" CornerRadius="12" Padding="8" Margin="4" MinWidth="110"
+            <Border Background="{aura:ThemeBrush Color}" CornerRadius="12" Padding="8" Margin="4" MinWidth="110"
                     AllowDrop="True" DragOver="OnBlockDragOver" Drop="OnBlockDrop">
                 <Border.Style>
                     <Style TargetType="Border">

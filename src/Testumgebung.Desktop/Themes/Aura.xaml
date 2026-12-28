@@ -65,6 +65,12 @@
     <SolidColorBrush x:Key="AuraToneFBFCFE" Color="#111426" />
     <SolidColorBrush x:Key="AuraToneFF8C00" Color="#FF6B7C" />
     <SolidColorBrush x:Key="AuraToneFFFFFF" Color="#111426" />
+    <!-- Expression nodes (empty, text, boolean, variable and numeric/operator). -->
+    <SolidColorBrush x:Key="BlockEEF2F7" Color="#263540" />
+    <SolidColorBrush x:Key="BlockF1E3FF" Color="#372A52" />
+    <SolidColorBrush x:Key="BlockD7F3D9" Color="#213B31" />
+    <SolidColorBrush x:Key="BlockFFE3B8" Color="#443721" />
+    <SolidColorBrush x:Key="BlockD8EBFF" Color="#203B50" />
     <SolidColorBrush x:Key="BlockD3F0DC" Color="#213B31" />
     <SolidColorBrush x:Key="BlockD4EAFB" Color="#203B50" />
     <SolidColorBrush x:Key="BlockDCE7F8" Color="#243853" />

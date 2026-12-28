@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Testumgebung.Contracts;
 using Testumgebung.Desktop.Themes;
+using Testumgebung.Desktop.Views;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine.Blocks;
 using Testumgebung.Persistence;
@@ -101,6 +102,7 @@ public sealed partial class DevelopmentWorkspaceTests
         VerifyAuraInputControls(dispatcher);
         VerifyAuraTabsAndScrollBars(dispatcher);
         Deactivate();
+        VerifyAuraExpressionEditors(dispatcher, Activate, Deactivate);
         shell.Editor.VisualBlocks = false;
         shell.Page = ShellPage.Operator;
         Sta.Flush(dispatcher);
@@ -141,6 +143,91 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.NotNull(normalResult);
         Assert.Equal(ResultRating.Pass, normalResult.Value.Rating);
         Assert.Equal(normalResult, Run(true));
+    }
+
+    private static void VerifyAuraExpressionEditors(Dispatcher dispatcher, Action activate, Action deactivate)
+    {
+        // Use the real templates, including their transparent label button, not just
+        // the palette dictionary. Both existing editors must update without recreation.
+        var cases = new (string Source, VisualExpressionKind Kind, string Light, string Dark)[]
+        {
+            ("", VisualExpressionKind.Empty, "#EEF2F7", "#263540"),
+            ("\"abc\"", VisualExpressionKind.Text, "#F1E3FF", "#372A52"),
+            ("true", VisualExpressionKind.Boolean, "#D7F3D9", "#213B31"),
+            ("X", VisualExpressionKind.Variable, "#FFE3B8", "#443721"),
+            ("1", VisualExpressionKind.Number, "#D8EBFF", "#203B50"),
+            ("1 < 2", VisualExpressionKind.Binary, "#D7F3D9", "#213B31"),
+        };
+        foreach (var item in cases)
+        {
+            var model = new ExpressionBuilderViewModel(item.Source, [new ExpressionVariable("X", VarType.Int, "Test")]);
+            Assert.Equal(item.Kind, model.Root.Kind);
+            Assert.Equal(item.Light, model.Root.Color);
+            var inline = new InlineExpressionEditor(model, () => item.Source, _ => { }, () => true, () => { });
+            var host = Sta.ShowHost(inline);
+            host.Width = 960; host.Height = 700;
+            var dialog = new ExpressionBuilderWindow(model, () => item.Source, _ => { }, "Ausdruck")
+            {
+                WindowStartupLocation = WindowStartupLocation.Manual, Left = -10000, Top = -10000,
+                ShowActivated = false, ShowInTaskbar = false,
+            };
+            try
+            {
+                dialog.Show();
+                Sta.Flush(dispatcher);
+                var elements = new FrameworkElement[] { inline, dialog };
+                var normal = elements.Select(view => ExpressionBlockColors(view, model.Root)).ToArray();
+                var light = (Color)ColorConverter.ConvertFromString(item.Light);
+                var dark = (Color)ColorConverter.ConvertFromString(item.Dark);
+                foreach (var colors in normal) Assert.Equal(light, colors.Background);
+                activate();
+                Sta.Flush(dispatcher);
+                foreach (var view in elements)
+                {
+                    Assert.Same(model, view.DataContext);
+                    var colors = ExpressionBlockColors(view, model.Root);
+                    Assert.Equal(dark, colors.Background);
+                    Assert.True(AuraContrast(colors.Label, colors.Background) >= 4.5, "Blockname hat zu geringen Kontrast.");
+                    Assert.True(AuraContrast(colors.Type, colors.Background) >= 4.5, "Blocktyp hat zu geringen Kontrast.");
+                }
+                deactivate();
+                Sta.Flush(dispatcher);
+                for (var i = 0; i < elements.Length; i++)
+                    Assert.Equal(normal[i], ExpressionBlockColors(elements[i], model.Root));
+            }
+            finally
+            {
+                if (AuraState.Current.IsActive) deactivate();
+                dialog.Close(); host.Close(); Sta.Flush(dispatcher);
+            }
+        }
+    }
+
+    private static (Color Background, Color Label, Color Type) ExpressionBlockColors(FrameworkElement view, VisualExpressionNode node)
+    {
+        view.UpdateLayout();
+        var block = Assert.Single(Descendants(view).OfType<Border>().Where(b => b.ReadLocalValue(UIElement.AllowDropProperty) is true && ReferenceEquals(b.DataContext, node)));
+        var header = Assert.IsType<DockPanel>(Assert.IsType<StackPanel>(block.Child).Children[0]);
+        var label = Assert.Single(header.Children.OfType<Button>());
+        var type = Assert.Single(header.Children.OfType<TextBlock>());
+        Assert.Equal(node.Label, label.Content);
+        Assert.Equal(node.TypeText, type.Text);
+        Assert.Equal(Colors.Transparent, Assert.IsType<SolidColorBrush>(label.Background).Color);
+        return (Assert.IsType<SolidColorBrush>(block.Background).Color,
+            Assert.IsType<SolidColorBrush>(label.Foreground).Color,
+            Assert.IsType<SolidColorBrush>(type.Foreground).Color);
+    }
+
+    private static double AuraContrast(Color a, Color b)
+    {
+        static double Linear(byte value)
+        {
+            var part = value / 255.0;
+            return part <= 0.04045 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+        }
+        static double Luminance(Color color) => 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+        var first = Luminance(a); var second = Luminance(b);
+        return (Math.Max(first, second) + 0.05) / (Math.Min(first, second) + 0.05);
     }
 
     private static void VerifyAuraInputControls(Dispatcher dispatcher)
