@@ -5,8 +5,17 @@
              xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes">
     <Border Style="{StaticResource Card}" Margin="6" Padding="12">
         <Grid>
-            <ScrollViewer x:Name="PairedScroll" Focusable="False" Template="{StaticResource OperatorScrollHostTemplate}" SnapsToDevicePixels="False" UseLayoutRounding="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
+            <ContentControl x:Name="PairedScroll" Focusable="False" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="Template" Value="{StaticResource OperatorNormalContentTemplate}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                                <Setter Property="Template" Value="{StaticResource OperatorAuraContentTemplate}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
             <Grid>
                 <Grid.Style>
                     <Style TargetType="Grid">
@@ -149,7 +158,7 @@
                 <views:ProtocolGrid/>
             </DockPanel>
             </Grid>
-            </ScrollViewer>
+            </ContentControl>
             <views:HtmlOperatorOverlay Panel.ZIndex="100" />
         </Grid>
     </Border>

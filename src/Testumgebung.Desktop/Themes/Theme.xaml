@@ -331,8 +331,9 @@
     <Visibility x:Key="AuraOnlyVisibility">Collapsed</Visibility>
     <SolidColorBrush x:Key="CardSurfaceBrush" Color="#FFFFFF"/>
 
-    <!-- Stable vertical scroll host: no system template pixel snapping, no template
-         swap when switching Aura, and no new native control/renderer instances. -->
+    <!-- Aura-only scroll host. The Normal content presenter gives its child the
+         same unrounded layout slot as the original Grid/DockPanel. The content
+         element stays the logical child of the host when the template changes. -->
     <ControlTemplate x:Key="OperatorScrollHostTemplate" TargetType="ScrollViewer">
         <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="False">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -344,6 +345,16 @@
                        Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
                        Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
         </Grid>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="OperatorNormalContentTemplate" TargetType="ContentControl">
+        <ContentPresenter ContentSource="Content" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+    </ControlTemplate>
+    <ControlTemplate x:Key="OperatorAuraContentTemplate" TargetType="ContentControl">
+        <ScrollViewer Focusable="False" IsTabStop="False" Template="{StaticResource OperatorScrollHostTemplate}"
+                      Padding="0" BorderThickness="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ContentPresenter ContentSource="Content" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+        </ScrollViewer>
     </ControlTemplate>
 
     <!-- Werkerlayout: Normalwerte entsprechen exakt dem bisherigen Layout. -->

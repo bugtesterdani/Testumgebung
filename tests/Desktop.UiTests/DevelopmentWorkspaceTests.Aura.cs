@@ -125,13 +125,20 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.NotNull(engine);
                 if (toggle)
                 {
+                    var operatorView = Assert.Single(Descendants(window).OfType<OperatorView>());
+                    var confirmButton = Assert.Single(Descendants(operatorView).OfType<Button>(), b => ReferenceEquals(b.Command, prompt.ConfirmCommand));
+                    var htmlOverlay = Assert.Single(Descendants(operatorView).OfType<HtmlOperatorOverlay>());
                     Activate();
+                    Assert.Same(confirmButton, Assert.Single(Descendants(operatorView).OfType<Button>(), b => ReferenceEquals(b.Command, prompt.ConfirmCommand)));
+                    Assert.Same(htmlOverlay, Assert.Single(Descendants(operatorView).OfType<HtmlOperatorOverlay>()));
                     Assert.Same(engine, station.Run);
                     Assert.Same(prompt, station.ActiveContent);
                     Assert.True(prompt.IsAwaiting);
                     VerifyAuraOperatorDashboard(window, dispatcher, station, prompt);
                     RenderAura(window, dispatcher, output, "05-aura-simulation");
                     Deactivate();
+                    Assert.Same(confirmButton, Assert.Single(Descendants(operatorView).OfType<Button>(), b => ReferenceEquals(b.Command, prompt.ConfirmCommand)));
+                    Assert.Same(htmlOverlay, Assert.Single(Descendants(operatorView).OfType<HtmlOperatorOverlay>()));
                     Assert.Same(engine, station.Run);
                     Assert.Same(prompt, station.ActiveContent);
                     Assert.True(prompt.IsAwaiting);

@@ -113,22 +113,23 @@
         </Border>
 
         <!-- ============================== Aktueller Inhalt -->
-        <ScrollViewer x:Name="WorkScroll" Focusable="False" Template="{StaticResource OperatorScrollHostTemplate}" SnapsToDevicePixels="False" UseLayoutRounding="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
-                      VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
-            <ScrollViewer.Style>
-                <Style TargetType="ScrollViewer">
+        <ContentControl x:Name="WorkScroll" Focusable="False" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <ContentControl.Style>
+                <Style TargetType="ContentControl">
+                    <Setter Property="Template" Value="{StaticResource OperatorNormalContentTemplate}"/>
                     <Setter Property="Grid.Column" Value="{Binding ContentColumn}"/>
                     <Setter Property="Grid.ColumnSpan" Value="{Binding ContentSpan}"/>
                     <Setter Property="Grid.RowSpan" Value="{Binding MainRowSpan}"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                            <Setter Property="Template" Value="{StaticResource OperatorAuraContentTemplate}"/>
                             <Setter Property="Grid.Column" Value="4"/>
                             <Setter Property="Grid.ColumnSpan" Value="1"/>
                             <Setter Property="Grid.RowSpan" Value="1"/>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
-            </ScrollViewer.Style>
+            </ContentControl.Style>
         <DockPanel x:Name="WorkPanel">
             <DockPanel.Style>
                 <Style TargetType="DockPanel">
@@ -452,23 +453,24 @@
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>
-        </ScrollViewer>
+        </ContentControl>
 
         <!-- ============================== Bewertung und Messwerte -->
-        <ScrollViewer x:Name="MeasurementScroll" Focusable="False" Template="{StaticResource OperatorScrollHostTemplate}" SnapsToDevicePixels="False" UseLayoutRounding="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
-                      VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
-            <ScrollViewer.Style>
-                <Style TargetType="ScrollViewer">
+        <ContentControl x:Name="MeasurementScroll" Focusable="False" IsTabStop="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <ContentControl.Style>
+                <Style TargetType="ContentControl">
+                    <Setter Property="Template" Value="{StaticResource OperatorNormalContentTemplate}"/>
                     <Setter Property="Grid.Column" Value="4"/>
                     <Setter Property="Grid.RowSpan" Value="{Binding MainRowSpan}"/>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                            <Setter Property="Template" Value="{StaticResource OperatorAuraContentTemplate}"/>
                             <Setter Property="Grid.Column" Value="2"/>
                             <Setter Property="Grid.RowSpan" Value="1"/>
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
-            </ScrollViewer.Style>
+            </ContentControl.Style>
         <DockPanel>
             <views:AuraMeasurementHero x:Name="MeasurementHero" DockPanel.Dock="Top" Measurements="{Binding Measurements}"
                                        Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,0,0,10"/>
@@ -544,6 +546,9 @@
                 <Border.Style>
                     <Style TargetType="Border" BasedOn="{StaticResource Card}">
                         <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                                <Setter Property="MaxHeight" Value="250"/>
+                            </DataTrigger>
                             <MultiDataTrigger>
                                 <MultiDataTrigger.Conditions>
                                     <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"/>
@@ -563,11 +568,6 @@
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Caption}" Text="{Binding HiddenMeasurementsText}" Margin="0,0,0,4"
                                Visibility="{Binding HiddenMeasurementsText, Converter={StaticResource NullVis}}" />
                     <DataGrid ItemsSource="{Binding Measurements}" IsReadOnly="True" BorderThickness="0">
-                        <DataGrid.Style>
-                            <Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
-                                <Style.Triggers><DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True"><Setter Property="MaxHeight" Value="180"/></DataTrigger></Style.Triggers>
-                            </Style>
-                        </DataGrid.Style>
                         <DataGrid.Columns>
                             <DataGridTextColumn Binding="{Binding Name}" Width="2*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Name}" /></DataGridTextColumn.Header></DataGridTextColumn>
                             <DataGridTextColumn Binding="{Binding Value}" Width="*" ><DataGridTextColumn.Header><TextBlock Text="{DynamicResource Operator_Value}" /></DataGridTextColumn.Header></DataGridTextColumn>
@@ -591,7 +591,7 @@
                 </DockPanel>
             </Border>
         </DockPanel>
-        </ScrollViewer>
+        </ContentControl>
 
         <!-- ============================== Protokoll -->
         <Border x:Name="ProtocolCard" Grid.Row="2" Grid.ColumnSpan="5" Padding="14,10">
