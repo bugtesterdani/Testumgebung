@@ -206,9 +206,14 @@ public sealed partial class DevelopmentWorkspaceTests
     private static (Color Background, Color Label, Color Type) ExpressionBlockColors(FrameworkElement view, VisualExpressionNode node)
     {
         view.UpdateLayout();
-        var block = Assert.Single(Descendants(view).OfType<Border>(), b => b.ReadLocalValue(UIElement.AllowDropProperty) is true && ReferenceEquals(b.DataContext, node));
-        var header = Assert.IsType<DockPanel>(Assert.IsType<StackPanel>(block.Child).Children[0]);
-        var label = Assert.Single(header.Children.OfType<Button>());
+        // Template-supplied values are not local dependency-property values.
+        // Locate the rendered node like SelectExpressionNode, then walk its actual visual parents.
+        var label = Assert.Single(Descendants(view).OfType<Button>(), b => ReferenceEquals(b.DataContext, node) && b.Content?.ToString() == node.Label);
+        var header = Assert.IsType<DockPanel>(VisualTreeHelper.GetParent(label));
+        var stack = Assert.IsType<StackPanel>(VisualTreeHelper.GetParent(header));
+        var block = Assert.IsType<Border>(VisualTreeHelper.GetParent(stack));
+        Assert.Same(node, block.DataContext);
+        Assert.True(block.AllowDrop);
         var type = Assert.Single(header.Children.OfType<TextBlock>());
         Assert.Equal(node.Label, label.Content);
         Assert.Equal(node.TypeText, type.Text);
