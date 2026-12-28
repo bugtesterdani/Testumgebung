@@ -331,6 +331,21 @@
     <Visibility x:Key="AuraOnlyVisibility">Collapsed</Visibility>
     <SolidColorBrush x:Key="CardSurfaceBrush" Color="#FFFFFF"/>
 
+    <!-- Stable vertical scroll host: no system template pixel snapping, no template
+         swap when switching Aura, and no new native control/renderer instances. -->
+    <ControlTemplate x:Key="OperatorScrollHostTemplate" TargetType="ScrollViewer">
+        <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="False">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="{TemplateBinding Padding}"
+                                    Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    CanContentScroll="{TemplateBinding CanContentScroll}" SnapsToDevicePixels="False"/>
+            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical"
+                       Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                       Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+        </Grid>
+    </ControlTemplate>
+
     <!-- Werkerlayout: Normalwerte entsprechen exakt dem bisherigen Layout. -->
     <GridLength x:Key="OperatorOverviewWidth">280</GridLength>
     <GridLength x:Key="OperatorOverviewGap">14</GridLength>

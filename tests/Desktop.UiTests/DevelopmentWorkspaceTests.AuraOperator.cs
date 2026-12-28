@@ -170,15 +170,15 @@ public sealed partial class DevelopmentWorkspaceTests
 public sealed class AuraLimitBandTests
 {
     [Theory]
-    [InlineData(230, 220, 240, 0.25, 0.75, 0.5)]
-    [InlineData(200, 220, 240, 0.25, 0.75, 0)]
-    [InlineData(260, 220, 240, 0.25, 0.75, 1)]
-    [InlineData(5, 5, 5, 0.5, 0.5, 0.5)]
-    [InlineData(4, 5, 5, 0.5, 0.5, 0.1)]
-    [InlineData(6, 5, 5, 0.5, 0.5, 0.9)]
-    [InlineData(10, 10, null, 0.5, 1, 0.5)]
-    [InlineData(10, null, 10, 0, 0.5, 0.5)]
-    [InlineData(0, -double.MaxValue, double.MaxValue, 0.25, 0.75, 0.5)]
+    [InlineData(230d, 220d, 240d, 0.25, 0.75, 0.5)]
+    [InlineData(200d, 220d, 240d, 0.25, 0.75, 0d)]
+    [InlineData(260d, 220d, 240d, 0.25, 0.75, 1d)]
+    [InlineData(5d, 5d, 5d, 0.5, 0.5, 0.5)]
+    [InlineData(4d, 5d, 5d, 0.5, 0.5, 0.1)]
+    [InlineData(6d, 5d, 5d, 0.5, 0.5, 0.9)]
+    [InlineData(10d, 10d, null, 0.5, 1d, 0.5)]
+    [InlineData(10d, null, 10d, 0d, 0.5, 0.5)]
+    [InlineData(0d, -double.MaxValue, double.MaxValue, 0.25, 0.75, 0.5)]
     public void Band_uses_only_actual_bounds(double value, double? low, double? high, double left, double right, double marker)
     {
         var band = AuraLimitBand.Geometry(new("Wert", "Wert", "V", "Grenze", ResultRating.Fail)
@@ -189,12 +189,12 @@ public sealed class AuraLimitBandTests
     }
 
     [Theory]
-    [InlineData(null, 0, 1)]
-    [InlineData(double.NaN, 0, 1)]
-    [InlineData(0, null, null)]
-    [InlineData(0, 2, 1)]
-    [InlineData(0, double.NegativeInfinity, 1)]
-    [InlineData(0, null, double.PositiveInfinity)]
+    [InlineData(null, 0d, 1d)]
+    [InlineData(double.NaN, 0d, 1d)]
+    [InlineData(0d, null, null)]
+    [InlineData(0d, 2d, 1d)]
+    [InlineData(0d, double.NegativeInfinity, 1d)]
+    [InlineData(0d, null, double.PositiveInfinity)]
     public void Unusable_band_is_not_invented(double? value, double? low, double? high)
     {
         Assert.Null(AuraLimitBand.Geometry(new("Wert", "—", "V", "—", ResultRating.Error)

@@ -113,7 +113,7 @@
         </Border>
 
         <!-- ============================== Aktueller Inhalt -->
-        <ScrollViewer x:Name="WorkScroll" Focusable="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="WorkScroll" Focusable="False" Template="{StaticResource OperatorScrollHostTemplate}" SnapsToDevicePixels="False" UseLayoutRounding="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
             <ScrollViewer.Style>
                 <Style TargetType="ScrollViewer">
@@ -455,7 +455,7 @@
         </ScrollViewer>
 
         <!-- ============================== Bewertung und Messwerte -->
-        <ScrollViewer x:Name="MeasurementScroll" Focusable="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
+        <ScrollViewer x:Name="MeasurementScroll" Focusable="False" Template="{StaticResource OperatorScrollHostTemplate}" SnapsToDevicePixels="False" UseLayoutRounding="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
                       VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
             <ScrollViewer.Style>
                 <Style TargetType="ScrollViewer">

@@ -5,7 +5,7 @@
              xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes">
     <Border Style="{StaticResource Card}" Margin="6" Padding="12">
         <Grid>
-            <ScrollViewer x:Name="PairedScroll" Focusable="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
+            <ScrollViewer x:Name="PairedScroll" Focusable="False" Template="{StaticResource OperatorScrollHostTemplate}" SnapsToDevicePixels="False" UseLayoutRounding="False" BorderThickness="0" Padding="0" HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="{DynamicResource OperatorPanelScroll}">
             <Grid>
                 <Grid.Style>

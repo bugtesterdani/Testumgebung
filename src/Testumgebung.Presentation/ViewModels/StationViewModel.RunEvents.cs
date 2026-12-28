@@ -368,7 +368,7 @@ public sealed partial class StationViewModel
             var name = Last(sc.Path);
             SetMeasurement(new MeasurementRow(name, value, sc.Unit ?? "", limits, sc.Rating)
             {
-                NumericValue = sc.Value switch { double number => number, long integer => integer, int integer => integer, _ => null },
+                NumericValue = MeasurementNumber(sc.Value),
                 LowLimit = sc.LowLimit,
                 HighLimit = sc.HighLimit,
             });
@@ -379,6 +379,14 @@ public sealed partial class StationViewModel
             summarize: _eventPump?.IsBacklogged == true);
         OnPropertiesChanged(nameof(ProgressText), nameof(DutProgress));
     }
+
+    private static double? MeasurementNumber(object? value) => value switch
+    {
+        double number => number,
+        long integer => integer,
+        int integer => integer,
+        _ => null,
+    };
 
     private static string StepStatus(StepCompleted step)
     {
