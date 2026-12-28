@@ -1,4 +1,4 @@
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -116,7 +116,7 @@ public partial class FlowGraphView : UserControl
                 var position = _positions.GetValueOrDefault(item.Id, new Point(item.X + 40, item.Y + 40));
                 Canvas.SetLeft(border, position.X); Canvas.SetTop(border, position.Y);
                 border.IsEnabled = true;
-                border.Background = CardBrush(item.Owner);
+                border.SetResourceReference(Border.BackgroundProperty, CardBrushKey(item.Owner));
                 if (_fields.TryGetValue(item.Id, out var fields)) fields.IsEnabled = !IsRunning;
                 if (_titles.TryGetValue(item.Id, out var title)) title.IsReadOnly = IsRunning;
                 RenderPorts(item);
@@ -139,12 +139,13 @@ public partial class FlowGraphView : UserControl
         else
         {
             var fields = new InlineBlockEditor { Compact = true, DataContext = item.Owner, Margin = new Thickness(9, 2, 9, 0) }; _fields[item.Id] = fields; panel.Children.Add(fields);
-            var error = new TextBlock { Foreground = Brushes.Firebrick, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 0, 10, 0) };
+            var error = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 0, 10, 0) };
+            error.SetResourceReference(TextBlock.ForegroundProperty, "GraphErrorBrush");
             error.SetBinding(TextBlock.TextProperty, new Binding("Diagnostic") { Source = item.Owner }); panel.Children.Add(error);
         }
         var ports = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, -8) };
         panel.Children.Add(ports); _ports[item.Id] = ports;
-        var border = new Border { Width = item.Width, Background = CardBrush(item.Owner), BorderBrush = Brushes.SlateGray,
+        var border = new Border { Width = item.Width, BorderBrush = Brushes.SlateGray,
             BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Child = panel, Tag = item, DataContext = item.Owner, Focusable = true };
         var appearance = new Style(typeof(Border));
         var inactive = new DataTrigger { Binding = new Binding("IsInactive"), Value = true };
@@ -155,6 +156,7 @@ public partial class FlowGraphView : UserControl
             if (!IsInput(entry.OriginalSource as DependencyObject)) border.Focus();
         };
         border.MouseRightButtonUp += (_, entry) => OpenCardMenu(border, item.Owner, entry);
+        border.SetResourceReference(Border.BackgroundProperty, CardBrushKey(item.Owner));
         border.SetBinding(Border.BorderBrushProperty, new Binding("RunMarker") { Converter = new GraphMarkerBrush() });
         border.SizeChanged += (_, _) =>
         {
@@ -256,7 +258,13 @@ public partial class FlowGraphView : UserControl
     }
     private static string SocketLabel(GraphSocketKind kind) => kind switch
     { GraphSocketKind.Inside => "In Gruppe", GraphSocketKind.Then => "Dann", GraphSocketKind.Else => "Sonst", GraphSocketKind.Parallel => "Parallelzweig", _ => "Weiter" };
-    private static Ellipse SocketCircle(object tag, string hint) => new() { Width = 16, Height = 16, Fill = Brushes.White, Stroke = Brushes.RoyalBlue, StrokeThickness = 2, Tag = tag, ToolTip = hint, Cursor = Cursors.Cross };
+    private static Ellipse SocketCircle(object tag, string hint)
+    {
+        var socket = new Ellipse { Width = 16, Height = 16, StrokeThickness = 2, Tag = tag, ToolTip = hint, Cursor = Cursors.Cross };
+        socket.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "GraphSocketBrush");
+        socket.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "GraphSocketEdge");
+        return socket;
+    }
     private void ApplyCamera()
     { World.RenderTransform = new MatrixTransform(Camera.Zoom, 0, 0, Camera.Zoom, Camera.X, Camera.Y); ZoomText.Content = $"{Camera.Zoom * 100:0} %"; }
     private void OnZoomIn(object sender, RoutedEventArgs eventArgs) => Zoom(Camera.Zoom * 1.2, new(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2));

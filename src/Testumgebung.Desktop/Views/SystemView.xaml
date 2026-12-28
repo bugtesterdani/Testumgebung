@@ -16,7 +16,7 @@
         <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,10"
                     Visibility="{Binding DataContext.Page, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PageVis}, ConverterParameter=System}">
             <TextBlock Style="{StaticResource PageTitle}" Text="System &amp; Sicherung" />
-            <TextBlock Text="Prüfrechner vor dem Pilotbetrieb prüfen; Rechnerkonfiguration sichern und wiederherstellen." FontSize="14" Foreground="{StaticResource MutedBrush}" />
+            <TextBlock Text="Prüfrechner vor dem Pilotbetrieb prüfen; Rechnerkonfiguration sichern und wiederherstellen." FontSize="14" Foreground="{DynamicResource MutedBrush}" />
         </StackPanel>
 
         <!-- ============================== Systemprüfung -->
@@ -28,7 +28,7 @@
                         <CheckBox Content="Reale Geräte ansprechen (*IDN?)" IsChecked="{Binding ProbeDevices}" VerticalAlignment="Center" Margin="0,0,12,0" />
                         <Button Style="{StaticResource PrimaryButton}" Command="{Binding RunCheckCommand}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Style="{StaticResource Icon}" Text="&#xE9D5;" FontSize="14" Foreground="White" Margin="0,0,8,0" />
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE9D5;" FontSize="14" Foreground="{DynamicResource OnPrimaryBrush}" Margin="0,0,8,0" />
                                 <TextBlock Text="Systemprüfung starten" />
                             </StackPanel>
                         </Button>
@@ -43,16 +43,16 @@
                         <DataGridTemplateColumn Header="Ergebnis" Width="100">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock x:Name="Level" Text="{Binding LevelText}" FontWeight="SemiBold" Foreground="{StaticResource PassBrush}" />
+                                    <TextBlock x:Name="Level" Text="{Binding LevelText}" FontWeight="SemiBold" Foreground="{DynamicResource PassBrush}" />
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding Level}" Value="Info">
-                                            <Setter TargetName="Level" Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                            <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource MutedBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Level}" Value="Warning">
-                                            <Setter TargetName="Level" Property="Foreground" Value="{StaticResource WarnBrush}" />
+                                            <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource WarnBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Level}" Value="Error">
-                                            <Setter TargetName="Level" Property="Foreground" Value="{StaticResource FailBrush}" />
+                                            <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource FailBrush}" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
@@ -154,7 +154,7 @@
                                     <StackPanel Margin="0,3">
                                         <CheckBox IsChecked="{Binding Selected}" IsEnabled="{Binding CanRestore}" Content="{Binding Name}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding TargetText, StringFormat=→ {0}}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="22,0,0,0" />
-                                        <TextBlock Text="{Binding SecretsText}" Style="{StaticResource Caption}" Foreground="{StaticResource WarnBrush}" Margin="22,0,0,0"
+                                        <TextBlock Text="{Binding SecretsText}" Style="{StaticResource Caption}" Foreground="{DynamicResource WarnBrush}" Margin="22,0,0,0"
                                                    Visibility="{Binding SecretsText, Converter={StaticResource NullVis}}" />
                                     </StackPanel>
                                 </DataTemplate>

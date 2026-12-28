@@ -10,13 +10,13 @@
                     AllowDrop="True" DragOver="OnBlockDragOver" Drop="OnBlockDrop">
                 <Border.Style>
                     <Style TargetType="Border">
-                        <Setter Property="BorderBrush" Value="#9BAFC2"/><Setter Property="BorderThickness" Value="2"/>
-                        <Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="BorderBrush" Value="#1359C9"/><Setter Property="BorderThickness" Value="3"/></DataTrigger></Style.Triggers>
+                        <Setter Property="BorderBrush" Value="{DynamicResource AuraTone9BAFC2}"/><Setter Property="BorderThickness" Value="2"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource AuraTone1359C9}"/><Setter Property="BorderThickness" Value="3"/></DataTrigger></Style.Triggers>
                     </Style>
                 </Border.Style>
                 <StackPanel>
                     <DockPanel Margin="0,0,0,4">
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding TypeText}" Foreground="#43516A" FontSize="11" Margin="8,0,0,0"/>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding TypeText}" Foreground="{DynamicResource AuraTone43516A}" FontSize="11" Margin="8,0,0,0"/>
                         <Button Content="{Binding Label}" Click="OnSelectNode" Background="Transparent" BorderThickness="0" Padding="3"
                                 HorizontalAlignment="Left" PreviewMouseLeftButtonDown="OnNodeMouseDown" MouseMove="OnNodeMouseMove"/>
                     </DockPanel>
@@ -67,7 +67,7 @@
                     </DataTemplate></ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
-            <Border Grid.Column="2" BorderBrush="#CCD5E1" BorderThickness="1" Background="#F6F9FC" CornerRadius="6">
+            <Border Grid.Column="2" BorderBrush="{DynamicResource AuraToneCCD5E1}" BorderThickness="1" Background="{DynamicResource AuraToneF6F9FC}" CornerRadius="6">
                 <DockPanel>
                     <WrapPanel DockPanel.Dock="Top" Margin="8">
                         <Button Content="Rückgängig" Command="{Binding UndoCommand}"/>
@@ -84,8 +84,8 @@
             <TextBlock Text="Vorschau (wird erst beim Übernehmen gespeichert)" FontWeight="SemiBold"/>
             <TextBox Text="{Binding Source, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap" MaxHeight="75" VerticalScrollBarVisibility="Auto"/>
             <TextBlock Text="{Binding ResultType, StringFormat='Ergebnistyp: {0}'}" Style="{StaticResource Caption}" Margin="0,3"/>
-            <TextBlock Text="{Binding Notice}" Foreground="#85580D" TextWrapping="Wrap"/>
-            <ScrollViewer MaxHeight="65" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="DialogError" Text="{Binding Error}" Foreground="#B42318" TextWrapping="Wrap"/></ScrollViewer>
+            <TextBlock Text="{Binding Notice}" Foreground="{DynamicResource AuraTone85580D}" TextWrapping="Wrap"/>
+            <ScrollViewer MaxHeight="65" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="DialogError" Text="{Binding Error}" Foreground="{DynamicResource AuraToneB42318}" TextWrapping="Wrap"/></ScrollViewer>
             <Expander Header="Vorhandenen Ausdruck ansehen"><TextBox Text="{Binding Original, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="65" VerticalScrollBarVisibility="Auto"/></Expander>
         </StackPanel>
         <WrapPanel Grid.Row="3" HorizontalAlignment="Right">

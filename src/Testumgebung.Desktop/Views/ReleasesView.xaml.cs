@@ -17,8 +17,9 @@ public partial class ReleasesView : UserControl
         {
             Title = "Programmquellen & Versionen", Width = 850, Height = 780, MinWidth = 620, MinHeight = 500,
             Owner = System.Windows.Window.GetWindow(this), WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner,
-            Content = new ProgramSourcesView { DataContext = page.Sources }, Background = System.Windows.Media.Brushes.White
+            Content = new ProgramSourcesView { DataContext = page.Sources }
         };
+        window.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "AuraToneFFFFFF");
         window.ShowDialog();
     }
 

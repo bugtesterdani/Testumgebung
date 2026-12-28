@@ -80,7 +80,7 @@
                 </StackPanel>
             </StackPanel>
         </StackPanel>
-        <Border Background="{StaticResource SurfaceBrush}" Padding="16" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+        <Border Background="{DynamicResource SurfaceBrush}" Padding="16" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
             <Viewbox Stretch="Uniform">
                 <Canvas x:Name="Sheet" Background="White" ClipToBounds="True"
                         MouseMove="OnDrag" MouseLeftButtonUp="OnDragEnd" LostMouseCapture="OnDragEnd" />

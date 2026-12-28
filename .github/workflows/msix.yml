@@ -117,6 +117,11 @@ jobs:
           path: artifacts/doxygen/ci/**
           if-no-files-found: warn
           retention-days: 14
+      - name: Vollständige Windows-Lösung bauen
+        shell: pwsh
+        run: |
+          dotnet build Testumgebung.sln -c Release
+          if ($LASTEXITCODE) { throw 'Lösungsbuild fehlgeschlagen.' }
       - name: Testabdeckung und CRAP-Grenze prüfen
         shell: pwsh
         run: |

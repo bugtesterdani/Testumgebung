@@ -8,20 +8,20 @@
             <Setter Property="FontSize" Value="14" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="0,0,4,0" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Bd" Padding="14,7" CornerRadius="5" Background="Transparent" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1">
+                        <Border x:Name="Bd" Padding="14,7" CornerRadius="5" Background="Transparent" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource SelectionBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SelectionBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -211,7 +211,7 @@
                             <ItemsControl ItemsSource="{Binding ImportWarnings}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding StringFormat='⚠ {0}'}" Foreground="{StaticResource WarnBrush}" FontSize="12" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding StringFormat='⚠ {0}'}" Foreground="{DynamicResource WarnBrush}" FontSize="12" TextWrapping="Wrap" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -257,7 +257,7 @@
                                         <TextBlock FontSize="12">
                                             <Run Text="{Binding Channel, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" [" /><Run Text="{Binding Unit, Mode=OneWay}" /><Run Text="]  " />
                                             <Run Text="{Binding Min, Mode=OneWay, StringFormat={}{0:0.###}}" /><Run Text=" … " /><Run Text="{Binding Max, Mode=OneWay, StringFormat={}{0:0.###}}" />
-                                            <Run Text="  " /><Run Text="{Binding Quality, Mode=OneWay}" Foreground="{StaticResource MutedBrush}" />
+                                            <Run Text="  " /><Run Text="{Binding Quality, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}" />
                                         </TextBlock>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -359,7 +359,7 @@
                         <ItemsControl ItemsSource="{Binding WorkingDetails}" Margin="0,4,0,8">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" />
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource MutedBrush}" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -377,13 +377,13 @@
                                 <DataTemplate>
                                     <DockPanel Margin="0,2">
                                         <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" FontSize="14" Margin="0,0,8,0" VerticalAlignment="Top"
-                                                   Text="&#xE73E;" Foreground="{StaticResource PassBrush}" x:Name="Glyph" />
+                                                   Text="&#xE73E;" Foreground="{DynamicResource PassBrush}" x:Name="Glyph" />
                                         <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="12" />
                                     </DockPanel>
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsError}" Value="True">
                                             <Setter TargetName="Glyph" Property="Text" Value="&#xE783;" />
-                                            <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource FailBrush}" />
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource FailBrush}" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>

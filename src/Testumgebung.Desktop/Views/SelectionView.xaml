@@ -22,14 +22,14 @@
                     <Button Style="{StaticResource OutlineButton}" Command="{Binding DiscardCommand}" Margin="0,0,8,0" Content="Verwerfen" />
                     <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveCommand}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" FontSize="14" Foreground="White" Margin="0,0,8,0" />
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" FontSize="14" Foreground="{DynamicResource OnPrimaryBrush}" Margin="0,0,8,0" />
                             <TextBlock Text="Auswahl speichern" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
                 <StackPanel>
                     <TextBlock Style="{StaticResource PageTitle}" Text="Auswahl und Auftragsablauf" />
-                    <TextBlock Text="Konfiguration der Testauswahl und des Auftragsablaufs für diesen Prüfplatz." FontSize="14" Foreground="{StaticResource MutedBrush}" />
+                    <TextBlock Text="Konfiguration der Testauswahl und des Auftragsablaufs für diesen Prüfplatz." FontSize="14" Foreground="{DynamicResource MutedBrush}" />
                 </StackPanel>
             </DockPanel>
             <Border Style="{StaticResource InfoBox}" Margin="0,8,0,0">
@@ -107,7 +107,7 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" Foreground="{StaticResource PassBrush}" Margin="0,0,6,0"
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE73E;" Foreground="{DynamicResource PassBrush}" Margin="0,0,6,0"
                                                            Visibility="{Binding IsReleased, Converter={StaticResource BoolVis}}" />
                                                 <TextBlock Text="{Binding ReleasedText}" />
                                             </StackPanel>
@@ -159,14 +159,14 @@
                                 </StackPanel>
                             </Button>
                         </StackPanel>
-                        <Border Grid.Column="2" CornerRadius="6" Padding="12" BorderThickness="1" BorderBrush="{StaticResource BorderBrush}"
+                        <Border Grid.Column="2" CornerRadius="6" Padding="12" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
                                 Visibility="{Binding HasSimulation, Converter={StaticResource BoolVis}}">
                             <Border.Style>
                                 <Style TargetType="Border">
-                                    <Setter Property="Background" Value="{StaticResource FailLightBrush}" />
+                                    <Setter Property="Background" Value="{DynamicResource FailLightBrush}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding SimulationOk}" Value="True">
-                                            <Setter Property="Background" Value="{StaticResource PassLightBrush}" />
+                                            <Setter Property="Background" Value="{DynamicResource PassLightBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -184,13 +184,13 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Grid.ColumnSpan="2" Text="{Binding SimulationText}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,6" />
-                                <TextBlock Grid.Row="1" Text="Test" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Grid.Row="1" Text="Test" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SimulationTest}" FontWeight="SemiBold" />
-                                <TextBlock Grid.Row="2" Text="Auftrag" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Grid.Row="2" Text="Auftrag" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SimulationOrder}" />
-                                <TextBlock Grid.Row="3" Text="Parameter" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Grid.Row="3" Text="Parameter" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding SimulationParameters}" TextWrapping="Wrap" />
-                                <TextBlock Grid.Row="4" Text="Quelle" Foreground="{StaticResource MutedBrush}" />
+                                <TextBlock Grid.Row="4" Text="Quelle" Foreground="{DynamicResource MutedBrush}" />
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SimulationSource}" TextWrapping="Wrap" />
                             </Grid>
                         </Border>
@@ -228,10 +228,10 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                        <Border Grid.Column="1" Background="{StaticResource BackgroundBrush}" CornerRadius="4" Padding="6,1" HorizontalAlignment="Left">
+                                        <Border Grid.Column="1" Background="{DynamicResource BackgroundBrush}" CornerRadius="4" Padding="6,1" HorizontalAlignment="Left">
                                             <TextBlock Text="{Binding Type}" FontSize="11" />
                                         </Border>
-                                        <TextBlock Grid.Column="2" Text="{Binding Description}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Description}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>

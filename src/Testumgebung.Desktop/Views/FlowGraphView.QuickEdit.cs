@@ -14,12 +14,12 @@ public partial class FlowGraphView
         return null;
     }
 
-    private static Brush CardBrush(NodeViewModel node)
+    private static string CardBrushKey(NodeViewModel node)
     {
         var color = node.Group?.Parallel == true || node.Parent?.Group?.Parallel == true ? "#EBDFFF" : node.BlockColor;
         if (node.Parent?.Children.FirstOrDefault()?.IsTemplateDecision == true)
             color = ReferenceEquals(node.Parent.Children.ElementAtOrDefault(1), node) ? "#DEF3DF" : "#FFE5D0";
-        return (Brush)new BrushConverter().ConvertFromString(color)!;
+        return "Block" + color[1..];
     }
 
     private void AddHeadingButton(DockPanel heading, string label, string hint, Action action)

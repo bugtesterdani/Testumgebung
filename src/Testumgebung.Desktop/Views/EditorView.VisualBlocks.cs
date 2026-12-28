@@ -145,7 +145,8 @@ public partial class EditorView
         var name = new TextBox();
         var type = new ComboBox { ItemsSource = Enum.GetValues<VarType>(), SelectedItem = VarType.Double };
         var initial = new TextBox();
-        var error = new TextBlock { Foreground = System.Windows.Media.Brushes.Firebrick, TextWrapping = TextWrapping.Wrap };
+        var error = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        error.SetResourceReference(TextBlock.ForegroundProperty, "GraphErrorBrush");
         var panel = new StackPanel { Margin = new Thickness(18) };
         void Field(string label, UIElement control) { panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 8, 0, 4) }); panel.Children.Add(control); }
         Field("Gruppe / Gültigkeitsbereich", group); Field("Name", name); Field("Typ", type); Field("Anfangswert (leer = Standardwert)", initial);

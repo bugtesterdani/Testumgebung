@@ -32,7 +32,7 @@
                 <Expander.Header>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Speicherung &amp; Anzeige" Margin="0" />
-                        <TextBlock Text="{Binding Summary}" Foreground="{StaticResource WarnBrush}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource WarnBrush}" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
                     </StackPanel>
                 </Expander.Header>
                 <StackPanel Margin="0,6,0,0">
@@ -106,7 +106,7 @@
                                     <Button Style="{StaticResource ToolButton}" Margin="0" Padding="4,1" ToolTip="Variable entfernen"
                                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                             CommandParameter="{Binding}">
-                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                                        <TextBlock Style="{StaticResource Icon}" Text="&#xE74D;" FontSize="13" Foreground="{DynamicResource MutedBrush}" />
                                     </Button>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -469,7 +469,7 @@
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                             <TextBlock Text="Max. Wartezeit" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <TextBox Text="{Binding ResourceTimeoutSeconds, TargetNullValue=''}" Width="70" />
-                            <TextBlock Text="s (leer = ohne Limit)" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="s (leer = ohne Limit)" VerticalAlignment="Center" Margin="6,0,0,0" Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
                     </StackPanel>
 
@@ -622,13 +622,13 @@
                     <Border Margin="0,10,0,0" Padding="10,8" CornerRadius="6">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="#F4F6F9" />
+                                <Setter Property="Background" Value="{DynamicResource AuraToneF4F6F9}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding BuildOk}" Value="True">
-                                        <Setter Property="Background" Value="{StaticResource PassLightBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource PassLightBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding BuildOk}" Value="False">
-                                        <Setter Property="Background" Value="{StaticResource FailLightBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource FailLightBrush}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -639,10 +639,10 @@
                             <ItemsControl ItemsSource="{Binding Diagnostics}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock x:Name="Diag" Text="{Binding}" TextWrapping="Wrap" FontFamily="{StaticResource CodeFont}" FontSize="12" Foreground="#8A5A00" />
+                                        <TextBlock x:Name="Diag" Text="{Binding}" TextWrapping="Wrap" FontFamily="{StaticResource CodeFont}" FontSize="12" Foreground="{DynamicResource AuraTone8A5A00}" />
                                         <DataTemplate.Triggers>
                                             <DataTrigger Binding="{Binding IsError}" Value="True">
-                                                <Setter TargetName="Diag" Property="Foreground" Value="{StaticResource FailBrush}" />
+                                                <Setter TargetName="Diag" Property="Foreground" Value="{DynamicResource FailBrush}" />
                                             </DataTrigger>
                                         </DataTemplate.Triggers>
                                     </DataTemplate>
@@ -659,7 +659,7 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="#EEF2F7" CornerRadius="4" Padding="6,2" Margin="0,0,6,4">
+                                <Border Background="{DynamicResource AuraToneEEF2F7}" CornerRadius="4" Padding="6,2" Margin="0,0,6,4">
                                     <TextBlock Text="{Binding}" FontFamily="{StaticResource CodeFont}" FontSize="12" />
                                 </Border>
                             </DataTemplate>
@@ -723,9 +723,9 @@
         </Grid.ColumnDefinitions>
 
         <GridSplitter x:Name="PaletteSplitter" Grid.Row="1" Grid.Column="1" Width="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                      Background="{StaticResource BorderBrush}" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+                      Background="{DynamicResource BorderBrush}" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
         <GridSplitter x:Name="PropertiesSplitter" Grid.Row="1" Grid.Column="3" Width="6" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                      Background="{StaticResource BorderBrush}" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
+                      Background="{DynamicResource BorderBrush}" ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" />
 
         <!-- ============================== Projektleiste -->
         <WrapPanel Grid.ColumnSpan="5" Margin="0,0,0,12" Visibility="{Binding GraphView, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
@@ -733,13 +733,13 @@
                 <TextBlock Style="{StaticResource PageTitle}" FontSize="26" Text="Ablaufeditor" />
                 <CheckBox Content="Knotenansicht" IsChecked="{Binding GraphView}" Margin="14,0,0,0" VerticalAlignment="Center" ToolTip="Verbundene Blöcke auf einer frei verschiebbaren Arbeitsfläche"/>
                 <CheckBox Content="Blockansicht" IsChecked="{Binding VisualBlocks}" Margin="14,0" VerticalAlignment="Center" ToolTip="Zusammensteckbare Ansicht desselben Prüfprogramms"/>
-                <TextBlock VerticalAlignment="Bottom" Margin="16,0,0,4" Foreground="{StaticResource MutedBrush}"
+                <TextBlock VerticalAlignment="Bottom" Margin="16,0,0,4" Foreground="{DynamicResource MutedBrush}"
                            MaxWidth="520" TextTrimming="CharacterEllipsis" ToolTip="{Binding FilePath}">
                     <Run Text="{Binding ProjectName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  v" /><Run Text="{Binding Version, Mode=OneWay}" />
                     <Run Text="  •  " /><Run Text="{Binding ChangedText, Mode=OneWay}" />
                     <Run Text="  •  " /><Run Text="{Binding FilePath, Mode=OneWay, TargetNullValue='nicht gespeichert'}" />
                 </TextBlock>
-                <TextBlock Text="  ● ungespeichert" Foreground="{StaticResource WarnBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                <TextBlock Text="  ● ungespeichert" Foreground="{DynamicResource WarnBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4"
                            Visibility="{Binding IsDirty, Converter={StaticResource BoolVis}}" />
             </StackPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
@@ -749,7 +749,7 @@
                 <Button Style="{StaticResource ToolButton}" Command="{Binding RedoCommand}" ToolTip="Wiederholen (Strg+Y)">
                     <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE7A6;" />
                 </Button>
-                <Border Width="1" Background="{StaticResource BorderBrush}" Margin="6,4" />
+                <Border Width="1" Background="{DynamicResource BorderBrush}" Margin="6,4" />
                 <Button Style="{StaticResource ToolButton}" Command="{Binding NewCommand}">
                     <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE8A5;" Margin="0,0,6,0" /><TextBlock Text="Neu" /></StackPanel>
                 </Button>
@@ -837,24 +837,24 @@
                     <TextBlock Style="{StaticResource SectionTitle}" Text="Ablauf" Margin="0" VerticalAlignment="Center" />
                     <WrapPanel HorizontalAlignment="Right">
                         <Button Style="{StaticResource ToolButton}" Command="{Binding MoveUpCommand}" ToolTip="Nach oben">
-                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE74A;" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE74A;" Foreground="{DynamicResource TextBrush}" />
                         </Button>
                         <Button Style="{StaticResource ToolButton}" Command="{Binding MoveDownCommand}" ToolTip="Nach unten">
-                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE74B;" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE74B;" Foreground="{DynamicResource TextBrush}" />
                         </Button>
                         <Button Style="{StaticResource ToolButton}" Command="{Binding IndentCommand}" ToolTip="In vorherige Gruppe einrücken">
-                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE76C;" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE76C;" Foreground="{DynamicResource TextBrush}" />
                         </Button>
                         <Button Style="{StaticResource ToolButton}" Command="{Binding OutdentCommand}" ToolTip="Aus Gruppe ausrücken">
-                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE76B;" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE76B;" Foreground="{DynamicResource TextBrush}" />
                         </Button>
                         <Button Style="{StaticResource ToolButton}" Command="{Binding DeleteCommand}" ToolTip="Löschen (Entf)">
-                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE74D;" Foreground="{StaticResource TextBrush}" />
+                            <TextBlock Style="{StaticResource Icon}" FontSize="14" Text="&#xE74D;" Foreground="{DynamicResource TextBrush}" />
                         </Button>
                         <Button Style="{StaticResource ToolButton}" Content="Aktiv / inaktiv" Command="{Binding ToggleEnabledCommand}" ToolTip="Ausgewähltes Element deaktivieren oder reaktivieren"/>
                         <Button Style="{StaticResource ToolButton}" Command="{Binding ToggleBreakpointCommand}" ToolTip="Haltepunkt umschalten (F9)">
                             <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="11" Height="11" Fill="{StaticResource FailBrush}" Margin="0,0,6,0" />
+                                <Ellipse Width="11" Height="11" Fill="{DynamicResource FailBrush}" Margin="0,0,6,0" />
                                 <TextBlock Text="Haltepunkt" />
                             </StackPanel>
                         </Button>

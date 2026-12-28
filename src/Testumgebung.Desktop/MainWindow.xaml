@@ -1,18 +1,18 @@
 <Window x:Class="Testumgebung.Desktop.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes"
         xmlns:converters="clr-namespace:Testumgebung.Desktop.Converters"
         xmlns:views="clr-namespace:Testumgebung.Desktop.Views"
         Title="Testumgebung" Height="900" Width="1500" MinHeight="700" MinWidth="1200"
         WindowStartupLocation="CenterScreen" Icon="Assets/Testumgebung.ico"
-        Background="{StaticResource BackgroundBrush}"
-        FontFamily="Segoe UI" FontSize="14"
-        Foreground="{StaticResource TextBrush}">
+        Background="{DynamicResource BackgroundBrush}"
+        FontFamily="{DynamicResource AppFont}" FontSize="14"
+        Foreground="{DynamicResource TextBrush}">
     <Window.Resources>
         <converters:NavigationAreaConverter x:Key="NavigationArea" />
     </Window.Resources>
     <ScrollViewer x:Name="LayoutViewport" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled" CanContentScroll="False">
-    <Grid x:Name="LayoutContent">
+    <Grid x:Name="LayoutContent" Background="{DynamicResource BackgroundBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="52" />
             <RowDefinition Height="Auto" />
@@ -21,12 +21,12 @@
         </Grid.RowDefinitions>
 
         <!-- ============================================ Kopfzeile -->
-        <DockPanel Grid.Row="0" Background="{StaticResource HeaderBrush}" LastChildFill="False">
+        <DockPanel Grid.Row="0" Background="{DynamicResource HeaderBrush}" LastChildFill="False">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="22,0,0,0" VerticalAlignment="Center">
-                <Image Source="Assets/AppIcon.png" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" />
-                <TextBlock Text="{Binding AppTitle}" Foreground="White" FontSize="22" FontWeight="Bold" />
-                <Rectangle Width="1" Height="24" Fill="#5C7FA8" Margin="16,0" />
-                <TextBlock Foreground="White" FontSize="20" VerticalAlignment="Center">
+                <Image Source="Assets/AppIcon.png" Width="32" Height="32" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality" MouseLeftButtonUp="OnLogoClick" x:Name="AppLogo" />
+                <TextBlock Text="{Binding AppTitle}" Foreground="White" FontSize="{DynamicResource HeaderTitleSize}" FontWeight="Bold" />
+                <Rectangle Width="1" Height="24" Fill="{DynamicResource AuraTone5C7FA8}" Margin="16,0" />
+                <TextBlock Foreground="White" FontSize="{DynamicResource HeaderPageSize}" VerticalAlignment="Center">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Text" Value="{Binding ViewTitle}" />
@@ -48,6 +48,7 @@
                 </ComboBox>
                 <Button Content="Notabschaltung auslösen" Command="{Binding TriggerEmergencyCommand}" Background="#B42318" Foreground="White" Padding="8,4" Margin="0,0,12,0"
                         Visibility="{Binding CanTriggerEmergency, Converter={StaticResource BoolVis}}"/>
+                <Button x:Name="AuraOffButton" Style="{StaticResource OutlineButton}" Content="Aura beenden" Click="OnAuraOff" Visibility="Collapsed" Background="Transparent" Foreground="White" Padding="8,4" Margin="0,0,12,0" />
                 <Button Content="Lizenzen &amp; Quellen" Click="ShowLicenses" Background="Transparent" Foreground="White" Padding="8,4" Margin="0,0,12,0" />
                 <ToggleButton x:Name="UserToggle" Background="Transparent" BorderThickness="0" Cursor="Hand" Foreground="White">
                     <StackPanel Orientation="Horizontal">
@@ -93,13 +94,13 @@
                         </StackPanel>
                     </Border>
                 </Popup>
-                <Rectangle Width="1" Height="24" Fill="#5C7FA8" Margin="16,0" />
+                <Rectangle Width="1" Height="24" Fill="{DynamicResource AuraTone5C7FA8}" Margin="16,0" />
                 <TextBlock x:Name="ClockText" Foreground="White" FontSize="15" VerticalAlignment="Center" />
             </StackPanel>
         </DockPanel>
 
         <!-- ============================================ Prüfplätze und Kontext -->
-        <Border Grid.Row="1" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
             <DockPanel Margin="20,10" LastChildFill="False">
                 <ListBox DockPanel.Dock="Left" ItemsSource="{Binding Stations}" SelectedItem="{Binding SelectedStation}"
                          BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -116,14 +117,14 @@
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
                                         <Border x:Name="Bd" Width="200" Padding="16,8" CornerRadius="4" BorderThickness="1"
-                                                BorderBrush="{StaticResource BorderBrush}" Background="#FAFBFC">
+                                                BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource SubtleBrush}">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource PrimaryBrush}" />
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
                                                 <Setter TargetName="Bd" Property="BorderThickness" Value="2" />
-                                                <Setter TargetName="Bd" Property="Background" Value="White" />
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AuraToneFFFFFF}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -136,8 +137,8 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" />
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                    <Ellipse Width="11" Height="11" Fill="{Binding StatusKind, Converter={StaticResource StatusBrush}}" Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding StatusText}" FontSize="14" Foreground="{Binding StatusKind, Converter={StaticResource StatusBrush}}"
+                                    <Ellipse Width="11" Height="11" Fill="{aura:ThemeBrush StatusKind, Converter={StaticResource StatusBrush}}" Margin="0,0,8,0" />
+                                    <TextBlock Text="{Binding StatusText}" FontSize="14" Foreground="{aura:ThemeBrush StatusKind, Converter={StaticResource StatusBrush}}"
                                                TextTrimming="CharacterEllipsis" MaxWidth="150" />
                                 </StackPanel>
                             </StackPanel>
@@ -145,35 +146,35 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <Rectangle DockPanel.Dock="Left" Width="1" Fill="{StaticResource BorderBrush}" Margin="16,4" />
+                <Rectangle DockPanel.Dock="Left" Width="1" Fill="{DynamicResource BorderBrush}" Margin="16,4" />
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource Icon}" Text="&#xE7B8;" FontSize="28" Margin="0,0,12,0" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE7B8;" FontSize="28" Margin="0,0,12,0" Foreground="{DynamicResource TextBrush}" />
                     <StackPanel>
                         <TextBlock Style="{StaticResource Caption}" FontSize="13" Text="{DynamicResource Operator_CurrentDut}" />
                         <TextBlock Text="{Binding SelectedStation.CurrentDutId}" FontSize="20" FontWeight="Bold" />
                     </StackPanel>
                 </StackPanel>
-                <Rectangle DockPanel.Dock="Left" Width="1" Fill="{StaticResource BorderBrush}" Margin="16,4" />
+                <Rectangle DockPanel.Dock="Left" Width="1" Fill="{DynamicResource BorderBrush}" Margin="16,4" />
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8F1;" FontSize="28" Margin="0,0,12,0" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8F1;" FontSize="28" Margin="0,0,12,0" Foreground="{DynamicResource TextBrush}" />
                     <StackPanel>
                         <TextBlock Style="{StaticResource Caption}" FontSize="13" Text="{DynamicResource Operator_CurrentOrder}" />
                         <TextBlock Text="{Binding SelectedStation.CurrentOrder}" FontSize="20" FontWeight="Bold" />
                     </StackPanel>
                 </StackPanel>
-                <Rectangle DockPanel.Dock="Left" Width="1" Fill="{StaticResource BorderBrush}" Margin="16,4" />
+                <Rectangle DockPanel.Dock="Left" Width="1" Fill="{DynamicResource BorderBrush}" Margin="16,4" />
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="8,0" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8B7;" FontSize="28" Margin="0,0,12,0" Foreground="{StaticResource TextBrush}" />
+                    <TextBlock Style="{StaticResource Icon}" Text="&#xE8B7;" FontSize="28" Margin="0,0,12,0" Foreground="{DynamicResource TextBrush}" />
                     <StackPanel>
                         <TextBlock Style="{StaticResource Caption}" FontSize="13" Text="{DynamicResource Operator_ActiveSoftware}" />
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="{Binding ActiveSoftwareText}" FontSize="18" FontWeight="Bold" />
-                            <TextBlock Text="{Binding ProjectName}" FontSize="15" Margin="10,0,0,0" VerticalAlignment="Bottom" Foreground="{StaticResource MutedBrush}" />
+                            <TextBlock Text="{Binding ProjectName}" FontSize="15" Margin="10,0,0,0" VerticalAlignment="Bottom" Foreground="{DynamicResource MutedBrush}" />
                         </StackPanel>
-                        <TextBlock Style="{StaticResource Caption}" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" MaxWidth="320"
+                        <TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap" MaxWidth="320"
                                    Text="{Binding SelectedStation.PendingVersionText}"
                                    Visibility="{Binding SelectedStation.PendingVersionText, Converter={StaticResource NullVis}}" />
-                        <TextBlock Text="{Binding SelectedStation.ProgramVersionWarning}" TextWrapping="Wrap" MaxWidth="420" Foreground="{StaticResource WarnBrush}"
+                        <TextBlock Text="{Binding SelectedStation.ProgramVersionWarning}" TextWrapping="Wrap" MaxWidth="420" Foreground="{DynamicResource WarnBrush}"
                                    Visibility="{Binding SelectedStation.ProgramVersionWarning, Converter={StaticResource NullVis}}"/>
                     </StackPanel>
                 </StackPanel>
@@ -207,7 +208,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <Border Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,1,0">
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
                 <StackPanel Margin="12,16">
                     <RadioButton Style="{StaticResource NavButton}" GroupName="Nav"
                                  Command="{Binding NavigateCommand}" CommandParameter="Operator"
@@ -354,18 +355,18 @@
                             <ItemsControl ItemsSource="{Binding StorageWarnings}" Tag="{Binding Name}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="{StaticResource WarnBrush}" CornerRadius="8" Padding="26,18" Margin="0,0,0,12" MaxWidth="900">
+                                        <Border Background="{DynamicResource WarnBrush}" CornerRadius="8" Padding="26,18" Margin="0,0,0,12" MaxWidth="900">
                                             <Border.Effect>
                                                 <DropShadowEffect BlurRadius="18" ShadowDepth="2" Opacity="0.35" />
                                             </Border.Effect>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" Foreground="White" FontSize="40" Margin="0,0,20,0" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource Icon}" Text="&#xE7BA;" Foreground="{DynamicResource OnPrimaryBrush}" FontSize="40" Margin="0,0,20,0" VerticalAlignment="Center" />
                                                 <StackPanel>
-                                                    <TextBlock Foreground="White" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap">
+                                                    <TextBlock Foreground="{DynamicResource OnPrimaryBrush}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap">
                                                         <Run Text="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}, Mode=OneWay}" /><Run Text=": Datenbank nicht erreicht" />
                                                     </TextBlock>
-                                                    <TextBlock Text="{Binding Text}" Foreground="White" FontSize="16" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                                    <TextBlock Text="{Binding Detail}" Foreground="White" Opacity="0.85" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                    <TextBlock Text="{Binding Text}" Foreground="{DynamicResource OnPrimaryBrush}" FontSize="16" TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                    <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource OnPrimaryBrush}" Opacity="0.85" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
                                                 </StackPanel>
                                             </StackPanel>
                                         </Border>
@@ -380,7 +381,7 @@
         </Grid>
 
         <!-- ============================================ Statusleiste mit Start und Werkerabbruch (immer sichtbar) -->
-        <Border Grid.Row="3" Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
             <DockPanel Margin="20,10">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding PairedStations.Enabled, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
                     <Button Style="{StaticResource PrimaryButton}" Command="{Binding SelectedStation.StartCommand}" Width="300" Height="56" Margin="0,0,14,0">
@@ -398,7 +399,7 @@
                     <StackPanel>
                         <Button Style="{StaticResource DangerButton}" Command="{Binding SelectedStation.AbortCommand}" Width="260" Height="56">
                             <StackPanel Orientation="Horizontal">
-                                <Rectangle Width="22" Height="22" Fill="{StaticResource FailBrush}" Margin="0,0,16,0" />
+                                <Rectangle Width="22" Height="22" Fill="{DynamicResource FailBrush}" Margin="0,0,16,0" />
                                 <TextBlock Text="{DynamicResource Operator_Abort}" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
@@ -412,8 +413,8 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="46" Height="46" CornerRadius="23" Background="{StaticResource PrimaryBrush}" Margin="0,0,16,0">
-                        <TextBlock Text="i" Foreground="White" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    <Border Width="46" Height="46" CornerRadius="23" Background="{DynamicResource PrimaryBrush}" Margin="0,0,16,0">
+                        <TextBlock Text="i" Foreground="{DynamicResource OnPrimaryBrush}" FontSize="26" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <StackPanel Grid.Column="1">
                         <TextBlock FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
@@ -423,7 +424,7 @@
                             <Run Text="  •  " />
                             <Run Text="{Binding SelectedStation.ProgressText, Mode=OneWay}" />
                         </TextBlock>
-                        <TextBlock Text="{Binding SelectedStation.Hint}" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                        <TextBlock Text="{Binding SelectedStation.Hint}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                         <TextBlock Text="{Binding SelectedStation.Error}" Style="{StaticResource ErrorText}"
                                    Visibility="{Binding SelectedStation.Error, Converter={StaticResource NullVis}}" />
                         <TextBlock Text="{Binding SelectedStation.StorageError}" Style="{StaticResource ErrorText}" TextWrapping="Wrap"
@@ -432,7 +433,7 @@
                 </Grid>
             </DockPanel>
         </Border>
-        <Border x:Name="LifecycleOverlay" Grid.RowSpan="4" Panel.ZIndex="100" Background="#F2FFFFFF" Padding="36">
+        <Border x:Name="LifecycleOverlay" Grid.RowSpan="4" Panel.ZIndex="100" Background="{DynamicResource AuraToneF2FFFFFF}" Padding="36">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="760">
                 <TextBlock x:Name="LifecycleStatus" Text="Sicherer Zustand beim Programmstart wird geprüft …" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <Button x:Name="LifecycleForceButton" Content="Jetzt abschalten und beenden" Click="ForceShutdown" Visibility="Collapsed" Margin="0,18,0,0" Padding="20,12"/>

@@ -43,12 +43,25 @@ public sealed class NumberedCodeEditor : Grid
     }
 
     /// <summary>Zeichnet nur sichtbare Zeilen; die Position kommt aus dem tatsächlichen Textlayout.</summary>
-    private sealed class LineNumbers(TextBox editor) : FrameworkElement
+    private sealed class LineNumbers : FrameworkElement
     {
+        private readonly TextBox editor;
+        private static readonly DependencyProperty GutterBrushProperty = DependencyProperty.Register("GutterBrush", typeof(Brush), typeof(LineNumbers),
+            new FrameworkPropertyMetadata(SystemColors.ControlBrush, FrameworkPropertyMetadataOptions.AffectsRender));
+        private static readonly DependencyProperty GutterTextProperty = DependencyProperty.Register("GutterText", typeof(Brush), typeof(LineNumbers),
+            new FrameworkPropertyMetadata(SystemColors.GrayTextBrush, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public LineNumbers(TextBox editor)
+        {
+            this.editor = editor;
+            SetResourceReference(GutterBrushProperty, SystemColors.ControlBrushKey);
+            SetResourceReference(GutterTextProperty, SystemColors.GrayTextBrushKey);
+        }
+
         private FormattedText Label(int line) => new(line.ToString(CultureInfo.InvariantCulture),
             CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
             new Typeface(editor.FontFamily, editor.FontStyle, editor.FontWeight, editor.FontStretch),
-            editor.FontSize, SystemColors.GrayTextBrush, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            editor.FontSize, (Brush)GetValue(GutterTextProperty), VisualTreeHelper.GetDpi(this).PixelsPerDip);
 
         protected override Size MeasureOverride(Size availableSize) =>
             new(Label(Math.Max(1, editor.LineCount)).Width + 18, 0);
@@ -58,7 +71,7 @@ public sealed class NumberedCodeEditor : Grid
             drawing.PushClip(new RectangleGeometry(new Rect(RenderSize)));
             try
             {
-                drawing.DrawRectangle(SystemColors.ControlBrush, null, new Rect(RenderSize));
+                drawing.DrawRectangle((Brush)GetValue(GutterBrushProperty), null, new Rect(RenderSize));
                 // Beim Laden/Binding ist das Textlayout unter Umständen noch nicht verfügbar.
                 int lineCount = editor.LineCount;
                 if (lineCount <= 0) return;
