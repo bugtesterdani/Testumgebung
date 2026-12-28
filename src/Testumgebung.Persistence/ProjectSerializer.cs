@@ -428,7 +428,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             Block = step.BlockType,
             OperatorView = string.IsNullOrEmpty(step.OperatorView) ? null : step.OperatorView,
             Parameters = step.Parameters.Where(parameter => parameter.Key != StepLimitOptions.Parameter || !string.IsNullOrEmpty(parameter.Value))
-                .Where(parameter => parameter.Key != TraceBlocks.SlopeStartParameter || TraceBlocks.HasSlopeStartValues(parameter.Value))
+                .Where(parameter => parameter.Key != TraceBlocks.SlopeStartParameter || !string.IsNullOrEmpty(parameter.Value))
                 .Where(parameter => step.BlockType != TraceBlocks.Point
                 || parameter.Key != TraceBlocks.AfterEndCallParameter || parameter.Value != TraceBlocks.AfterEndAutomatic)
                 .ToDictionary(parameter => parameter.Key, parameter => parameter.Value),

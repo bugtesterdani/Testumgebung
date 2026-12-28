@@ -174,6 +174,32 @@ public sealed class SlopeStartTriggerTests
         Assert.NotEmpty(BlockCatalog.Default.Rebuild(step));
     }
 
+    [Theory]
+    [InlineData(TraceBlocks.Start, "  ")]
+    [InlineData(TraceBlocks.Start, ";")]
+    [InlineData(TraceBlocks.Start, " ; ")]
+    [InlineData(TraceBlocks.Record, "  ")]
+    [InlineData(TraceBlocks.Record, ";")]
+    [InlineData(TraceBlocks.Record, " ; ")]
+    public void Inactive_start_input_roundtrips_verbatim_without_requiring_new_format(string blockType, string input)
+    {
+        var step = BlockCatalog.Default.Create(blockType, "start", parameters: new Dictionary<string, string>
+        {
+            [TraceBlocks.EvaluationParameter] = TraceBlocks.PairSlope,
+            [TraceBlocks.SlopeStartParameter] = input,
+        });
+        var serializer = new ProjectSerializer();
+        var project = new TestProject(Test(Group("loop").Add(step)));
+        var json = serializer.Serialize(project);
+        Assert.False(TraceBlocks.UsesSlopeStart(step));
+        Assert.Equal(1, (int)JsonNode.Parse(json)!["formatVersion"]!);
+        var copy = serializer.Deserialize(json);
+        var copied = Assert.IsType<StepDefinition>(copy.Definition.Find("start"));
+        Assert.Equal(input, copied.Parameters[TraceBlocks.SlopeStartParameter]);
+        Assert.False(TraceBlocks.UsesSlopeStart(copied));
+        Assert.Equal(json, serializer.Serialize(copy));
+    }
+
     [Fact]
     public void Trigger_format_version_guards_old_executors_and_table_keeps_associations()
     {
