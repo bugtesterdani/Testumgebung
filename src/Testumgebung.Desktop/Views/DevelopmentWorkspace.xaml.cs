@@ -64,22 +64,33 @@ public partial class DevelopmentWorkspace : UserControl
         ApplyAuraWorkspace();
     }
 
+    private bool AuraKeysAvailable => AuraState.Current.IsActive && IsVisible && DataContext is ShellViewModel { IsDeveloper: true };
+
     internal bool TryHandleAuraKey(Key key, ModifierKeys modifiers)
     {
-        if (!AuraState.Current.IsActive || !IsVisible || DataContext is not ShellViewModel { IsDeveloper: true } shell) return false;
+        if (!AuraKeysAvailable) return false;
         if (key == Key.K && modifiers == ModifierKeys.Control) return FlowEditor.OpenAuraPalette();
-        var command = AuraDebugKey(shell.SelectedStation.Debug, key, modifiers);
-        if (command?.CanExecute(null) != true) return false;
+        return TryExecuteAuraDebugKey(((ShellViewModel)DataContext).SelectedStation.Debug, key, modifiers);
+    }
+
+    private static bool TryExecuteAuraDebugKey(DebugViewModel debug, Key key, ModifierKeys modifiers)
+    {
+        var command = AuraDebugKey(debug, key, modifiers);
+        if (command is null || !command.CanExecute(null)) return false;
         command.Execute(null);
         return true;
     }
 
-    private static ICommand? AuraDebugKey(DebugViewModel debug, Key key, ModifierKeys modifiers) => (key, modifiers) switch
+    private static ICommand? AuraDebugKey(DebugViewModel debug, Key key, ModifierKeys modifiers)
     {
-        (Key.F5, ModifierKeys.None) => debug.ContinueCommand,
-        (Key.F10, ModifierKeys.None) => debug.StepOverCommand,
-        (Key.F11, ModifierKeys.None) => debug.StepIntoCommand,
-        (Key.F11, ModifierKeys.Shift) => debug.StepOutCommand,
-        _ => null
-    };
+        if (modifiers == ModifierKeys.Shift && key == Key.F11) return debug.StepOutCommand;
+        if (modifiers != ModifierKeys.None) return null;
+        return key switch
+        {
+            Key.F5 => debug.ContinueCommand,
+            Key.F10 => debug.StepOverCommand,
+            Key.F11 => debug.StepIntoCommand,
+            _ => null
+        };
+    }
 }

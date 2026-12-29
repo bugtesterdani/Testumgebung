@@ -23,7 +23,34 @@ public partial class EditorView
     {
         PropertyChangedEventManager.AddHandler(AuraState.Current, OnAuraEditorChanged, nameof(AuraState.IsActive));
         IsVisibleChanged += (_, _) => { if (!IsVisible) CloseAuraPalette(); else RefreshAuraVariables(); };
+        AuraEditorToolbar.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnAuraToolbarClick));
+        PalettePanel.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnAuraPanelClick));
+        AuraVariablesPanel.AddHandler(Button.ClickEvent, new RoutedEventHandler(OnAuraPanelClick));
         ApplyAuraEditorLayout();
+    }
+
+    private Button AuraToolbarButton(string tag) => AuraEditorToolbar.Children.OfType<Button>().Single(button => Equals(button.Tag, tag));
+
+    private void OnAuraToolbarClick(object sender, RoutedEventArgs args)
+    {
+        if (!AuraState.Current.IsActive || args.OriginalSource is not Button { Tag: string action }) return;
+        switch (action)
+        {
+            case "AuraList": SelectAuraEditorMode(false, false); break;
+            case "AuraBlocks": SelectAuraEditorMode(false, true); break;
+            case "AuraGraph": SelectAuraEditorMode(true, false); break;
+            case "AuraPalette": OpenAuraPalette(); break;
+            case "AuraProject": ToggleAuraProjectToolbar(); break;
+            case "AuraTree": ToggleAuraTree(); break;
+            case "AuraVariables": ToggleAuraVariables(); break;
+        }
+    }
+
+    private void OnAuraPanelClick(object sender, RoutedEventArgs args)
+    {
+        if (!AuraState.Current.IsActive || args.OriginalSource is not Button button) return;
+        if (Equals(button.Tag, "AuraClosePalette")) CloseAuraPalette();
+        if (Equals(button.Tag, "AuraDeclareVariable")) OnDeclareVariable(button, args);
     }
 
     private void OnAuraEditorChanged(object? sender, PropertyChangedEventArgs args)
@@ -58,7 +85,7 @@ public partial class EditorView
         SetAuraColumn(1, list && !_auraTreeCollapsed ? 6 : 0);
         EditorLayout.ColumnDefinitions[2].Width = new GridLength(1, GridUnitType.Star);
         SetAuraColumn(3, list && !_auraVariablesCollapsed ? 6 : 0);
-        SetAuraColumn(4, list && !_auraVariablesCollapsed ? 240 : 0);
+        SetAuraColumn(4, list && !_auraVariablesCollapsed ? 280 : 0);
     }
 
     private void SetAuraColumn(int index, double width)
@@ -72,10 +99,12 @@ public partial class EditorView
     {
         MoveFlowToolbar(list);
         NormalToolbar.Visibility = _auraProjectToolbarOpen && Editor is not { GraphView: true } ? Visibility.Visible : Visibility.Collapsed;
-        AuraProjectToggle.Visibility = Editor is { GraphView: true } ? Visibility.Collapsed : Visibility.Visible;
-        AuraTreeToggle.Visibility = AuraVariablesToggle.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
-        AuraTreeToggle.Content = _auraTreeCollapsed ? "Baum zeigen" : "Baum ausblenden";
-        AuraVariablesToggle.Content = _auraVariablesCollapsed ? "Variablen zeigen" : "Variablen ausblenden";
+        AuraToolbarButton("AuraProject").Visibility = Editor is { GraphView: true } ? Visibility.Collapsed : Visibility.Visible;
+        var tree = AuraToolbarButton("AuraTree");
+        var variables = AuraToolbarButton("AuraVariables");
+        tree.Visibility = variables.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+        tree.Content = _auraTreeCollapsed ? "Baum zeigen" : "Baum ausblenden";
+        variables.Content = _auraVariablesCollapsed ? "Variablen zeigen" : "Variablen ausblenden";
         if (list)
         {
             Grid.SetColumn(FlowPanel, 0);
@@ -179,9 +208,7 @@ public partial class EditorView
         return true;
     }
 
-    private void OnAuraPalette(object sender, RoutedEventArgs args) => OpenAuraPalette();
-    private void OnAuraClosePalette(object sender, RoutedEventArgs args) => CloseAuraPalette();
-    private void OnAuraProjectToggle(object sender, RoutedEventArgs args)
+    private void ToggleAuraProjectToolbar()
     { _auraProjectToolbarOpen = !_auraProjectToolbarOpen; ApplyAuraEditorLayout(); }
     private void OpenAuraProjectToolbar()
     {
@@ -189,13 +216,10 @@ public partial class EditorView
         _auraProjectToolbarOpen = true;
         ApplyAuraEditorLayout();
     }
-    private void OnAuraTreeToggle(object sender, RoutedEventArgs args)
+    private void ToggleAuraTree()
     { _auraTreeCollapsed = !_auraTreeCollapsed; ApplyAuraEditorLayout(); }
-    private void OnAuraVariablesToggle(object sender, RoutedEventArgs args)
+    private void ToggleAuraVariables()
     { _auraVariablesCollapsed = !_auraVariablesCollapsed; ApplyAuraEditorLayout(); }
-    private void OnAuraList(object sender, RoutedEventArgs args) => SelectAuraEditorMode(false, false);
-    private void OnAuraBlocks(object sender, RoutedEventArgs args) => SelectAuraEditorMode(false, true);
-    private void OnAuraGraph(object sender, RoutedEventArgs args) => SelectAuraEditorMode(true, false);
 
     private void SelectAuraEditorMode(bool graph, bool blocks)
     {

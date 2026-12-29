@@ -32,18 +32,35 @@ public partial class LibraryView : UserControl
     private void ApplyAuraLibrary()
     {
         var active = AuraState.Current.IsActive;
-        LibraryLayout.ColumnDefinitions[0].Width = new GridLength(active ? _auraLibraryCollapsed ? 0 : 225 : 280);
-        LibraryLayout.ColumnDefinitions[1].Width = new GridLength(active && _auraLibraryCollapsed ? 0 : 12);
-        LibraryLayout.ColumnDefinitions[3].Width = new GridLength(active && _auraInterfaceCollapsed ? 0 : 12);
-        LibraryLayout.ColumnDefinitions[4].Width = new GridLength(active ? _auraInterfaceCollapsed ? 0 : 320 : 560);
-        LibraryPanel.Visibility = active && _auraLibraryCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        CodeInterfacePanel.ClipToBounds = GroupInterfacePanel.ClipToBounds = active;
-        CodeInterfacePanel.IsHitTestVisible = GroupInterfacePanel.IsHitTestVisible = !active || !_auraInterfaceCollapsed;
-        CodeInterfacePanel.IsEnabled = GroupInterfacePanel.IsEnabled = !active || !_auraInterfaceCollapsed;
-        AuraLibraryToggle.Content = _auraLibraryCollapsed ? "Bibliothek zeigen" : "Bibliothek ausblenden";
-        AuraInterfaceToggle.Content = _auraInterfaceCollapsed ? "Schnittstelle zeigen" : "Schnittstelle ausblenden";
+        ApplyLibraryColumns(active);
+        ApplyInterfaceColumns(active);
         DockPanel.SetDock(CodeActions, active ? Dock.Top : Dock.Right);
         SetActionScroll(active);
+    }
+
+    private void ApplyLibraryColumns(bool active)
+    {
+        var collapsed = active && _auraLibraryCollapsed;
+        LibraryLayout.ColumnDefinitions[0].Width = new GridLength(collapsed ? 0 : active ? 225 : 280);
+        LibraryLayout.ColumnDefinitions[1].Width = new GridLength(collapsed ? 0 : 12);
+        LibraryPanel.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        AuraLibraryToggle.Content = collapsed ? "Bibliothek zeigen" : "Bibliothek ausblenden";
+    }
+
+    private void ApplyInterfaceColumns(bool active)
+    {
+        var collapsed = active && _auraInterfaceCollapsed;
+        LibraryLayout.ColumnDefinitions[3].Width = new GridLength(collapsed ? 0 : 12);
+        LibraryLayout.ColumnDefinitions[4].Width = new GridLength(collapsed ? 0 : active ? 320 : 560);
+        CodeInterfacePanel.ClipToBounds = GroupInterfacePanel.ClipToBounds = active;
+        CodeInterfacePanel.IsHitTestVisible = GroupInterfacePanel.IsHitTestVisible = !collapsed;
+        CodeInterfacePanel.IsEnabled = GroupInterfacePanel.IsEnabled = !collapsed;
+        AuraInterfaceToggle.Content = collapsed ? "Schnittstelle zeigen" : "Schnittstelle ausblenden";
+        foreach (var ports in new[] { CodePorts, GroupPorts })
+        {
+            if (active) ports.Columns[0].MinWidth = 105;
+            else ports.Columns[0].ClearValue(DataGridColumn.MinWidthProperty);
+        }
     }
 
     private void SetActionScroll(bool active)
@@ -52,7 +69,7 @@ public partial class LibraryView : UserControl
         {
             // Keep the list and every import/add command accessible at small heights.
             LibraryDock.Children.Remove(LibraryActions);
-            _actionScroll = new ScrollViewer { Content = LibraryActions, MaxHeight = 250, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            _actionScroll = new ScrollViewer { Content = LibraryActions, MaxHeight = 250, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
             DockPanel.SetDock(_actionScroll, Dock.Bottom);
             LibraryDock.Children.Insert(1, _actionScroll);
         }

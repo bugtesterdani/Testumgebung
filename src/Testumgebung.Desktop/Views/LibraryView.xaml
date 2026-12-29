@@ -159,7 +159,7 @@
                     <TextBlock Style="{StaticResource SectionTitle}">
                         <Run Text="Schnittstelle" /><Run Text=" (Baustein-Vertrag)" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
                     </TextBlock>
-                    <DataGrid ItemsSource="{Binding Ports}" RowHeight="32" MaxHeight="300">
+                    <DataGrid x:Name="CodePorts" ItemsSource="{Binding Ports}" RowHeight="32" MaxHeight="300">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Bezeichnung" Width="1.2*">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -321,7 +321,7 @@
                     <TextBlock Style="{StaticResource SectionTitle}">
                         <Run Text="Schnittstelle" /><Run Text=" (Ports = Variablen des Körpers)" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" />
                     </TextBlock>
-                    <DataGrid ItemsSource="{Binding Ports}" RowHeight="32" MaxHeight="300">
+                    <DataGrid x:Name="GroupPorts" ItemsSource="{Binding Ports}" RowHeight="32" MaxHeight="300">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="Bezeichnung" Width="1.2*">
                                 <DataGridTemplateColumn.CellTemplate>

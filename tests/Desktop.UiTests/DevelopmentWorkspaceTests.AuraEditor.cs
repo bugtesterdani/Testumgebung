@@ -53,7 +53,7 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.Equal(2, Grid.GetColumn(propertyPanel));
         Assert.True(vars.IsVisible);
         Assert.Contains(((DataGrid)view.FindName("AuraDeclaredVariables")).Items.Cast<ExpressionVariable>(), variable => variable.Path == "AuraAuftrag");
-        Assert.Same(shell.SelectedStation.Debug.Variables, ((DataGrid)view.FindName("AuraRuntimeVariables")).ItemsSource);
+        Assert.Same(shell.SelectedStation.Debug.Variables, Descendants(vars).OfType<DataGrid>().Single(table => ReferenceEquals(table.ItemsSource, shell.SelectedStation.Debug.Variables)).ItemsSource);
         Assert.False(palette.IsVisible);
         RenderAura(window, dispatcher, output, "13-aura-editor-liste");
         deactivate();
@@ -73,18 +73,34 @@ public sealed partial class DevelopmentWorkspaceTests
         RenderAura(window, dispatcher, output, "14-aura-editor-bausteinsuche");
         search.Text = "";
         Sta.Flush(dispatcher);
-        Assert.True(view.CloseAuraPalette());
+        Descendants(palette).OfType<Button>().Single(button => Equals(button.Tag, "AuraClosePalette")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Sta.Flush(dispatcher);
         Assert.False(palette.IsVisible);
 
-        void Click(string name) => ((Button)view.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Click("AuraTreeToggle");
-        Click("AuraVariablesToggle");
+        void Click(string tag) => Descendants((WrapPanel)view.FindName("AuraEditorToolbar")).OfType<Button>().Single(button => Equals(button.Tag, tag)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click("AuraPalette");
+        Sta.Flush(dispatcher);
+        Assert.True(palette.IsVisible);
+        Assert.True(view.CloseAuraPalette());
+        Click("AuraTree");
+        Click("AuraVariables");
         Sta.Flush(dispatcher);
         Assert.False(tree.IsVisible);
         Assert.False(vars.IsVisible);
         Assert.True(propertyPanel.IsVisible);
-        Click("AuraTreeToggle");
-        Click("AuraVariablesToggle");
+        Click("AuraTree");
+        Click("AuraVariables");
+        Click("AuraProject");
+        Sta.Flush(dispatcher);
+        Assert.True(((WrapPanel)view.FindName("NormalToolbar")).IsVisible);
+        Click("AuraProject");
+        Assert.False(workspace.TryHandleAuraKey(Key.F5, ModifierKeys.None));
+        Assert.False(workspace.TryHandleAuraKey(Key.F10, ModifierKeys.None));
+        Assert.False(workspace.TryHandleAuraKey(Key.F11, ModifierKeys.None));
+        Assert.False(workspace.TryHandleAuraKey(Key.F11, ModifierKeys.Shift));
+        Assert.False(workspace.TryHandleAuraKey(Key.F11, ModifierKeys.Control));
+        Assert.False(workspace.TryHandleAuraKey(Key.F10, ModifierKeys.Shift));
+        Assert.False(workspace.TryHandleAuraKey(Key.A, ModifierKeys.None));
 
         Button Mode(string label) => Descendants((WrapPanel)view.FindName("AuraEditorToolbar")).OfType<Button>().Single(button => Equals(button.Content, label));
         Mode("Blöcke").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -157,7 +173,9 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Same(run, station.Run);
             Assert.True(station.Debug.IsPaused);
             editor.ToggleBreakpoint(selected);
-            station.Debug.ContinueCommand.Execute(null);
+            activate();
+            Assert.True(((DevelopmentWorkspace)window.FindName("AuraWorkspace")).TryHandleAuraKey(Key.F5, ModifierKeys.None));
+            deactivate();
             Wait(() => station.ActiveContent?.IsAwaiting == true, dispatcher);
             station.ActiveContent!.Confirm();
             Wait(() => running.IsCompleted, dispatcher);
@@ -186,10 +204,15 @@ public sealed partial class DevelopmentWorkspaceTests
         var grid = Assert.IsType<Grid>(view.FindName("LibraryLayout"));
         var code = Assert.Single(Descendants(view).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>());
         var before = grid.ColumnDefinitions.Select(column => column.Width).ToArray();
+        // Fixed text hinting on this capture surface avoids WPF's automatic
+        // glyph hinting changing edge coverage when the font cache is rebuilt.
+        System.Windows.Media.TextOptions.SetTextHintingMode(view, System.Windows.Media.TextHintingMode.Fixed);
+        System.Windows.Media.TextOptions.SetTextRenderingMode(view, System.Windows.Media.TextRenderingMode.Grayscale);
         Keyboard.ClearFocus();
         Sta.Flush(dispatcher);
         var normal = RenderAura(window, dispatcher, output, "19-codeblocks-normal-vorher");
         activate();
+        Assert.False(((DevelopmentWorkspace)window.FindName("AuraWorkspace")).TryHandleAuraKey(Key.K, ModifierKeys.Control));
         Assert.Same(block, shell.Library.Selected);
         Assert.Same(code, Assert.Single(Descendants(view).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>()));
         Assert.True(code.IsVisible);
@@ -216,5 +239,7 @@ public sealed partial class DevelopmentWorkspaceTests
         Sta.Flush(dispatcher);
         Assert.Equal(before, grid.ColumnDefinitions.Select(column => column.Width).ToArray());
         Assert.Same(block, shell.Library.Selected);
+        view.ClearValue(System.Windows.Media.TextOptions.TextHintingModeProperty);
+        view.ClearValue(System.Windows.Media.TextOptions.TextRenderingModeProperty);
     }
 }
