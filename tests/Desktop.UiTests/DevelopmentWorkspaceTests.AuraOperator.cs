@@ -154,6 +154,17 @@ public sealed partial class DevelopmentWorkspaceTests
                 var right = Assert.Single(heroes, h => ReferenceEquals(h.Measurement, second.LatestVisibleMeasurement));
                 Assert.Equal("230", left.DisplayedMeasurement!.Value);
                 Assert.Equal("229", right.DisplayedMeasurement!.Value);
+                // Both actual station trace previews derive their own display slopes and cursor.
+                var leftGradient = Assert.IsType<WaveformPlotViewModel>(first.LiveWaveform.AuraGradientPlot);
+                var rightGradient = Assert.IsType<WaveformPlotViewModel>(second.LiveWaveform.AuraGradientPlot);
+                Assert.NotSame(leftGradient, rightGradient);
+                first.LiveWaveform.CursorTime = .5;
+                Assert.Equal("1 V/s", Assert.Single(leftGradient.Channels).CursorText);
+                Assert.Null(rightGradient.CursorTime);
+                second.LiveWaveform.CursorTime = .5;
+                Assert.Equal("-1 V/s", Assert.Single(rightGradient.Channels).CursorText);
+                first.LiveWaveform.CursorTime = null;
+                second.LiveWaveform.CursorTime = null;
                 Assert.True(left.IsVisible && right.IsVisible);
                 Assert.True(left.ActualHeight > 0 && right.ActualHeight > 0);
                 Assert.IsType<RadialGradientBrush>(view.Background);

@@ -133,9 +133,9 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
     public int Count => _sources.Count == 0 ? 0 : _sources[0].Samples.Length;
 
     /// <summary>Gesamtdauer in Sekunden.</summary>
-    public double Duration => Count == 0 ? 0
+    public double Duration => _auraAxisOwner?.Duration ?? (Count == 0 ? 0
         : _times is { } items ? items[^1] + (!_pointTrace && items.Count > 1 ? items[^1] - items[^2] : 0)
-        : Count / _sampleRate;
+        : Count / _sampleRate);
 
     public double ViewStart => _viewStart;
     public double ViewEnd => _viewEnd;
@@ -150,11 +150,13 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
         set
         {
             if (_parent is not null && !_parent._synchronizing) { _parent.CursorTime = value; return; }
+            if (_auraAxisOwner is { } owner) { owner.CursorTime = value; return; }
             if (value is { } value2) value = Math.Clamp(value2, 0, Duration);
             if (_cursor == value) return;
             _cursor = value;
             UpdateCursor();
             SynchronizePanes(pane => pane.CursorTime = value);
+            SynchronizeAuraGradient();
             ClearCursorCommand.RaiseCanExecuteChanged();
         }
     }
@@ -170,6 +172,9 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
 
     private string PlotTime(double seconds)
         => TimeOrigin is { } origin ? origin.AddSeconds(seconds).ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss", CultureInfo.CurrentCulture) : FormatTime(seconds);
+    public string TimeStartText => PlotTime(_viewStart);
+    public string TimeMiddleText => PlotTime((_viewStart + _viewEnd) / 2);
+    public string TimeEndText => PlotTime(_viewEnd);
     public string RangeText => HasData ? string.Create(CultureInfo.InvariantCulture, $"{_yMin:0.###} … {_yMax:0.###} {Unit}") : "";
     /// <summary>Y-Achse: oben, Mitte, unten (die Achse liegt außerhalb der gestreckten Zeichenfläche).</summary>
     public string YTopText => HasData ? _yMax.ToString("0.##", CultureInfo.InvariantCulture) : "";
@@ -193,6 +198,7 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
         if (DeferData(() => SetData(sources, sampleRate, times, keepView, violations, pointTrace, sampleTimes, suppressedSlopes), violations?.Values.Any(v => v.Length > 0) == true)) return;
         ResetPanes();
         ApplyPlotData(sources, sampleRate, times, keepView, violations, pointTrace, sampleTimes, suppressedSlopes);
+        SetAuraRaw(() => RawPlotSources(sources, sampleRate, times));
     }
 
     private void ApplyPlotData(IReadOnlyList<PlotSource> sources, double sampleRate, IReadOnlyList<double>? times, bool keepView, IReadOnlyDictionary<string, double[]>? violations, bool pointTrace, IReadOnlyDictionary<string, double[]>? sampleTimes, IReadOnlyList<SuppressedSlopeRow>? suppressedSlopes)
@@ -249,6 +255,7 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
     public void SetView(double start, double end)
     {
         if (_parent is not null && !_parent._synchronizing) { _parent.SetView(start, end); return; }
+        if (_auraAxisOwner is { } owner) { owner.SetView(start, end); return; }
         var durationValue = Duration;
         if (durationValue <= 0) return;
         var minSpan = Math.Max(durationValue / Math.Max(Count, 1) * 4, 1e-9);
@@ -262,6 +269,7 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
         _viewEnd = end;
         Render();
         SynchronizePanes(pane => pane.SetView(start, end));
+        SynchronizeAuraGradient();
     }
 
     private void Zoom(double factor)
@@ -392,7 +400,7 @@ public sealed partial class WaveformPlotViewModel : ObservableObject
         RenderVersion++;
         OnPropertyChanged(nameof(RenderVersion));
         OnPropertiesChanged(nameof(HasData), nameof(Count), nameof(Duration), nameof(ViewStart), nameof(ViewEnd), nameof(ViewText),
-            nameof(RangeText), nameof(ZeroY), nameof(ShowZero), nameof(YTopText), nameof(YMidText), nameof(YBottomText));
+            nameof(TimeStartText), nameof(TimeMiddleText), nameof(TimeEndText), nameof(RangeText), nameof(ZeroY), nameof(ShowZero), nameof(YTopText), nameof(YMidText), nameof(YBottomText));
     }
 
     private void RenderSeries(IReadOnlyList<PlotChannel> visible)

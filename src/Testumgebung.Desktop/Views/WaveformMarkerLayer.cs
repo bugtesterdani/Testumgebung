@@ -11,6 +11,8 @@ public sealed class WaveformMarkerLayer : FrameworkElement
         nameof(RenderVersion), typeof(int), typeof(WaveformMarkerLayer),
         new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public bool GradientPalette { get; set; }
+
     public int RenderVersion { get => (int)GetValue(RenderVersionProperty); set => SetValue(RenderVersionProperty, value); }
 
     public WaveformMarkerLayer() => DataContextChanged += (_, _) => InvalidateVisual();
@@ -20,16 +22,16 @@ public sealed class WaveformMarkerLayer : FrameworkElement
         base.OnRender(context);
         if (DataContext is not WaveformPlotViewModel vm) return;
         foreach (var group in vm.SampleMarkers.GroupBy(marker => marker.ColorIndex))
-            context.DrawGeometry(SeriesBrush(group.Key), WhitePen, DotGeometry(group));
+            context.DrawGeometry(SeriesBrush(group.Key, GradientPalette), WhitePen, DotGeometry(group));
         context.DrawGeometry(Brushes.Gray, WhitePen, SuppressionGeometry(vm.SuppressionMarkers));
         context.DrawGeometry(null, ViolationPen, ViolationGeometry(vm.ViolationMarkers));
     }
 
     private static readonly Testumgebung.Desktop.Converters.SeriesBrushConverter BrushConverter = new();
 
-    private static Brush SeriesBrush(int index)
+    private static Brush SeriesBrush(int index, bool gradient)
     {
-        var value = BrushConverter.Convert(index, typeof(Brush), null!, System.Globalization.CultureInfo.InvariantCulture);
+        var value = BrushConverter.Convert(index, typeof(Brush), gradient ? "aura-gradient" : null!, System.Globalization.CultureInfo.InvariantCulture);
         return (Brush)value;
     }
 

@@ -137,6 +137,7 @@
                                 <ComboBox ItemsSource="{Binding WaveformGroups}" SelectedItem="{Binding SelectedGroup}" DisplayMemberPath="Title" MaxWidth="460" HorizontalAlignment="Left" />
                             </DockPanel>
                             <views:WaveformPlot DataContext="{Binding WaveformPlot}" Height="{Binding PreferredHeight}"/>
+                            <views:AuraGradientPanel DataContext="{Binding WaveformPlot}" Visibility="{DynamicResource AuraOnlyVisibility}"/>
                             <Expander Header="Ausgeschlossene Steigungen (je Kanal)" Margin="0,6,0,0">
                                 <ItemsControl ItemsSource="{Binding SuppressedSlopes}">
                                     <ItemsControl.ItemTemplate><DataTemplate>

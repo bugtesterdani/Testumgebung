@@ -181,6 +181,14 @@ Beim Laden werden die bisherigen Auswertekurven mit ihren bisherigen Kanalnamen 
 
 Spannung und Steigung werden in getrennten Bereichen je Einheit angezeigt. So beeinflussen beispielsweise 200 V/s nicht die Skalierung eines 5-V-Verlaufs. Zeitbereich, Zoom und Cursor sind gemeinsam. Schnellschalter erlauben Messwert, Steigung, Grenzen, Abbruch-/Sicherheitsgrenzen und ausgenommene Steigungen einzeln auszublenden. Die Kurven-Checkboxen bleiben zusätzlich wirksam. Ausgenommene Steigungen erscheinen neutral mit ihren protokollierten Start-/Endwerten und ihrem Grund. Dieselbe Anzeige wird in Ergebnissen, Live- und Werkeransicht verwendet.
 
+### Aura: zusätzliche Anzeige-Steigung
+
+In der Aura-Ansicht bietet der native Kurvenbereich unter dem vorhandenen Diagramm eine zusätzliche **Steigung · nur Anzeige**. Sie ist in der Live- und Doppelplatzansicht, in den Ergebnissen und in der Kurvenvorschau verfügbar. Zoom, Verschieben und der Cursor sind zwischen den Diagrammen synchron. Bei jeweils einer Einheit können die beiden Kurven mit **Überlagert** auf gemeinsamer Zeitachse und getrennten Y-Skalen dargestellt werden; bei mehreren Einheiten bleiben die Diagramme getrennt. Die gestrichelte Linie und die rechte Skala gehören zur Anzeige-Steigung.
+
+Das Glättungsfenster (Standard 10 ms) ist ein gleitendes Zeitfenster: für jeden Originalmesspunkt wird die Wertdifferenz zum interpolierten Wert am Fensteranfang durch die tatsächliche Zeitdifferenz in Sekunden geteilt. Zu Beginn wird das Fenster auf die verfügbaren Rohwerte verkürzt; am allerersten Messpunkt gibt es noch keinen Steigungswert. Nicht endliche, fehlende oder nicht streng steigende Zeit-/Messdaten werden nicht als gültige Steigung dargestellt.
+
+Diese zusätzliche Darstellung ist **keine Steigungsbewertung** des Prüfprogramms. Gespeicherte Bewertung, Grenzwerte, Abbruchbedingungen und protokollierte Ausnahmen bleiben unverändert maßgeblich. Die Anzeige-Steigung wird nur im sichtbaren Aura-Bereich berechnet, weder im Projekt noch in der Ergebnisdatei oder Datenbank gespeichert und in der Normalansicht nicht angezeigt.
+
 ### Speicherbedarf
 
 Beispiel: 10000 Messpunkte, ein Kanal, Steigung je Nachbarpaar. Vorher wurden 9999 Steigungen sowie jeweils 9999 untere und obere Grenzen einschließlich dreifacher Zeitachse gespeichert: 479952 Byte reine f64le-Daten. Jetzt sind es 10000 Rohwerte und 10000 Zeitpunkte: 160000 Byte, rund 67 Prozent weniger. Hinzu kommen jeweils Metadaten; die tatsächliche Dateigröße hängt von der Deflate-Kompression und den Messwerten ab. Konstante Grenzen komprimieren besonders gut, daher entspricht die Dateiersparnis nicht direkt der Einsparung der f64le-Daten. Der Regressionstest `Large_recording_reports_physical_file_sizes` misst zusätzlich beide vollständigen Dateien mit einer reproduzierbaren Sinusaufnahme: 167093 Byte vorher, 97477 Byte danach (einschließlich Snapshot und Deflate, rund 42 Prozent weniger).
