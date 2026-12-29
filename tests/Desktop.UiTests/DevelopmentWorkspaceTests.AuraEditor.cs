@@ -204,13 +204,8 @@ public sealed partial class DevelopmentWorkspaceTests
         var grid = Assert.IsType<Grid>(view.FindName("LibraryLayout"));
         var code = Assert.Single(Descendants(view).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>());
         var before = grid.ColumnDefinitions.Select(column => column.Width).ToArray();
-        // Fixed text hinting on this capture surface avoids WPF's automatic
-        // glyph hinting changing edge coverage when the font cache is rebuilt.
-        System.Windows.Media.TextOptions.SetTextHintingMode(view, System.Windows.Media.TextHintingMode.Fixed);
-        System.Windows.Media.TextOptions.SetTextRenderingMode(view, System.Windows.Media.TextRenderingMode.Grayscale);
-        Keyboard.ClearFocus();
-        Sta.Flush(dispatcher);
-        var normal = RenderAura(window, dispatcher, output, "19-codeblocks-normal-vorher");
+        PrepareLibraryCapture(window, dispatcher, code);
+        var normal = RenderAura(window, dispatcher, output, "19-codeblocks-normal-vorher", 2);
         activate();
         Assert.False(((DevelopmentWorkspace)window.FindName("AuraWorkspace")).TryHandleAuraKey(Key.K, ModifierKeys.Control));
         Assert.Same(block, shell.Library.Selected);
@@ -219,9 +214,8 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.Contains(Descendants(view).OfType<Button>(), button => button.IsVisible && ReferenceEquals(button.Command, block.BuildCommand));
         RenderAura(window, dispatcher, output, "20-aura-codeblocks");
         deactivate();
-        Keyboard.ClearFocus();
-        Sta.Flush(dispatcher);
-        var restored = RenderAura(window, dispatcher, output, "21-codeblocks-normal-nachher");
+        PrepareLibraryCapture(window, dispatcher, code);
+        var restored = RenderAura(window, dispatcher, output, "21-codeblocks-normal-nachher", 2);
         Assert.True(normal.SequenceEqual(restored), "Normale CodeBlock-Bibliothek muss nach Aura pixelgleich sein.");
         activate();
         var toggle = Assert.IsType<Button>(view.FindName("AuraInterfaceToggle"));
@@ -239,7 +233,21 @@ public sealed partial class DevelopmentWorkspaceTests
         Sta.Flush(dispatcher);
         Assert.Equal(before, grid.ColumnDefinitions.Select(column => column.Width).ToArray());
         Assert.Same(block, shell.Library.Selected);
-        view.ClearValue(System.Windows.Media.TextOptions.TextHintingModeProperty);
-        view.ClearValue(System.Windows.Media.TextOptions.TextRenderingModeProperty);
+
+    }
+
+    private static void PrepareLibraryCapture(MainWindow window, Dispatcher dispatcher, Grid code)
+    {
+        Keyboard.ClearFocus();
+        Sta.Flush(dispatcher);
+        var editor = Assert.Single(Descendants(code).OfType<TextBox>());
+        window.UpdateLayout();
+        // Line numbers depend on the TextBox's realized line layout. Realize
+        // that layout before asking the gutter to redraw in both captures.
+        Assert.True(editor.LineCount > 0);
+        Assert.True(editor.GetFirstVisibleLineIndex() >= 0);
+        foreach (UIElement element in code.Children) element.InvalidateVisual();
+        window.UpdateLayout();
+        Sta.Flush(dispatcher);
     }
 }

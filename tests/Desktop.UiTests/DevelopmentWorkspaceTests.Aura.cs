@@ -359,17 +359,17 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.Equal(75, bar.Value);
     }
 
-    private static byte[] RenderAura(MainWindow window, Dispatcher dispatcher, string output, string fileName)
+    private static byte[] RenderAura(MainWindow window, Dispatcher dispatcher, string output, string fileName, int scale = 1)
     {
         // Freeze the test's clock display for screenshot comparisons; production is unchanged.
         Assert.IsType<TextBlock>(window.FindName("ClockText")).Text = "Mo, 28.12.2026   12:00";
         window.UpdateLayout();
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
         content.UpdateLayout();
-        var width = (int)Math.Ceiling(content.ActualWidth);
-        var height = (int)Math.Ceiling(content.ActualHeight);
+        var width = (int)Math.Ceiling(content.ActualWidth * scale);
+        var height = (int)Math.Ceiling(content.ActualHeight * scale);
         Assert.True(width > 1000 && height > 500);
-        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        var bitmap = new RenderTargetBitmap(width, height, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         bitmap.Render(content);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(bitmap));

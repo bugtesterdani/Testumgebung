@@ -34,11 +34,25 @@ public partial class EditorView
     private void OnAuraToolbarClick(object sender, RoutedEventArgs args)
     {
         if (!AuraState.Current.IsActive || args.OriginalSource is not Button { Tag: string action }) return;
+        if (TrySelectAuraMode(action)) return;
+        ApplyAuraToolbarAction(action);
+    }
+
+    private bool TrySelectAuraMode(string action)
+    {
         switch (action)
         {
-            case "AuraList": SelectAuraEditorMode(false, false); break;
-            case "AuraBlocks": SelectAuraEditorMode(false, true); break;
-            case "AuraGraph": SelectAuraEditorMode(true, false); break;
+            case "AuraList": SelectAuraEditorMode(false, false); return true;
+            case "AuraBlocks": SelectAuraEditorMode(false, true); return true;
+            case "AuraGraph": SelectAuraEditorMode(true, false); return true;
+            default: return false;
+        }
+    }
+
+    private void ApplyAuraToolbarAction(string action)
+    {
+        switch (action)
+        {
             case "AuraPalette": OpenAuraPalette(); break;
             case "AuraProject": ToggleAuraProjectToolbar(); break;
             case "AuraTree": ToggleAuraTree(); break;
