@@ -465,6 +465,53 @@ public sealed class SelectionTests : IDisposable
 public sealed class OperatorLayoutTests
 {
     [Fact]
+    public void Latest_visible_measurement_tracks_actual_updates_not_filter_rebuild_order()
+    {
+        var shell = new ShellViewModel(Testumgebung.Presentation.Mvvm.ImmediateDispatcher.Instance,
+            project: SampleProjects.AcPruefung());
+        var station = shell.SelectedStation;
+        station.ApplyLayout(new OperatorLayout { ShowAllMeasurements = false });
+        var handle = typeof(StationViewModel).GetMethod("Handle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        void Measure(string name, double value, ResultRating rating) => handle.Invoke(station,
+            [new Testumgebung.Engine.StepCompleted(rating, value, "V", 1, 5, null, false)
+              { Time = DateTimeOffset.UnixEpoch, RunId = "test", NodeId = name, Path = name }]);
+
+        Assert.Null(station.LatestVisibleMeasurement);
+        Measure("A", 3, ResultRating.Pass);
+        Assert.Null(station.LatestVisibleMeasurement);
+        Measure("B", 8, ResultRating.Fail);
+        Assert.Equal("B", station.LatestVisibleMeasurement!.Name);
+        Measure("A", 9, ResultRating.Fail);
+        Assert.Equal(new[] { "A", "B" }, station.Measurements.Select(row => row.Name));
+        Assert.Same(station.Measurements[0], station.LatestVisibleMeasurement);
+        Assert.Equal(9d, station.LatestVisibleMeasurement!.NumericValue);
+
+        station.ShowAllMeasurements = true;
+        Assert.Equal("A", station.LatestVisibleMeasurement!.Name);
+        station.ShowAllMeasurements = false;
+        Measure("A", 2, ResultRating.Pass);
+        Assert.Same(Assert.Single(station.Measurements), station.LatestVisibleMeasurement);
+        Assert.Equal("B", station.LatestVisibleMeasurement!.Name);
+        station.ShowAllMeasurements = true;
+        Assert.Equal("A", station.LatestVisibleMeasurement!.Name);
+        Assert.Equal(2d, station.LatestVisibleMeasurement!.NumericValue);
+        Measure("B", 4, ResultRating.Pass);
+        Assert.Equal("B", station.LatestVisibleMeasurement!.Name);
+        station.ShowAllMeasurements = false;
+        Assert.Empty(station.Measurements);
+        Assert.Null(station.LatestVisibleMeasurement);
+        station.ShowAllMeasurements = true;
+        Assert.Equal("B", station.LatestVisibleMeasurement!.Name);
+
+        handle.Invoke(station, [new Testumgebung.Engine.DutRunStarted("next-dut")
+            { Time = DateTimeOffset.UnixEpoch, RunId = "test", NodeId = "loop", Path = "loop" }]);
+        Assert.Empty(station.Measurements);
+        Assert.Null(station.LatestVisibleMeasurement);
+        Measure("A", 3, ResultRating.Pass);
+        Assert.Same(Assert.Single(station.Measurements), station.LatestVisibleMeasurement);
+    }
+
+    [Fact]
     public async Task Layout_wird_gespeichert_und_steuert_die_Werkeransicht()
     {
         var project = SampleProjects.AcPruefung();

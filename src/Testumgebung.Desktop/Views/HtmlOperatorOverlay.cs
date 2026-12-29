@@ -26,7 +26,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
     private readonly DispatcherTimer _updates = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private string? _activeId;
     private readonly Grid _body = new();
-    private readonly DockPanel _bar = new() { Background = SystemColors.ControlBrush, Margin = new Thickness(0, 0, 0, 4) };
+    private readonly DockPanel _bar = new() { Margin = new Thickness(0, 0, 0, 4) };
     private readonly Func<FrameworkElement> _createPrompt;
     private readonly Func<FrameworkElement> _createSafety;
     private FrameworkElement? _prompt;
@@ -52,6 +52,7 @@ public sealed class HtmlOperatorOverlay : DockPanel
         _createSafety = createSafety ?? (() => new StartupSafetyPanel());
         Visibility = Visibility.Collapsed;
         var bar = _bar;
+        bar.SetResourceReference(Panel.BackgroundProperty, SystemColors.ControlBrushKey);
         var abort = new Button { Content = "Werkerabbruch", Padding = new Thickness(12, 4, 12, 4) };
         abort.SetBinding(Button.CommandProperty, new Binding(nameof(StationViewModel.AbortCommand)));
         SetDock(abort, Dock.Right);

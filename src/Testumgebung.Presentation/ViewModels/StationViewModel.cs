@@ -136,7 +136,15 @@ public sealed record ProtocolEntry(
 public sealed record StorageWarning(string RunId, string DutId, string Text, string Detail);
 
 /// <summary>Messwert des aktuellen Prüflings (Bezeichnung, Wert, Einheit, Grenzwerte, Bewertung).</summary>
-public sealed record MeasurementRow(string Name, string Value, string Unit, string Limits, ResultRating Rating);
+public sealed record MeasurementRow(string Name, string Value, string Unit, string Limits, ResultRating Rating)
+{
+    // Original numerical values for the optional visual limit band, not a second assessment.
+    public double? NumericValue { get; init; }
+    public double? LowLimit { get; init; }
+    public double? HighLimit { get; init; }
+    // Presentation-only recency; never inferred from the filtered table order.
+    internal long UpdateSequence { get; init; }
+}
 
 /// <summary>
 /// Ein Prüfplatz: eigener Start und Abbruch, eigene Anzeige, eigener Lauf (Abschnitt 4).

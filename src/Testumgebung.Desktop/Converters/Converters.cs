@@ -67,6 +67,26 @@ public sealed class RatingToGlyphConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
+/// <summary>Keep the original paired-station cell text outside Aura.</summary>
+public sealed class AuraRatingTextConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values[0] is not ResultRating rating) return "—";
+        if (values[1] is not true) return rating.ToString();
+        return rating switch
+        {
+            ResultRating.Pass => "✓ PASS",
+            ResultRating.Fail => "✕ FAIL",
+            ResultRating.Error => "! ERROR",
+            _ => rating.ToDisplay(),
+        };
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        => [Binding.DoNothing, Binding.DoNothing];
+}
+
 public sealed class StatusKindToBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch

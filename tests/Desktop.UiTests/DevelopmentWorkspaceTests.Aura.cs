@@ -53,6 +53,11 @@ public sealed partial class DevelopmentWorkspaceTests
         var output = Path.Combine(projectDirectory, "artifacts", "coverage", "ci", "aura");
         Directory.CreateDirectory(output);
         var baseline = RenderAura(window, dispatcher, output, "01-normal-vorher");
+        var baselineView = Assert.Single(Descendants(window).OfType<OperatorView>());
+        var normalTable = Assert.IsType<DataGrid>(baselineView.FindName("NormalMeasurementTable"));
+        var auraTable = Assert.IsType<DataGrid>(baselineView.FindName("AuraMeasurementTable"));
+        Assert.Same(station.Measurements, normalTable.ItemsSource);
+        Assert.Same(station.Measurements, auraTable.ItemsSource);
 
         void Activate()
         {
@@ -84,16 +89,26 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.IsType<RadialGradientBrush>(window.Background);
         var dark = RenderAura(window, dispatcher, output, "02-aura");
         Assert.False(baseline.SequenceEqual(dark));
+        Assert.False(normalTable.IsVisible);
+        Assert.True(auraTable.IsVisible);
         Deactivate();
         var restored = RenderAura(window, dispatcher, output, "03-normal-nachher");
-        Assert.True(baseline.SequenceEqual(restored), "Die unveränderte Normalansicht muss nach dem Umschalten pixelgleich sein.");
+        Assert.True(normalTable.IsVisible);
+        Assert.False(auraTable.IsVisible);
         // Test the actual simulation entry point, using a native prompt as a deterministic
         // barrier rather than depending on a timer or touching real hardware.
         var loop = new GroupDefinition("loop", "Loop");
+        loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Measure, "current", "Strom",
+            new Dictionary<string, string> { ["Ressource"] = "I", ["Einheit"] = "A", ["Untergrenze"] = "1", ["Obergrenze"] = "3" }));
+        loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Measure, "voltage", "Spannung",
+            new Dictionary<string, string> { ["Ressource"] = "U", ["Einheit"] = "V", ["Untergrenze"] = "220", ["Obergrenze"] = "240" }));
         loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.Operator, "confirm", "Bestätigen"));
         loop.Children.Add(BlockCatalog.Default.Create(BlockCatalog.SetRating, "pass", "Bewertung"));
-        shell.Editor.Load(new TestProject(new TestDefinition("Aura simulation", "1",
-            new GroupDefinition("init", "Init"), loop, new GroupDefinition("end", "End"))));
+        var simulation = new TestProject(new TestDefinition("Aura simulation", "1",
+            new GroupDefinition("init", "Init"), loop, new GroupDefinition("end", "End")));
+        simulation.Simulation.Add(new("I", "current", "A", 2));
+        simulation.Simulation.Add(new("U", "voltage", "V", 230));
+        shell.Editor.Load(simulation);
         shell.Page = ShellPage.Editor;
         shell.Editor.VisualBlocks = true;
         Sta.Flush(dispatcher);
@@ -103,6 +118,7 @@ public sealed partial class DevelopmentWorkspaceTests
         VerifyAuraTabsAndScrollBars(dispatcher);
         Deactivate();
         VerifyAuraExpressionEditors(dispatcher, Activate, Deactivate);
+        VerifyAuraScanLayout(dispatcher, Activate, Deactivate, output);
         shell.Editor.VisualBlocks = false;
         shell.Page = ShellPage.Operator;
         Sta.Flush(dispatcher);
@@ -117,12 +133,20 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.NotNull(engine);
                 if (toggle)
                 {
+                    var operatorView = Assert.Single(Descendants(window).OfType<OperatorView>());
+                    var confirmButton = Assert.Single(Descendants(operatorView).OfType<Button>(), b => ReferenceEquals(b.Command, prompt.ConfirmCommand));
+                    var htmlOverlay = Assert.Single(Descendants(operatorView).OfType<HtmlOperatorOverlay>());
                     Activate();
+                    Assert.Same(confirmButton, Assert.Single(Descendants(operatorView).OfType<Button>(), b => ReferenceEquals(b.Command, prompt.ConfirmCommand)));
+                    Assert.Same(htmlOverlay, Assert.Single(Descendants(operatorView).OfType<HtmlOperatorOverlay>()));
                     Assert.Same(engine, station.Run);
                     Assert.Same(prompt, station.ActiveContent);
                     Assert.True(prompt.IsAwaiting);
+                    VerifyAuraOperatorDashboard(window, dispatcher, station, prompt);
                     RenderAura(window, dispatcher, output, "05-aura-simulation");
                     Deactivate();
+                    Assert.Same(confirmButton, Assert.Single(Descendants(operatorView).OfType<Button>(), b => ReferenceEquals(b.Command, prompt.ConfirmCommand)));
+                    Assert.Same(htmlOverlay, Assert.Single(Descendants(operatorView).OfType<HtmlOperatorOverlay>()));
                     Assert.Same(engine, station.Run);
                     Assert.Same(prompt, station.ActiveContent);
                     Assert.True(prompt.IsAwaiting);
@@ -143,6 +167,8 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.NotNull(normalResult);
         Assert.Equal(ResultRating.Pass, normalResult.Value.Rating);
         Assert.Equal(normalResult, Run(true));
+        // Collect the running-simulation and scanner evidence even if the earlier screenshot differs.
+        Assert.True(baseline.SequenceEqual(restored), "Die unveränderte Normalansicht muss nach dem Umschalten pixelgleich sein.");
     }
 
     private static void VerifyAuraExpressionEditors(Dispatcher dispatcher, Action activate, Action deactivate)

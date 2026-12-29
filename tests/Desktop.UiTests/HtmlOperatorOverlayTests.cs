@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using System.Windows.Input;
 using Testumgebung.Contracts;
 using Testumgebung.Desktop.Views;
+using Testumgebung.Desktop.Themes;
 using Testumgebung.Domain.Definitions;
 using Testumgebung.Engine;
 using Testumgebung.Engine.Blocks;
@@ -111,6 +112,19 @@ public sealed class HtmlOperatorOverlayTests
                 run = station.StartSimulationAsync();
                 Until(dispatcher, () => hosts.Count == 1 && station.IsRunning);
                 Assert.Equal(Visibility.Visible, overlay.Visibility);
+                var renderer = hosts[0];
+                var originalRendererInput = renderer.Input;
+                var originalAura = AuraState.Current.IsActive;
+                try
+                {
+                    AuraState.Current.SetActive(!originalAura);
+                    Sta.Flush(dispatcher);
+                    Assert.Same(renderer, Assert.Single(hosts));
+                    Assert.Same(originalRendererInput, renderer.Input);
+                    Assert.False(renderer.Disposed);
+                    Assert.True(station.IsRunning);
+                }
+                finally { AuraState.Current.SetActive(originalAura); }
                 hosts[0].Fail();
                 Assert.True(hosts[0].Disposed);
                 Assert.True(station.IsRunning);

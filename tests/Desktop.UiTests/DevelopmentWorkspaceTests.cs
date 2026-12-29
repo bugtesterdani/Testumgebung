@@ -438,8 +438,8 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.True(station.HasLiveWaveform);
         }
         first.ActiveContent!.Input = "SN-001"; second.ActiveContent!.Input = "SN-002";
-        first.Measurements.Add(new MeasurementRow("Spannung", "230", "V", "220 – 240", Testumgebung.Contracts.ResultRating.Pass));
-        second.Measurements.Add(new MeasurementRow("Spannung", "229", "V", "220 – 240", Testumgebung.Contracts.ResultRating.Pass));
+        EmitAuraMeasurement(first, "Spannung", 230d, Testumgebung.Contracts.ResultRating.Pass);
+        EmitAuraMeasurement(second, "Spannung", 229d, Testumgebung.Contracts.ResultRating.Pass);
         var view = new PairedStationsView { DataContext = shell };
         foreach (var size in new[] { new Size(1280, 900), new Size(1920, 1080) })
         {
@@ -457,6 +457,7 @@ public sealed partial class DevelopmentWorkspaceTests
             bitmap.Render(view); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var stream = File.Create(Path.Combine(output, $"paired-stations-{size.Width}.png")); encoder.Save(stream);
         }
+        VerifyAuraPairedDashboard(view, first, second, dispatcher, output);
         first.ActiveContent!.ConfirmCommand.Execute(null);
         Assert.True(SpinWait.SpinUntil(() => answerFirst.IsCompletedSuccessfully, TimeSpan.FromSeconds(5)));
         Assert.False(answerSecond.IsCompleted);

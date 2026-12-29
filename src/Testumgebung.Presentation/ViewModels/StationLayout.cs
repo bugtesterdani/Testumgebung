@@ -17,6 +17,15 @@ public sealed partial class StationViewModel
     private OperatorLayout _layout = new();
     private readonly List<MeasurementRow> _allMeasurements = [];
     private bool _showAllMeasurements = true;
+    private long _measurementSequence;
+    private MeasurementRow? _latestVisibleMeasurement;
+
+    /// <summary>Zuletzt aktualisierter sichtbarer Messwert; unabhängig von der Tabellenreihenfolge.</summary>
+    public MeasurementRow? LatestVisibleMeasurement
+    {
+        get => _latestVisibleMeasurement;
+        private set => SetProperty(ref _latestVisibleMeasurement, value);
+    }
 
     public OperatorLayout Layout => _layout;
 
@@ -83,17 +92,24 @@ public sealed partial class StationViewModel
     {
         _allMeasurements.Clear();
         Measurements.Clear();
+        _measurementSequence = 0;
+        LatestVisibleMeasurement = null;
         OnPropertyChanged(nameof(HiddenMeasurementsText));
     }
 
     /// <summary>Messwert setzen (gleiche Bezeichnung = aktualisieren, Reihenfolge bleibt).</summary>
     private void SetMeasurement(MeasurementRow row)
     {
+        row = row with { UpdateSequence = ++_measurementSequence };
         var index = _allMeasurements.FindIndex(measurementRow => measurementRow.Name == row.Name);
         if (index < 0) _allMeasurements.Add(row);
         else _allMeasurements[index] = row;
         var shown = Measurements.FirstOrDefault(measurementRow => measurementRow.Name == row.Name);
-        if (shown is not null && IsShown(row)) Measurements[Measurements.IndexOf(shown)] = row;
+        if (shown is not null && IsShown(row))
+        {
+            Measurements[Measurements.IndexOf(shown)] = row;
+            LatestVisibleMeasurement = row;
+        }
         else RebuildMeasurements();
         OnPropertyChanged(nameof(HiddenMeasurementsText));
     }
@@ -101,8 +117,11 @@ public sealed partial class StationViewModel
     private void RebuildMeasurements()
     {
         var wanted = _allMeasurements.Where(IsShown).ToList();
-        if (wanted.SequenceEqual(Measurements)) return;
-        Measurements.Clear();
-        foreach (var measurementRow in wanted) Measurements.Add(measurementRow);
+        if (!wanted.SequenceEqual(Measurements))
+        {
+            Measurements.Clear();
+            foreach (var measurementRow in wanted) Measurements.Add(measurementRow);
+        }
+        LatestVisibleMeasurement = wanted.MaxBy(row => row.UpdateSequence);
     }
 }

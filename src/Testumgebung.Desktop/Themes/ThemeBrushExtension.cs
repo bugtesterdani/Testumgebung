@@ -10,7 +10,7 @@ namespace Testumgebung.Desktop.Themes;
 // Session-only presentation state. No station, project or application-settings references.
 public sealed class AuraState : INotifyPropertyChanged
 {
-    internal static AuraState Current { get; } = new();
+    public static AuraState Current { get; } = new();
     public bool IsActive { get; private set; }
     public event PropertyChangedEventHandler? PropertyChanged;
 

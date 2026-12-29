@@ -47,4 +47,8 @@
     <sys:String x:Key="Operator_Parameters" xml:space="preserve">Test parameters: </sys:String>
     <sys:String x:Key="Operator_Completed" xml:space="preserve">Tested in this selection: </sys:String>
     <sys:String x:Key="Operator_LastDut" xml:space="preserve">Last unit: </sys:String>
+    <sys:String x:Key="Operator_NoMeasurement">No measurement yet</sys:String>
+    <sys:String x:Key="Operator_AuraSteps">Steps</sys:String>
+    <sys:String x:Key="Operator_AuraDetails">Measurement details</sys:String>
+    <sys:String x:Key="Operator_AuraLog">Log</sys:String>
 </ResourceDictionary>

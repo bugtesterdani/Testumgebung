@@ -330,4 +330,43 @@
     <sys:Double x:Key="HeaderPageSize">20</sys:Double>
     <Visibility x:Key="AuraOnlyVisibility">Collapsed</Visibility>
     <SolidColorBrush x:Key="CardSurfaceBrush" Color="#FFFFFF"/>
+
+    <!-- Aura-only scroll host. The Normal content presenter gives its child the
+         same unrounded layout slot as the original Grid/DockPanel. The content
+         element stays the logical child of the host when the template changes. -->
+    <ControlTemplate x:Key="OperatorScrollHostTemplate" TargetType="ScrollViewer">
+        <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="False">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <ScrollContentPresenter x:Name="PART_ScrollContentPresenter" Margin="{TemplateBinding Padding}"
+                                    Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                    CanContentScroll="{TemplateBinding CanContentScroll}" SnapsToDevicePixels="False"/>
+            <ScrollBar x:Name="PART_VerticalScrollBar" Grid.Column="1" Orientation="Vertical"
+                       Maximum="{TemplateBinding ScrollableHeight}" ViewportSize="{TemplateBinding ViewportHeight}"
+                       Value="{Binding VerticalOffset, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                       Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}"/>
+        </Grid>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="OperatorNormalContentTemplate" TargetType="ContentControl">
+        <ContentPresenter ContentSource="Content" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+    </ControlTemplate>
+    <ControlTemplate x:Key="OperatorAuraContentTemplate" TargetType="ContentControl">
+        <ScrollViewer Focusable="False" IsTabStop="False" Template="{StaticResource OperatorScrollHostTemplate}"
+                      Padding="0" BorderThickness="0" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <ContentPresenter ContentSource="Content" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+        </ScrollViewer>
+    </ControlTemplate>
+
+    <!-- Werkerlayout: Normalwerte entsprechen exakt dem bisherigen Layout. -->
+    <GridLength x:Key="OperatorOverviewWidth">280</GridLength>
+    <GridLength x:Key="OperatorOverviewGap">14</GridLength>
+    <GridLength x:Key="OperatorCenterWidth">*</GridLength>
+    <GridLength x:Key="OperatorRightWidth">470</GridLength>
+    <GridLength x:Key="OperatorMainGap">12</GridLength>
+    <sys:Double x:Key="OperatorMainMinHeight">320</sys:Double>
+    <sys:Double x:Key="OperatorStepWidth">NaN</sys:Double>
+    <ScrollBarVisibility x:Key="OperatorPanelScroll">Disabled</ScrollBarVisibility>
+    <ScrollBarVisibility x:Key="OperatorInnerScroll">Auto</ScrollBarVisibility>
+    <Visibility x:Key="NormalOnlyVisibility">Visible</Visibility>
+    <ItemsPanelTemplate x:Key="OperatorOverviewPanel"><StackPanel Orientation="Vertical"/></ItemsPanelTemplate>
 </ResourceDictionary>

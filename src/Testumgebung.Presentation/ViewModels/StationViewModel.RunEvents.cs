@@ -366,7 +366,12 @@ public sealed partial class StationViewModel
         if (isMeasurement && !sc.Cancelled)
         {
             var name = Last(sc.Path);
-            SetMeasurement(new MeasurementRow(name, value, sc.Unit ?? "", limits, sc.Rating));
+            SetMeasurement(new MeasurementRow(name, value, sc.Unit ?? "", limits, sc.Rating)
+            {
+                NumericValue = MeasurementNumber(sc.Value),
+                LowLimit = sc.LowLimit,
+                HighLimit = sc.HighLimit,
+            });
         }
 
         AddProtocol(new ProtocolEntry(sc.Time, isMeasurement ? ProtocolKind.Measure : ProtocolKind.Step, Last(sc.Path), value, sc.Unit ?? "—", limits,
@@ -374,6 +379,14 @@ public sealed partial class StationViewModel
             summarize: _eventPump?.IsBacklogged == true);
         OnPropertiesChanged(nameof(ProgressText), nameof(DutProgress));
     }
+
+    private static double? MeasurementNumber(object? value) => value switch
+    {
+        double number => number,
+        long integer => integer,
+        int integer => integer,
+        _ => null,
+    };
 
     private static string StepStatus(StepCompleted step)
     {
