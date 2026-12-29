@@ -438,8 +438,8 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.True(station.HasLiveWaveform);
         }
         first.ActiveContent!.Input = "SN-001"; second.ActiveContent!.Input = "SN-002";
-        first.Measurements.Add(new MeasurementRow("Spannung", "230", "V", "220 – 240", Testumgebung.Contracts.ResultRating.Pass) { NumericValue = 230, LowLimit = 220, HighLimit = 240 });
-        second.Measurements.Add(new MeasurementRow("Spannung", "229", "V", "220 – 240", Testumgebung.Contracts.ResultRating.Pass) { NumericValue = 229, LowLimit = 220, HighLimit = 240 });
+        EmitAuraMeasurement(first, "Spannung", 230d, Testumgebung.Contracts.ResultRating.Pass);
+        EmitAuraMeasurement(second, "Spannung", 229d, Testumgebung.Contracts.ResultRating.Pass);
         var view = new PairedStationsView { DataContext = shell };
         foreach (var size in new[] { new Size(1280, 900), new Size(1920, 1080) })
         {

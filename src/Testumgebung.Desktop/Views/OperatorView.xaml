@@ -476,7 +476,7 @@
                 </Style>
             </ContentControl.Style>
         <DockPanel>
-            <views:AuraMeasurementHero x:Name="MeasurementHero" DockPanel.Dock="Top" Measurements="{Binding Measurements}"
+            <views:AuraMeasurementHero x:Name="MeasurementHero" DockPanel.Dock="Top" Measurement="{Binding LatestVisibleMeasurement}"
                                        Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,0,0,10"/>
             <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
                 <Grid.ColumnDefinitions>

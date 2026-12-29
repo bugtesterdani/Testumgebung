@@ -23,7 +23,7 @@ public sealed partial class DevelopmentWorkspaceTests
         var view = Assert.Single(Descendants(window).OfType<OperatorView>());
         var hero = Assert.IsType<AuraMeasurementHero>(view.FindName("MeasurementHero"));
         Assert.True(hero.IsVisible);
-        Assert.Same(station.Measurements, hero.Measurements);
+        Assert.Same(station.LatestVisibleMeasurement, hero.Measurement);
         Assert.Equal(2, station.Measurements.Count);
         var reading = Assert.IsType<MeasurementRow>(hero.DisplayedMeasurement);
         Assert.Equal("Spannung", reading.Name);
@@ -115,6 +115,11 @@ public sealed partial class DevelopmentWorkspaceTests
         }
     }
 
+    private static void EmitAuraMeasurement(StationViewModel station, string name, double value, ResultRating rating)
+        => typeof(StationViewModel).GetMethod("Handle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(station, [new Testumgebung.Engine.StepCompleted(rating, value, "V", 220, 240, null, false)
+                { Time = DateTimeOffset.UnixEpoch, RunId = "paired-preview", NodeId = name, Path = name }]);
+
     private static void VerifyAuraPairedDashboard(PairedStationsView view, StationViewModel first, StationViewModel second, Dispatcher dispatcher, string output)
     {
         Assert.False(AuraState.Current.IsActive);
@@ -145,8 +150,8 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.Equal(size.Height, view.ActualHeight);
                 var heroes = Descendants(view).OfType<AuraMeasurementHero>().ToArray();
                 Assert.Equal(2, heroes.Length);
-                var left = Assert.Single(heroes, h => ReferenceEquals(h.Measurements, first.Measurements));
-                var right = Assert.Single(heroes, h => ReferenceEquals(h.Measurements, second.Measurements));
+                var left = Assert.Single(heroes, h => ReferenceEquals(h.Measurement, first.LatestVisibleMeasurement));
+                var right = Assert.Single(heroes, h => ReferenceEquals(h.Measurement, second.LatestVisibleMeasurement));
                 Assert.Equal("230", left.DisplayedMeasurement!.Value);
                 Assert.Equal("229", right.DisplayedMeasurement!.Value);
                 Assert.True(left.IsVisible && right.IsVisible);
@@ -175,16 +180,16 @@ public sealed partial class DevelopmentWorkspaceTests
                 firstPrompt.Input = "SN-001";
                 Sta.Flush(dispatcher);
                 Assert.Equal(Visibility.Collapsed, errorLabel.Visibility);
-                var replacement = new MeasurementRow("Spannung", "247", "V", "220 – 240", ResultRating.Fail)
-                    { NumericValue = 247, LowLimit = 220, HighLimit = 240 };
-                first.Measurements[0] = replacement;
-                Assert.Same(replacement, left.DisplayedMeasurement);
+                EmitAuraMeasurement(first, "Spannung", 247d, ResultRating.Fail);
+                Assert.Same(first.LatestVisibleMeasurement, left.DisplayedMeasurement);
+                Assert.Equal(247d, left.DisplayedMeasurement!.NumericValue);
                 Assert.Equal("229", right.DisplayedMeasurement!.Value);
-                first.Measurements.Clear();
+                first.ShowAllMeasurements = false;
+                EmitAuraMeasurement(first, "Spannung", 230d, ResultRating.Pass);
                 Assert.Null(left.DisplayedMeasurement);
                 Assert.Equal("229", right.DisplayedMeasurement!.Value);
-                first.Measurements.Add(new("Spannung", "230", "V", "220 – 240", ResultRating.Pass)
-                    { NumericValue = 230, LowLimit = 220, HighLimit = 240 });
+                first.ShowAllMeasurements = true;
+                Assert.Equal("230", left.DisplayedMeasurement!.Value);
                 view.UpdateLayout(); Sta.Flush(dispatcher);
                 var bitmap = new RenderTargetBitmap(1200, 700, 96, 96, PixelFormats.Pbgra32);
                 bitmap.Render(view);

@@ -142,6 +142,8 @@ public sealed record MeasurementRow(string Name, string Value, string Unit, stri
     public double? NumericValue { get; init; }
     public double? LowLimit { get; init; }
     public double? HighLimit { get; init; }
+    // Presentation-only recency; never inferred from the filtered table order.
+    internal long UpdateSequence { get; init; }
 }
 
 /// <summary>

@@ -101,7 +101,7 @@
             </StackPanel>
             <DockPanel Grid.Row="1">
                 <Viewbox DockPanel.Dock="Top" MaxHeight="125" StretchDirection="DownOnly" Visibility="{DynamicResource AuraOnlyVisibility}">
-                    <views:AuraMeasurementHero Width="580" Measurements="{Binding Measurements}"/>
+                    <views:AuraMeasurementHero Width="580" Measurement="{Binding LatestVisibleMeasurement}"/>
                 </Viewbox>
                 <DataGrid x:Name="PairedMeasurementDetails" ItemsSource="{Binding Measurements}" IsReadOnly="True" Margin="0,0,0,10">
                     <DataGrid.Style>
