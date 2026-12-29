@@ -164,7 +164,10 @@
                         Visibility="{Binding HasLiveWaveform, Converter={StaticResource BoolVis}}">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="{Binding LiveWaveformTitle}" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                        <views:WaveformPlot DataContext="{Binding LiveWaveform}" ShowToolbar="False" Height="{Binding PreferredHeight}"/>
+                        <StackPanel>
+                            <views:WaveformPlot DataContext="{Binding LiveWaveform}" ShowToolbar="False" Height="{Binding PreferredHeight}"/>
+                            <views:AuraGradientPanel DataContext="{Binding LiveWaveform}" Visibility="{DynamicResource AuraOnlyVisibility}"/>
+                        </StackPanel>
                     </DockPanel>
                 </Border>
                 </StackPanel>

@@ -76,9 +76,16 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <!-- Y-Achse -->
+            <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <!-- Gleich breite Achsen in Aura halten die Zeitpositionen der getrennten Diagramme deckungsgleich. -->
             <Grid Margin="0,6,6,6" MinWidth="40">
+                <Grid.Style><Style TargetType="Grid"><Style.Triggers>
+                    <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                        <Setter Property="Width" Value="80"/>
+                    </DataTrigger>
+                </Style.Triggers></Style></Grid.Style>
                 <TextBlock Text="{Binding YTopText}" Style="{StaticResource Caption}" VerticalAlignment="Top" HorizontalAlignment="Right" />
                 <TextBlock Text="{Binding YMidText}" Style="{StaticResource Caption}" VerticalAlignment="Center" HorizontalAlignment="Right" />
                 <TextBlock Text="{Binding YBottomText}" Style="{StaticResource Caption}" VerticalAlignment="Bottom" HorizontalAlignment="Right" />
@@ -108,6 +115,27 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- Anzeige-Steigung besitzt eine eigene Y-Skala; keine Bewertung oder gemeinsame Einheit suggerieren. -->
+                            <ItemsControl ItemsSource="{Binding AuraGradientPlot.Series}" IsHitTestVisible="False"
+                                          Visibility="{Binding AuraGradientOverlay, Converter={StaticResource BoolVis}}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><Grid/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate><DataTemplate>
+                                    <Polyline Points="{Binding Points, Converter={StaticResource PlotPoints}}"
+                                              Stroke="{Binding ColorIndex, Converter={StaticResource SeriesBrush}, ConverterParameter=aura-gradient}"
+                                              StrokeThickness="2.2" StrokeDashArray="4 2"/>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ContentControl IsHitTestVisible="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                            Visibility="{Binding AuraGradientOverlay, Converter={StaticResource BoolVis}}">
+                                <ContentControl.Style><Style TargetType="ContentControl">
+                                    <Style.Triggers><DataTrigger Binding="{Binding AuraGradientOverlay}" Value="True">
+                                        <Setter Property="Content" Value="{Binding AuraGradientPlot}"/>
+                                        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+                                            <views:WaveformMarkerLayer GradientPalette="True" RenderVersion="{Binding RenderVersion}"/>
+                                        </DataTemplate></Setter.Value></Setter>
+                                    </DataTrigger></Style.Triggers>
+                                </Style></ContentControl.Style>
+                            </ContentControl>
                             <Polyline DataContext="{Binding PointEditor.Preview}" IsHitTestVisible="False"
                                       Points="{Binding Points, Converter={StaticResource PlotPoints}}"
                                       Stroke="{aura:ThemeBrush ColorIndex, Converter={StaticResource SeriesBrush}}" StrokeThickness="3"
@@ -137,6 +165,17 @@
                                Visibility="{Binding HasData, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
                 </Grid>
             </Border>
+            <Grid Grid.Column="2" Width="80" Margin="6,6,0,6"
+                  Visibility="{Binding AuraGradientOverlay, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="{Binding AuraGradientPlot.YTopText}" Style="{StaticResource Caption}" VerticalAlignment="Top"/>
+                <TextBlock Text="{Binding AuraGradientPlot.YMidText}" Style="{StaticResource Caption}" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding AuraGradientPlot.YBottomText}" Style="{StaticResource Caption}" VerticalAlignment="Bottom"/>
+            </Grid>
+            <Grid Grid.Row="1" Grid.Column="1" Margin="6,2,6,0" Visibility="{DynamicResource AuraOnlyVisibility}">
+                <TextBlock Text="{Binding TimeStartText}" Style="{StaticResource Caption}" HorizontalAlignment="Left"/>
+                <TextBlock Text="{Binding TimeMiddleText}" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+                <TextBlock Text="{Binding TimeEndText}" Style="{StaticResource Caption}" HorizontalAlignment="Right"/>
+            </Grid>
         </Grid>
         <ItemsControl ItemsSource="{Binding Panes}" Visibility="{Binding HasPanes, Converter={StaticResource BoolVis}}">
             <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

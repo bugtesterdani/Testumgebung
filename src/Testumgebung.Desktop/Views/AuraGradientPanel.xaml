@@ -1,0 +1,46 @@
+<UserControl x:Class="Testumgebung.Desktop.Views.AuraGradientPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:Testumgebung.Desktop.Views"
+             xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes">
+    <StackPanel Margin="0,8,0,0">
+        <WrapPanel Margin="0,0,0,4">
+            <TextBlock Text="Steigung · nur Anzeige" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+            <TextBlock Text="Glättungsfenster [ms]" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="WindowSelector" ItemsSource="{Binding AuraWindowOptions}" SelectedItem="{Binding AuraWindowMs}" Width="82" Margin="0,0,12,0"/>
+            <CheckBox x:Name="OverlayToggle" Content="Überlagert" IsChecked="{Binding AuraGradientOverlay}" IsEnabled="{Binding CanOverlayAuraGradient}"
+                      VerticalAlignment="Center" ToolTip="Bei einer gemeinsamen Einheit je Diagramm; mehrere Einheiten bleiben getrennt."/>
+        </WrapPanel>
+        <TextBlock Text="Aus Rohwerten und Zeitstempeln · gleitendes Zeitfenster (am Anfang verkürzt) · keine Bewertung, keine Speicherung"
+                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+        <TextBlock Text="{Binding CursorText}" Style="{StaticResource Caption}" Margin="0,0,0,4"/>
+        <TextBlock Text="{Binding AuraGradientHint}" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+        <Grid Visibility="{Binding HasAuraGradient, Converter={StaticResource BoolVis}}">
+            <ContentControl HorizontalContentAlignment="Stretch" Visibility="{Binding AuraGradientSeparate, Converter={StaticResource BoolVis}}">
+                <ContentControl.Style><Style TargetType="ContentControl">
+                    <Style.Triggers><MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                            <Condition Binding="{Binding HasAuraGradient}" Value="True"/>
+                            <Condition Binding="{Binding AuraGradientSeparate}" Value="True"/>
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="Content" Value="{Binding AuraGradientPlot}"/>
+                        <Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+                            <views:WaveformPlot ShowToolbar="False" Height="{Binding PreferredHeight}"/>
+                        </DataTemplate></Setter.Value></Setter>
+                    </MultiDataTrigger></Style.Triggers>
+                </Style></ContentControl.Style>
+            </ContentControl>
+            <ItemsControl ItemsSource="{Binding AuraGradientPlot.Channels}" Visibility="{Binding AuraGradientOverlay, Converter={StaticResource BoolVis}}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate><DataTemplate>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,14,4">
+                        <CheckBox IsChecked="{Binding IsVisible}" Margin="0,0,4,0"/>
+                        <Line X1="0" X2="22" Y1="0" Y2="0" Stroke="{Binding ColorIndex, Converter={StaticResource SeriesBrush}, ConverterParameter=aura-gradient}" StrokeThickness="2" StrokeDashArray="3 2" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Margin="0,0,6,0"><Run Text="{Binding Id, Mode=OneWay}"/><Run Text=" ["/><Run Text="{Binding Unit, Mode=OneWay}"/><Run Text="]"/></TextBlock>
+                        <TextBlock Text="{Binding CursorText}" Style="{StaticResource Caption}"/>
+                    </StackPanel>
+                </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Grid>
+    </StackPanel>
+</UserControl>

@@ -12,7 +12,7 @@ public sealed partial class WaveformPlotViewModel
     public ObservableCollection<WaveformPlotViewModel> Panes { get; } = [];
     public bool IsPane => _parent is not null;
     public bool HasPanes => Panes.Count > 0;
-    public bool ShowContentFilters => !IsPane && _hasTraceData;
+    public bool ShowContentFilters => !IsPane && _hasTraceData && !IsAuraGradientDisplay;
     public string PaneTitle { get; private set; } = "";
     public string ReplayWarning { get; private set; } = "";
     public string PartialWindowHint { get; private set; } = "";
@@ -85,6 +85,7 @@ public sealed partial class WaveformPlotViewModel
         SetWaveChannels(waves, sources, times, metadata);
         if (!IsPane && groups.Length > 1) UpdatePanes(groups, sources, times, metadata, reuse, remembered);
         OnPropertiesChanged(nameof(HasPanes), nameof(PreferredHeight), nameof(ShowContentFilters), nameof(ReplayWarning), nameof(HasReplayWarning));
+        SetAuraRaw(() => RawDisplayWaves(input, waves, metadata));
     }
 
     private void UpdatePanes(IGrouping<string, Waveform>[] groups, PlotSource[] sources, double[] times,
@@ -93,7 +94,7 @@ public sealed partial class WaveformPlotViewModel
         for (var index = 0; index < groups.Length; index++)
         {
             var group = groups[index];
-            var pane = reuse ? Panes[index] : new WaveformPlotViewModel { _parent = this, PaneTitle = group.Key, TimeOrigin = TimeOrigin };
+            var pane = reuse ? Panes[index] : new WaveformPlotViewModel { _parent = this, PaneTitle = group.Key, TimeOrigin = TimeOrigin, ShowRms = _auraAxisOwner is null };
             CopyFilters(pane);
             pane.SetWaveChannels(group.ToArray(), sources.Where(source => source.Unit == group.Key).ToArray(), times, metadata);
             if (!reuse)
@@ -117,6 +118,7 @@ public sealed partial class WaveformPlotViewModel
             samples[raw.Channel] = Enumerable.Range(0, raw.Count).Select(raw.TimeOf).ToArray();
         foreach (var marker in waves.Where(wave => wave.Channel.EndsWith(" · Auswertungsstart", StringComparison.Ordinal)))
             samples[marker.Channel] = [marker.TimeOf(0)];
+        AddAuraGradientSampleTimes(waves, samples);
         var suppressed = metadata.SelectMany(pair => (pair.Value?.SuppressedSlopes ?? []).Select(sample => new SuppressedSlopeRow(pair.Key, sample))).ToArray();
         _hasTraceData = metadata.Values.Any(value => value is not null) || samples.Count > 0;
         ReplayWarning = string.Join(" ", waves.Select(wave => wave.DisplayWarning).Where(warning => !string.IsNullOrWhiteSpace(warning)).Distinct());

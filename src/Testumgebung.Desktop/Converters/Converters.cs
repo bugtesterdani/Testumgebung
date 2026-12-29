@@ -306,6 +306,11 @@ public sealed class SeriesBrushConverter : IValueConverter
         Freeze("#1F6FD1"), Freeze("#E07B00"), Freeze("#2E9E5B"), Freeze("#8E44AD"), Freeze("#C0392B"), Freeze("#16A085"),
     ];
 
+    private static readonly System.Windows.Media.Brush[] GradientBrushes =
+    [
+        Freeze("#9AA5FF"), Freeze("#F0A5E8"), Freeze("#7DF9D0"), Freeze("#F7C77D"), Freeze("#A4D9FF"), Freeze("#FF9BA9"),
+    ];
+
     private static System.Windows.Media.Brush Freeze(string color)
     {
         var solidColorBrush = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color));
@@ -314,7 +319,10 @@ public sealed class SeriesBrushConverter : IValueConverter
     }
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-        => Brushes[(value is int index ? index : 0) % Brushes.Length];
+    {
+        var palette = parameter is "aura-gradient" ? GradientBrushes : Brushes;
+        return palette[(value is int index ? index : 0) % palette.Length];
+    }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => Binding.DoNothing;
 }
