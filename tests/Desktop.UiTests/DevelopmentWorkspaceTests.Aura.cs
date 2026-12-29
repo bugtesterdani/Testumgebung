@@ -120,6 +120,8 @@ public sealed partial class DevelopmentWorkspaceTests
         VerifyAuraExpressionEditors(dispatcher, Activate, Deactivate);
         VerifyAuraScanLayout(dispatcher, Activate, Deactivate, output);
         VerifyAuraCurves(dispatcher, Activate, Deactivate, output);
+        VerifyAuraEditor(window, dispatcher, Activate, Deactivate, output);
+        VerifyAuraLibrary(window, dispatcher, Activate, Deactivate, output);
         shell.Editor.VisualBlocks = false;
         shell.Page = ShellPage.Operator;
         Sta.Flush(dispatcher);

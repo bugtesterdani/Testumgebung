@@ -291,9 +291,21 @@
                     <RadioButton GroupName="TabsEditor" Style="{StaticResource NavButton}" Margin="0,0,8,0"
                                  Content="Debug" Command="{Binding NavigateCommand}" CommandParameter="Debug"
                                  IsChecked="{Binding Page, Converter={StaticResource NavigationArea}, ConverterParameter=Debug, Mode=OneWay}" />
+                    <RadioButton GroupName="TabsEditor" Style="{StaticResource NavButton}" Margin="0,0,8,0" Visibility="{DynamicResource AuraOnlyVisibility}"
+                                 Content="CodeBlocks" Command="{Binding NavigateCommand}" CommandParameter="Library"
+                                 IsChecked="{Binding Page, Converter={StaticResource NavigationArea}, ConverterParameter=Library, Mode=OneWay}" />
+                    <RadioButton GroupName="TabsEditor" Style="{StaticResource NavButton}" Margin="0,0,8,0" Visibility="{DynamicResource AuraOnlyVisibility}"
+                                 Content="Kurven" Command="{Binding NavigateCommand}" CommandParameter="Curves"
+                                 IsChecked="{Binding Page, Converter={StaticResource NavigationArea}, ConverterParameter=Curves, Mode=OneWay}" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="16,8,16,0"
                             Visibility="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Library;Curves}">
+                    <RadioButton GroupName="TabsLibrary" Style="{StaticResource NavButton}" Margin="0,0,8,0" Visibility="{DynamicResource AuraOnlyVisibility}"
+                                 Content="Ablauf" Command="{Binding NavigateCommand}" CommandParameter="Editor"
+                                 IsChecked="{Binding Page, Converter={StaticResource NavigationArea}, ConverterParameter=Editor, Mode=OneWay}" />
+                    <RadioButton GroupName="TabsLibrary" Style="{StaticResource NavButton}" Margin="0,0,8,0" Visibility="{DynamicResource AuraOnlyVisibility}"
+                                 Content="Debug" Command="{Binding NavigateCommand}" CommandParameter="Debug"
+                                 IsChecked="{Binding Page, Converter={StaticResource NavigationArea}, ConverterParameter=Debug, Mode=OneWay}" />
                     <RadioButton GroupName="TabsLibrary" Style="{StaticResource NavButton}" Margin="0,0,8,0"
                                  Content="CodeBlocks" Command="{Binding NavigateCommand}" CommandParameter="Library"
                                  IsChecked="{Binding Page, Converter={StaticResource NavigationArea}, ConverterParameter=Library, Mode=OneWay}" />
@@ -336,8 +348,35 @@
                     <views:PairedStationsView Grid.Row="1" Visibility="{Binding PairedStations.Enabled, Converter={StaticResource BoolVis}}"/>
                 </Grid>
                 <views:ProtocolView Visibility="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Protocol}" />
-                <views:DevelopmentWorkspace Visibility="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Editor}" />
-                <views:DebugView Visibility="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Debug}" />
+                <views:DevelopmentWorkspace x:Name="AuraWorkspace">
+                    <views:DevelopmentWorkspace.Style>
+                        <Style TargetType="{x:Type views:DevelopmentWorkspace}">
+                            <Setter Property="Visibility" Value="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Editor}" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True" />
+                                        <Condition Binding="{Binding Page}" Value="Debug" />
+                                        <Condition Binding="{Binding IsDeveloper}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </views:DevelopmentWorkspace.Style>
+                </views:DevelopmentWorkspace>
+                <views:DebugView>
+                    <views:DebugView.Style>
+                        <Style TargetType="{x:Type views:DebugView}">
+                            <Setter Property="Visibility" Value="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Debug}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </views:DebugView.Style>
+                </views:DebugView>
                 <views:LibraryView Visibility="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Library}" />
                 <views:ResultsView Visibility="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Results}" />
                 <views:SettingsView Visibility="{Binding Page, Converter={StaticResource PageVis}, ConverterParameter=Settings;Notifications;Access}" />
