@@ -35,11 +35,21 @@ public partial class ResultsView : UserControl
     {
         if (!AuraState.Current.IsActive || ResultFilesList is null || !ResultFilesList.Items.CanFilter) return;
         var query = AuraResultSearch.Text.Trim();
-        var selected = ResultFilesList.SelectedItem;
-        ResultFilesList.Items.Filter = query.Length == 0 ? null
-            : item => ReferenceEquals(item, selected) || item is ResultFileInfo file && file.FileName.Contains(query, StringComparison.OrdinalIgnoreCase);
-        _auraSearchFiltered = query.Length != 0;
+        ApplyAuraResultFilter(query);
     }
+
+    private void ApplyAuraResultFilter(string query)
+    {
+        var selected = ResultFilesList.SelectedItem;
+        _auraSearchFiltered = query.Length != 0;
+        ResultFilesList.Items.Filter = _auraSearchFiltered
+            ? item => MatchesAuraResult(item, selected, query)
+            : null;
+    }
+
+    private static bool MatchesAuraResult(object item, object? selected, string query) =>
+        ReferenceEquals(item, selected) || item is ResultFileInfo file && file.FileName.Contains(query, StringComparison.OrdinalIgnoreCase);
+
     private void OnEventMouse(object sender, MouseButtonEventArgs args)
     {
         if (sender is not DataGrid grid || NavigationRowMenu.Shell(this) is not { } shell) return;

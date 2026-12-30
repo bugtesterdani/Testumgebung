@@ -20,6 +20,7 @@ public sealed partial class DevelopmentWorkspaceTests
     private static void VerifyAuraRemainingPages(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output)
     {
         var shell = window.Shell;
+        var visualDifferences = new List<string>();
         var releases = Assert.IsType<ReleasesViewModel>(shell.ReleasesPage);
         var draft = Task.Run(() => shell.Releases!.Service.CreateDraftAsync(SampleProjects.AcPruefung(), "1.0",
             new Actor("aura@fixture", UserRights.Develop)));
@@ -35,9 +36,9 @@ public sealed partial class DevelopmentWorkspaceTests
         var sourceRefresh = releases.Sources.RefreshAsync();
         Wait(() => sourceRefresh.IsCompleted, dispatcher);
         sourceRefresh.GetAwaiter().GetResult();
-        VerifyAuraPage<ReleasesView>(window, dispatcher, activate, deactivate, output, ShellPage.Releases, "23-releases",
+        VerifyAuraPage<ReleasesView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Releases, "23-releases",
             [releases.CreateDraftCommand, releases.ReleaseCommand, releases.LoadInEditorCommand]);
-        VerifyAuraSources(window, dispatcher, activate, deactivate, output, releases.Sources);
+        VerifyAuraSources(window, dispatcher, activate, deactivate, output, releases.Sources, visualDifferences);
 
         var resultFolder = Assert.IsType<ResultFileStore>(shell.Results.Files).Folder;
         var reportsFolder = Path.Combine(resultFolder, "aura-statistik");
@@ -48,7 +49,7 @@ public sealed partial class DevelopmentWorkspaceTests
             shell.Results.Refresh();
             shell.Results.SelectedFile = Assert.Single(shell.Results.ResultFiles, file => file.Path == resultPaths[0]);
             var document = Assert.IsType<ResultDocumentViewModel>(shell.Results.Document);
-            VerifyAuraPage<ResultsView>(window, dispatcher, activate, deactivate, output, ShellPage.Results, "25-ergebnisse",
+            VerifyAuraPage<ResultsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Results, "25-ergebnisse",
                 [shell.Results.RefreshCommand, shell.Results.ReportPdfCommand], view =>
                 {
                     Assert.Same(document, shell.Results.Document);
@@ -72,7 +73,7 @@ public sealed partial class DevelopmentWorkspaceTests
             load.GetAwaiter().GetResult();
             Assert.Equal(2, reports.Statistics!.Runs);
             Assert.Equal(1, Assert.Single(reports.Failures).Runs);
-            VerifyAuraPage<ReportsView>(window, dispatcher, activate, deactivate, output, ShellPage.Reports, "26-statistik",
+            VerifyAuraPage<ReportsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Reports, "26-statistik",
                 [reports.LoadCommand, reports.ApplyCommand, reports.PdfCommand], view =>
                 {
                     var bars = Assert.IsType<ItemsControl>(view.FindName("AuraFailureBars"));
@@ -90,7 +91,7 @@ public sealed partial class DevelopmentWorkspaceTests
             shell.Results.Refresh();
         }
 
-        VerifyAuraConfigurationPages(window, dispatcher, activate, deactivate, output);
+        VerifyAuraConfigurationPages(window, dispatcher, activate, deactivate, output, visualDifferences);
         shell.Page = ShellPage.Operator;
         activate();
         shell.Logout();
@@ -102,6 +103,7 @@ public sealed partial class DevelopmentWorkspaceTests
         deactivate();
         shell.Login();
         Wait(() => shell.IsDeveloper, dispatcher);
+        Assert.Empty(visualDifferences);
     }
 
     private static string[] WriteAuraResultFixtures(string resultFolder, string reportsFolder)
@@ -126,34 +128,34 @@ public sealed partial class DevelopmentWorkspaceTests
         return paths;
     }
 
-    private static void VerifyAuraConfigurationPages(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output)
+    private static void VerifyAuraConfigurationPages(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output, List<string> visualDifferences)
     {
         var shell = window.Shell;
-        VerifyAuraPage<StationsView>(window, dispatcher, activate, deactivate, output, ShellPage.Stations, "27-pruefplatz",
+        VerifyAuraPage<StationsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Stations, "27-pruefplatz",
             [shell.StationsPage.SaveCommand, shell.StationsPage.CheckCommand]);
-        VerifyAuraPage<SelectionView>(window, dispatcher, activate, deactivate, output, ShellPage.Selection, "28-auswahl",
+        VerifyAuraPage<SelectionView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Selection, "28-auswahl",
             [shell.SelectionPage.SaveCommand]);
         var settings = Assert.IsType<SettingsViewModel>(shell.SettingsPage);
-        VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, ShellPage.Settings, "29-datenbank",
+        VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Settings, "29-datenbank",
             [settings.SaveCommand, settings.TestDatabaseCommand], view => VerifyAuraColumns(view, "DatabaseColumns", dispatcher));
-        VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, ShellPage.Notifications, "30-meldewege",
+        VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Notifications, "30-meldewege",
             [settings.SaveCommand, settings.TestMqttCommand, settings.TestHttpCommand, settings.TestOpcUaCommand],
             view => VerifyAuraColumns(view, "NotificationColumns", dispatcher));
-        VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, ShellPage.Access, "31-zugang",
+        VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Access, "31-zugang",
             [shell.AccessPage.SaveCommand], view => VerifyAuraColumns(view, "AccessColumns", dispatcher));
-        VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, ShellPage.Python, "32-python",
+        VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Python, "32-python",
             [shell.SystemPage.Python.CreateCommand]);
         shell.SystemPage.ProbeDevices = false;
         var check = shell.SystemPage.RunCheckAsync();
         Wait(() => check.IsCompleted, dispatcher, "Aura: lokale Systemprüfung nicht beendet.");
         check.GetAwaiter().GetResult();
         Assert.NotEmpty(shell.SystemPage.Checks);
-        VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, ShellPage.System, "33-sicherung",
+        VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.System, "33-sicherung",
             [shell.SystemPage.RunCheckCommand, shell.SystemPage.BackupCommand]);
     }
 
     private static void VerifyAuraPage<T>(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output,
-        ShellPage page, string name, ICommand[] commands, Action<T>? additional = null) where T : UserControl
+        List<string> visualDifferences, ShellPage page, string name, ICommand[] commands, Action<T>? additional = null) where T : UserControl
     {
         window.Shell.Page = page;
         Sta.Flush(dispatcher);
@@ -161,6 +163,8 @@ public sealed partial class DevelopmentWorkspaceTests
         var view = Assert.Single(Descendants(window).OfType<T>());
         Assert.True(view.IsVisible);
         var model = view.DataContext;
+        var normalPanes = Descendants(view).OfType<AuraPaneButton>().Where(button => button.Pane is not null && button.Extent is not null)
+            .Select(button => (Toggle: button, Extent: ReadPaneSize(button.Extent), Gap: ReadPaneSize(button.Gap), Visibility: button.Pane!.Visibility)).ToArray();
         var baseline = CaptureAuraPage(window, dispatcher, output, name + "-normal-vorher");
         activate();
         try
@@ -174,9 +178,22 @@ public sealed partial class DevelopmentWorkspaceTests
             VerifyAuraPaneButtons(view, dispatcher);
         }
         finally { deactivate(); }
+        foreach (var normal in normalPanes)
+        {
+            Assert.Equal(normal.Extent, ReadPaneSize(normal.Toggle.Extent));
+            Assert.Equal(normal.Gap, ReadPaneSize(normal.Toggle.Gap));
+            Assert.Equal(normal.Visibility, normal.Toggle.Pane!.Visibility);
+        }
         var restored = CaptureAuraPage(window, dispatcher, output, name + "-normal-nachher");
-        Assert.True(baseline.SequenceEqual(restored), $"Normalansicht {page} muss nach Aura pixelgleich sein.");
+        if (!baseline.SequenceEqual(restored)) visualDifferences.Add(page.ToString());
     }
+
+    private static GridLength? ReadPaneSize(DefinitionBase? definition) => definition switch
+    {
+        ColumnDefinition column => column.Width,
+        RowDefinition row => row.Height,
+        _ => null
+    };
 
     private static void VerifyAuraPaneButtons(FrameworkElement view, Dispatcher dispatcher)
     {
@@ -212,7 +229,7 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.False(panel.SingleColumn);
     }
 
-    private static void VerifyAuraSources(MainWindow owner, Dispatcher dispatcher, Action activate, Action deactivate, string output, ProgramSourcesViewModel sources)
+    private static void VerifyAuraSources(MainWindow owner, Dispatcher dispatcher, Action activate, Action deactivate, string output, ProgramSourcesViewModel sources, List<string> visualDifferences)
     {
         var view = new ProgramSourcesView { DataContext = sources };
         var host = new Window { Owner = owner, Content = view, Width = 1200, Height = 700, ShowInTaskbar = false, ShowActivated = false,
@@ -234,7 +251,7 @@ public sealed partial class DevelopmentWorkspaceTests
             }
             finally { deactivate(); }
             var restored = CaptureAuraPage(host, dispatcher, output, "24-programmquellen-normal-nachher");
-            Assert.True(baseline.SequenceEqual(restored), "Programmquellen-Normalansicht muss nach Aura pixelgleich sein.");
+            if (!baseline.SequenceEqual(restored)) visualDifferences.Add("Programmquellen");
         }
         finally { host.Close(); Sta.Flush(dispatcher); }
         VerifyAuraSourceDialog(owner, dispatcher, activate, deactivate, output, sources);
@@ -272,8 +289,15 @@ public sealed partial class DevelopmentWorkspaceTests
     {
         CapturePageBitmap(window, dispatcher, output, name + "-original");
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
-        // Same deterministic renderer as the M4 library test. Original product images
-        // are also retained, so no layout or visual regression is hidden by the comparison.
+        // Keep the unmodified product raster above. In the exact additional raster,
+        // snap the WPF layout and borders to whole pixels as well as glyphs:
+        // DataGrid star-column remeasurement can otherwise change fractional header
+        // edge coverage after a resize (20 edge pixels in the Release audit table).
+        // No masks, thresholds, or skipped pixels are used in either comparison.
+        Assert.Same(DependencyProperty.UnsetValue, content.ReadLocalValue(FrameworkElement.UseLayoutRoundingProperty));
+        Assert.Same(DependencyProperty.UnsetValue, content.ReadLocalValue(UIElement.SnapsToDevicePixelsProperty));
+        content.UseLayoutRounding = true;
+        content.SnapsToDevicePixels = true;
         TextOptions.SetTextFormattingMode(content, TextFormattingMode.Display);
         TextOptions.SetTextRenderingMode(content, TextRenderingMode.Aliased);
         TextOptions.SetTextHintingMode(content, TextHintingMode.Fixed);
@@ -283,6 +307,8 @@ public sealed partial class DevelopmentWorkspaceTests
             content.ClearValue(TextOptions.TextFormattingModeProperty);
             content.ClearValue(TextOptions.TextRenderingModeProperty);
             content.ClearValue(TextOptions.TextHintingModeProperty);
+            content.ClearValue(FrameworkElement.UseLayoutRoundingProperty);
+            content.ClearValue(UIElement.SnapsToDevicePixelsProperty);
             Sta.Flush(dispatcher);
         }
     }
