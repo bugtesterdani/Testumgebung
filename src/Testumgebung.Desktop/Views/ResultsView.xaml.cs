@@ -9,6 +9,7 @@ using Testumgebung.Desktop.Themes;
 using Testumgebung.Persistence.Results;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Testumgebung.Presentation.ViewModels;
 
 namespace Testumgebung.Desktop.Views;
@@ -18,10 +19,13 @@ public partial class ResultsView : UserControl
     public ResultsView()
     {
         InitializeComponent();
+        ResultFilesList.SelectionChanged += OnAuraResultSelectionChanged;
         PropertyChangedEventManager.AddHandler(AuraState.Current, OnAuraSearchState, nameof(AuraState.IsActive));
     }
 
     private bool _auraSearchFiltered;
+    private bool _auraSelectionUpdatePending;
+    private string? _auraSelectedPath;
 
     private void OnAuraSearchState(object? sender, PropertyChangedEventArgs args)
     {
@@ -29,6 +33,7 @@ public partial class ResultsView : UserControl
         AuraResultSearch.Clear();
         if (_auraSearchFiltered && ResultFilesList.Items.CanFilter) ResultFilesList.Items.Filter = null;
         _auraSearchFiltered = false;
+        _auraSelectedPath = null;
     }
 
     private void OnAuraResultSearch(object sender, TextChangedEventArgs args)
@@ -40,15 +45,38 @@ public partial class ResultsView : UserControl
 
     private void ApplyAuraResultFilter(string query)
     {
-        var selected = ResultFilesList.SelectedItem;
+        // Refresh replaces ResultFileInfo objects. The path, not their reference,
+        // identifies the selected file across the collection reset.
+        var selectedPath = (ResultFilesList.SelectedItem as ResultFileInfo)?.Path;
+        _auraSelectedPath = selectedPath;
         _auraSearchFiltered = query.Length != 0;
         ResultFilesList.Items.Filter = _auraSearchFiltered
-            ? item => MatchesAuraResult(item, selected, query)
+            ? item => MatchesAuraResult(item, selectedPath, query)
             : null;
     }
 
-    private static bool MatchesAuraResult(object item, object? selected, string query) =>
-        ReferenceEquals(item, selected) || item is ResultFileInfo file && file.FileName.Contains(query, StringComparison.OrdinalIgnoreCase);
+    private void OnAuraResultSelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!_auraSearchFiltered || _auraSelectionUpdatePending) return;
+        // A refresh briefly clears the selection before restoring it. Do not
+        // change the filter inside the collection/selection notification;
+        // wait until the entire synchronous refresh has settled.
+        _auraSelectionUpdatePending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(UpdateAuraResultSelection));
+    }
+
+    private void UpdateAuraResultSelection()
+    {
+        _auraSelectionUpdatePending = false;
+        if (!_auraSearchFiltered) return;
+        var selectedPath = (ResultFilesList.SelectedItem as ResultFileInfo)?.Path;
+        if (string.Equals(selectedPath, _auraSelectedPath, StringComparison.Ordinal)) return;
+        ApplyAuraResultFilter(AuraResultSearch.Text.Trim());
+    }
+
+    private static bool MatchesAuraResult(object item, string? selectedPath, string query) =>
+        item is ResultFileInfo file && (string.Equals(file.Path, selectedPath, StringComparison.Ordinal) ||
+            file.FileName.Contains(query, StringComparison.OrdinalIgnoreCase));
 
     private void OnEventMouse(object sender, MouseButtonEventArgs args)
     {

@@ -62,12 +62,26 @@ public sealed partial class DevelopmentWorkspaceTests
                     search.Text = "kein-treffer-fixture";
                     Sta.Flush(dispatcher);
                     Assert.Same(shell.Results.SelectedFile, Assert.Single(list.Items.OfType<ResultFileInfo>()));
+                    Assert.Same(document, shell.Results.Document);
+                    VerifyAuraFilteredRefresh(shell.Results, list, dispatcher, resultPaths[0]);
+
                     search.Text = "SN-002";
                     Sta.Flush(dispatcher);
-                    Assert.Contains(list.Items.OfType<ResultFileInfo>(), file => file.FileName.Contains("SN-002", StringComparison.Ordinal));
-                    Assert.Same(document, shell.Results.Document);
+                    list.SelectedItem = Assert.Single(list.Items.OfType<ResultFileInfo>(), file => file.Path == resultPaths[1]);
+                    Sta.Flush(dispatcher);
+                    Assert.Equal(resultPaths[1], Assert.Single(list.Items.OfType<ResultFileInfo>()).Path);
+
+                    // Selecting another result updates the exemption, including
+                    // when the new query excludes that result and Refresh runs.
+                    search.Text = "SN-001";
+                    Sta.Flush(dispatcher);
+                    VerifyAuraFilteredRefresh(shell.Results, list, dispatcher, resultPaths[1]);
+                    list.SelectedItem = Assert.Single(list.Items.OfType<ResultFileInfo>(), file => file.Path == resultPaths[0]);
+                    Sta.Flush(dispatcher);
+                    Assert.Equal(resultPaths[0], Assert.Single(list.Items.OfType<ResultFileInfo>()).Path);
                     search.Clear();
                     Sta.Flush(dispatcher);
+                    Assert.Equal(2, list.Items.OfType<ResultFileInfo>().Count());
                 });
             var reports = shell.ReportsPage;
             reports.Folder = reportsFolder;
@@ -111,6 +125,20 @@ public sealed partial class DevelopmentWorkspaceTests
         shell.Login();
         Wait(() => shell.IsDeveloper, dispatcher);
         if (visualDifferences.Count > 0) throw new Xunit.Sdk.XunitException(string.Join(Environment.NewLine, visualDifferences));
+    }
+
+    private static void VerifyAuraFilteredRefresh(ResultsViewModel results, ListBox list, Dispatcher dispatcher, string path)
+    {
+        var previous = Assert.IsType<ResultFileInfo>(results.SelectedFile);
+        Assert.Equal(path, previous.Path);
+        // Execute the same command that the real Aktualisieren button binds to.
+        results.RefreshCommand.Execute(null);
+        Sta.Flush(dispatcher);
+        var replacement = Assert.Single(list.Items.OfType<ResultFileInfo>(), file => file.Path == path);
+        Assert.NotSame(previous, replacement);
+        Assert.Same(replacement, results.SelectedFile);
+        Assert.Same(replacement, list.SelectedItem);
+        Assert.Equal(path, Assert.IsType<ResultDocumentViewModel>(results.Document).Path);
     }
 
     private static string[] WriteAuraResultFixtures(string resultFolder, string reportsFolder)
