@@ -152,7 +152,7 @@
                             </StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Geräte und Signale" VerticalAlignment="Center" Margin="0" />
                         </DockPanel>
-                        <DataGrid x:Name="ResourcesGrid" Style="{StaticResource AuraReadableTable}" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False"
+                        <DataGrid x:Name="ResourcesGrid" controls:AuraReadableTable.MinimumColumnWidth="90" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False"
                                   CanUserDeleteRows="False" HeadersVisibility="Column" RowHeight="34" MaxHeight="340">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Bezeichnung" Binding="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="1.4*" />

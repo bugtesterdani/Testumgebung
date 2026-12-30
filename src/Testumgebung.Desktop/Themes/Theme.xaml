@@ -256,30 +256,6 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="RowHeight" Value="28" />
     </Style>
-    <!-- Explicitly selected by M5 tables. Normal mode uses exactly the base style. -->
-    <Style x:Key="AuraReadableTable" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
-                <Setter Property="MinColumnWidth" Value="90" />
-                <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-    <Style x:Key="AuraAccountTable" TargetType="DataGrid" BasedOn="{StaticResource AuraReadableTable}">
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
-                <Setter Property="MinColumnWidth" Value="120" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
-    <Style x:Key="AuraWrappedDetailsTable" TargetType="DataGrid" BasedOn="{StaticResource AuraReadableTable}">
-        <Style.Triggers>
-            <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
-                <Setter Property="RowHeight" Value="NaN" />
-                <Setter Property="MinRowHeight" Value="28" />
-            </DataTrigger>
-        </Style.Triggers>
-    </Style>
     <Style TargetType="DataGridColumnHeader">
         <Setter Property="Background" Value="{DynamicResource TableHeaderBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

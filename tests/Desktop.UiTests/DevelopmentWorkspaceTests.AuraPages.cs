@@ -195,8 +195,12 @@ public sealed partial class DevelopmentWorkspaceTests
         var normalPanes = Descendants(view).OfType<AuraPaneButton>().Where(button => button.Pane is not null && button.Extent is not null)
             .Select(button => (Toggle: button, Extent: ReadPaneSize(button.Extent), Gap: ReadPaneSize(button.Gap), Visibility: button.Pane!.Visibility)).ToArray();
         var normalGrids = Descendants(view).OfType<DataGrid>().Where(grid => grid.IsVisible)
-            .Select(grid => (Grid: grid, MinColumnWidth: grid.MinColumnWidth, RowHeight: grid.RowHeight, Scroll: ScrollViewer.GetHorizontalScrollBarVisibility(grid))).ToArray();
+            .Select(grid => (Grid: grid, MinColumnWidth: grid.MinColumnWidth, RowHeight: grid.RowHeight, MinRowHeight: grid.MinRowHeight, Scroll: ScrollViewer.GetHorizontalScrollBarVisibility(grid))).ToArray();
+        var normalTables = Descendants(view).OfType<DataGrid>().Where(grid => grid.IsVisible && AuraReadableTable.GetMinimumColumnWidth(grid) > 0)
+            .Select(grid => (Grid: grid, Columns: grid.Columns.Select(column => (column.Width.Value, column.Width.UnitType)).ToArray(),
+                Scroll: NativeHorizontalScroll(grid))).ToArray();
         var baseline = CaptureAuraPage(window, dispatcher, output, name + "-normal-vorher", nativeRenderer);
+        foreach (var table in normalTables) Assert.Equal(table.Scroll, NativeHorizontalScroll(table.Grid));
         activate();
         try
         {
@@ -220,11 +224,20 @@ public sealed partial class DevelopmentWorkspaceTests
         {
             Assert.Equal(normal.MinColumnWidth, normal.Grid.MinColumnWidth);
             Assert.Equal(normal.RowHeight, normal.Grid.RowHeight);
+            Assert.Equal(normal.MinRowHeight, normal.Grid.MinRowHeight);
             Assert.Equal(normal.Scroll, ScrollViewer.GetHorizontalScrollBarVisibility(normal.Grid));
+        }
+        foreach (var table in normalTables)
+        {
+            Assert.Equal(table.Columns, table.Grid.Columns.Select(column => (column.Width.Value, column.Width.UnitType)).ToArray());
+            Assert.Equal(table.Scroll, NativeHorizontalScroll(table.Grid));
         }
         var restored = CaptureAuraPage(window, dispatcher, output, name + "-normal-nachher", nativeRenderer);
         if (!baseline.SequenceEqual(restored)) visualDifferences.Add(page.ToString());
     }
+
+    private static Visibility? NativeHorizontalScroll(DataGrid grid) =>
+        Descendants(grid).OfType<ScrollViewer>().FirstOrDefault()?.ComputedHorizontalScrollBarVisibility;
 
     private static void VerifyAuraReadableTable(DataGrid grid, double minimum)
     {
@@ -393,6 +406,12 @@ public sealed partial class DevelopmentWorkspaceTests
         // the native-sized screenshot too, and restore the host's layout.
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
         const int width = 1200, height = 700;
+        // The temporary off-screen arrangement must not itself leave the live
+        // DataGrid with different star widths or a horizontal scrollbar.
+        // Capture the complete WPF width (including desired/display values),
+        // then force normal column remeasurement when restoring the real host.
+        var columnLayouts = Descendants(content).OfType<DataGrid>().Where(grid => grid.IsVisible && AuraReadableTable.GetMinimumColumnWidth(grid) > 0)
+            .SelectMany(grid => grid.Columns.Select(column => (Column: column, Width: column.Width))).ToArray();
         try
         {
             // The dispatcher may fire the real clock during the preceding
@@ -414,6 +433,11 @@ public sealed partial class DevelopmentWorkspaceTests
         }
         finally
         {
+            foreach (var (column, originalWidth) in columnLayouts)
+            {
+                column.SetCurrentValue(DataGridColumn.WidthProperty, DataGridLength.Auto);
+                column.SetCurrentValue(DataGridColumn.WidthProperty, originalWidth);
+            }
             content.InvalidateMeasure();
             content.InvalidateArrange();
             window.InvalidateMeasure();
