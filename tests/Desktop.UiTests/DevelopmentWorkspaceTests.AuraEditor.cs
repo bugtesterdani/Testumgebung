@@ -246,21 +246,30 @@ public sealed partial class DevelopmentWorkspaceTests
     {
         // Preserve the actual product screenshot as well as a deterministic
         // full-resolution pixel comparison. WPF glyph antialias coverage can
-        // change by a few pixels when the theme recreates a glyph cache,
-        // even at the same layout positions. Aliasing is used ONLY for
-        // the additional test capture; text layout and all controls are unchanged.
+        // change by a few pixels when the theme recreates a glyph cache.
+        // Display formatting enables pixel-aligned aliased glyph rendering;
+        // Ideal formatting ignores the aliased rendering request. This
+        // alternate raster is used only for the additional test capture.
+        // The original, unmodified product rendering is retained above.
         RenderAura(window, dispatcher, output, name + "-original");
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
         Assert.Same(DependencyProperty.UnsetValue, content.ReadLocalValue(TextOptions.TextRenderingModeProperty));
+        Assert.Same(DependencyProperty.UnsetValue, content.ReadLocalValue(TextOptions.TextFormattingModeProperty));
         try
         {
+            TextOptions.SetTextFormattingMode(content, TextFormattingMode.Display);
             TextOptions.SetTextRenderingMode(content, TextRenderingMode.Aliased);
+            TextOptions.SetTextHintingMode(content, TextHintingMode.Fixed);
             Sta.Flush(dispatcher);
-            return RenderAura(window, dispatcher, output, name, 2);
+            var code = Assert.Single(Descendants(content).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>().Where(editor => editor.IsVisible));
+            PrepareLibraryCapture(window, dispatcher, code);
+            return RenderAura(window, dispatcher, output, name);
         }
         finally
         {
+            content.ClearValue(TextOptions.TextFormattingModeProperty);
             content.ClearValue(TextOptions.TextRenderingModeProperty);
+            content.ClearValue(TextOptions.TextHintingModeProperty);
             Sta.Flush(dispatcher);
         }
     }
