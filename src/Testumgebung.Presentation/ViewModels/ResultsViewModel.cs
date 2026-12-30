@@ -216,6 +216,7 @@ public sealed class ResultsViewModel : ObservableObject
     private readonly IUiDispatcher _ui;
     private readonly IFileDialogService? _dialogs;
     private ResultFileInfo? _selectedFile;
+    private bool _refreshingFiles;
     private ResultDocumentViewModel? _document;
     private string? _error;
 
@@ -447,7 +448,10 @@ public sealed class ResultsViewModel : ObservableObject
         get => _selectedFile;
         set
         {
-            if (!SetProperty(ref _selectedFile, value)) return;
+            // The bound list temporarily deselects its row when Refresh clears
+            // the collection. Keep the actual reader open until the refresh
+            // can decide whether the selected file still exists.
+            if (_refreshingFiles || !SetProperty(ref _selectedFile, value)) return;
             Open(value?.Path);
         }
     }
@@ -466,17 +470,27 @@ public sealed class ResultsViewModel : ObservableObject
     public void Refresh()
     {
         var selected = _selectedFile?.Path;
-        ResultFiles.Clear();
+        _refreshingFiles = true;
         try
         {
-            foreach (var resultFileInfo in Files?.List() ?? []) ResultFiles.Add(resultFileInfo);
-            Error = null;
+            ResultFiles.Clear();
+            try
+            {
+                foreach (var resultFileInfo in Files?.List() ?? []) ResultFiles.Add(resultFileInfo);
+                Error = null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Error = ex.Message;
+            }
+            _selectedFile = ResultFiles.FirstOrDefault(resultFileInfo2 => resultFileInfo2.Path == selected);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Error = ex.Message;
-        }
-        _selectedFile = ResultFiles.FirstOrDefault(resultFileInfo2 => resultFileInfo2.Path == selected);
+        finally { _refreshingFiles = false; }
+
+        // If a file was truly removed, clear its reader, but leave a document
+        // opened directly (e.g. from another folder or database) untouched.
+        if (selected is not null && _selectedFile is null && Document?.Path == selected)
+            Document = null;
         OnPropertiesChanged(nameof(SelectedFile), nameof(PendingRecoveryCount), nameof(RecoveryFolderSummary));
         RestoreRecoveryCommand?.RaiseCanExecuteChanged();
         RefreshOutbox();

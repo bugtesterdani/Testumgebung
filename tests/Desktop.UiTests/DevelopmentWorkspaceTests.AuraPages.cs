@@ -131,7 +131,9 @@ public sealed partial class DevelopmentWorkspaceTests
     private static void VerifyAuraFilteredRefresh(ResultsViewModel results, ListBox list, Dispatcher dispatcher, string path)
     {
         var previous = Assert.IsType<ResultFileInfo>(results.SelectedFile);
+        var document = Assert.IsType<ResultDocumentViewModel>(results.Document);
         Assert.Equal(path, previous.Path);
+        Assert.Equal(path, document.Path);
         // Execute the same command that the real Aktualisieren button binds to.
         results.RefreshCommand.Execute(null);
         Sta.Flush(dispatcher);
@@ -139,7 +141,7 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.NotSame(previous, replacement);
         Assert.Same(replacement, results.SelectedFile);
         Assert.Same(replacement, list.SelectedItem);
-        Assert.Equal(path, Assert.IsType<ResultDocumentViewModel>(results.Document).Path);
+        Assert.Same(document, results.Document);
     }
 
     private static string[] WriteAuraResultFixtures(string resultFolder, string reportsFolder)
