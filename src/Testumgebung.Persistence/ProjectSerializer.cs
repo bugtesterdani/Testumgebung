@@ -60,7 +60,7 @@ public sealed record SimulatedOutput(string Name, string Channel, string Unit, d
 public sealed class ProjectSerializer(BlockCatalog catalog)
 {
     public const string FormatName = "testumgebung.projekt";
-    public const int FormatVersion = 2;
+    public const int FormatVersion = 3;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -81,7 +81,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         var dto = new ProjectDto
         {
             Format = FormatName,
-            FormatVersion = RequiresSlopeStartFormat(def) ? FormatVersion : 1,
+            FormatVersion = RequiredTraceFormat(def),
             Name = def.Name,
             Version = def.Version,
             PythonEnvironmentId = def.PythonEnvironmentId,
@@ -167,8 +167,12 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         }
     }
 
-    private static bool RequiresSlopeStartFormat(TestDefinition definition)
-        => definition.AllNodes().OfType<StepDefinition>().Any(TraceBlocks.UsesSlopeStart);
+    private static int RequiredTraceFormat(TestDefinition definition)
+    {
+        var steps = definition.AllNodes().OfType<StepDefinition>().ToArray();
+        if (steps.Any(step => TraceBlocks.UsesExtendedSlopeTrigger(step) || TraceBlocks.UsesIndependentTime(step))) return 3;
+        return steps.Any(TraceBlocks.UsesSlopeStart) ? 2 : 1;
+    }
 
     private TestProject ReadProject(string json, string? nameOverride)
     {
@@ -189,8 +193,8 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
         def.PythonEnvironmentId = dto.PythonEnvironmentId;
         foreach (var variableDto in dto.Variables ?? []) def.Root.Variables.Add(FromDto(variableDto, "Hauptablauf"));
         ReadLibraries(dto, def);
-        if (dto.FormatVersion < 2 && RequiresSlopeStartFormat(def))
-            throw new ProjectFormatException("Aktive Startmesswerte benötigen Projektformat 2.");
+        if (dto.FormatVersion < RequiredTraceFormat(def))
+            throw new ProjectFormatException($"Aktive Triggeroptionen benötigen Projektformat {RequiredTraceFormat(def)}.");
         ReadOperatorViews(dto, def);
         var project = new TestProject(def) { Description = dto.Description };
         ReadLimitSets(dto.LimitSets, project);
@@ -429,6 +433,7 @@ public sealed class ProjectSerializer(BlockCatalog catalog)
             OperatorView = string.IsNullOrEmpty(step.OperatorView) ? null : step.OperatorView,
             Parameters = step.Parameters.Where(parameter => parameter.Key != StepLimitOptions.Parameter || !string.IsNullOrEmpty(parameter.Value))
                 .Where(parameter => parameter.Key != TraceBlocks.SlopeStartParameter || !string.IsNullOrEmpty(parameter.Value))
+                .Where(parameter => !TraceBlocks.IsDefaultTriggerParameter(parameter.Key, parameter.Value))
                 .Where(parameter => step.BlockType != TraceBlocks.Point
                 || parameter.Key != TraceBlocks.AfterEndCallParameter || parameter.Value != TraceBlocks.AfterEndAutomatic)
                 .ToDictionary(parameter => parameter.Key, parameter => parameter.Value),

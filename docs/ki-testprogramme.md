@@ -87,7 +87,7 @@ Vorhandensein implementiert daher kein neues Verhalten.
 | Feld | Inhalt |
 | --- | --- |
 | `format` | exakt `testumgebung.projekt` |
-| `formatVersion` | Zahl `1`; `2` bei aktivem `SteigungStartwerte` in einer Steigungsauswertung |
+| `formatVersion` | Zahl `1`; `2` bei aktivem `SteigungStartwerte` in einer Steigungsauswertung; `3` bei erweiterten Softwaretriggeroptionen oder aktiver `KanalgenaueMesszeit` |
 | `name` | eindeutige Testkennung, muss zur Auftragsauswahl passen |
 | `version` | Prüfprogrammversion als String, unabhängig von MSIX-Version |
 | `description` | Zweck, Migrationsstand und ausdrücklich benannte Annahmen |

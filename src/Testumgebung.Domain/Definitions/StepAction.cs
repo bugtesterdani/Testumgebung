@@ -174,6 +174,21 @@ public interface IStepContext
     Task<T> UseDeviceAsync<T>(string resource, string operation, Func<IHardwareAdapter, string, CancellationToken, Task<T>> action)
         => throw new NotSupportedException("Gerätezugriff wird in diesem Kontext nicht unterstützt.");
 
+    /// <summary>Read independent devices concurrently if the context can prove their endpoint separation.
+    /// The fallback never assumes concurrency is safe.</summary>
+    async Task<T[]> UseIndependentDevicesAsync<T>(IReadOnlyList<string> resources, string operation,
+        Func<string, IHardwareAdapter, string, CancellationToken, Task<T>> action)
+    {
+        var result = new T[resources.Count];
+        for (var index = 0; index < result.Length; index++)
+        {
+            var resource = resources[index];
+            result[index] = await UseDeviceAsync(resource, operation, (adapter, channel, token) =>
+                action(resource, adapter, channel, token)).ConfigureAwait(false);
+        }
+        return result;
+    }
+
     /// <summary>Vorbelegter Wert aus der Auswahl (z. B. Kennung) oder null.</summary>
     object? Preset(string name) => null;
 

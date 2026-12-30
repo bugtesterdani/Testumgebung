@@ -189,7 +189,7 @@ public sealed class StepPropertiesViewModel : PropertiesViewModel
     // These legacy storage fields are edited in the channel table, not as duplicate text inputs.
     internal bool IsParameterActive(string name)
         => Step.BlockType is not (TraceBlocks.Start or TraceBlocks.Record)
-            || name is not ("Einheiten" or "Grenzkurven" or TraceBlocks.AbortCurvesParameter or TraceBlocks.SlopeStartParameter);
+            || name is not ("Einheiten" or "Grenzkurven" or TraceBlocks.AbortCurvesParameter or TraceBlocks.SlopeStartParameter or TraceBlocks.SlopeTriggerDirectionParameter or TraceBlocks.SlopeTriggerHysteresisParameter);
     public void SaveLabelLayout(LabelLayout layout)
     {
         var zpl = layout.ToZpl();

@@ -1,6 +1,6 @@
 {
   "format": "testumgebung.projekt",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "operatorViews": {
     "projectFields": [
       "operatorViews",
@@ -6508,12 +6508,84 @@
         },
         {
           "name": "SteigungStartwerte",
-          "label": "Auswertungsstart ab Messwert \u2265 (je Kanal, Semikolon; leer = aus)",
+          "label": "Auswertungsstart ab Messwert (je Kanal, Semikolon; leer = aus)",
           "kind": "Text",
           "default": "",
           "required": false,
           "choices": null,
-          "hint": "In der Kanaltabelle. Erste Messung \u2265 Schwelle ist Ausgangspunkt; Messdauer beginnt, wenn alle Kan\u00E4le bereit sind. Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+          "hint": "In der Kanaltabelle. Die erste Messung an der Schwelle ist Ausgangspunkt; Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": true,
+          "section": "Grenzauswertung"
+        },
+        {
+          "name": "SteigungTriggerArt",
+          "label": "Softwaretrigger",
+          "kind": "Choice",
+          "default": "Kanalweise",
+          "required": false,
+          "choices": [
+            "Kanalweise",
+            "Gemeinsam"
+          ],
+          "hint": "Kanalweise: jeder Kanal mit eigener Startschwelle. Gemeinsam: genau einen Startmesswert hinterlegen, der alle Kan\u00E4le startet.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": false,
+          "section": "Grenzauswertung"
+        },
+        {
+          "name": "SteigungTriggerRichtungen",
+          "label": "Trigger-Richtung je Kanal",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "In der Kanaltabelle: leer = steigend, Fallend = \u003C= Startmesswert.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": true,
+          "section": "Grenzauswertung"
+        },
+        {
+          "name": "SteigungTriggerHysteresen",
+          "label": "Trigger-Hysterese je Kanal",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "In der Kanaltabelle. Bei positiver Hysterese wird der Trigger zun\u00E4chst von der Gegenseite aktiviert.",
           "visibleWhen": {
             "parameter": "Grenzauswertung",
             "value": "",
@@ -7132,6 +7204,46 @@
           "choices": null,
           "hint": null,
           "visibleWhen": null,
+          "advanced": false,
+          "section": "Zeit und Vollst\u00E4ndigkeit"
+        },
+        {
+          "name": "KanalgenaueMesszeit",
+          "label": "Kanalgenaue Messzeit / unabh\u00E4ngige COM-Ports parallel",
+          "kind": "Bool",
+          "default": "false",
+          "required": false,
+          "choices": null,
+          "hint": "Nur bei Ger\u00E4tequelle und Steigungsauswertung. Speichert tats\u00E4chliche Empfangszeit je Kanal; keine hardwareseitige Synchronisation.",
+          "visibleWhen": {
+            "parameter": "",
+            "value": "",
+            "allowedValues": null,
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": [
+              {
+                "parameter": "Quelle",
+                "value": "Ger\u00E4te",
+                "allowedValues": null,
+                "boolean": null,
+                "greaterThanZero": false,
+                "all": null
+              },
+              {
+                "parameter": "Grenzauswertung",
+                "value": "",
+                "allowedValues": [
+                  "Steigung je Nachbarpaar",
+                  "Steigung in getrennten Fenstern",
+                  "Steigung im gleitenden Fenster"
+                ],
+                "boolean": null,
+                "greaterThanZero": false,
+                "all": null
+              }
+            ]
+          },
           "advanced": false,
           "section": "Zeit und Vollst\u00E4ndigkeit"
         },
@@ -7773,12 +7885,84 @@
         },
         {
           "name": "SteigungStartwerte",
-          "label": "Auswertungsstart ab Messwert \u2265 (je Kanal, Semikolon; leer = aus)",
+          "label": "Auswertungsstart ab Messwert (je Kanal, Semikolon; leer = aus)",
           "kind": "Text",
           "default": "",
           "required": false,
           "choices": null,
-          "hint": "In der Kanaltabelle. Erste Messung \u2265 Schwelle ist Ausgangspunkt; Messdauer beginnt, wenn alle Kan\u00E4le bereit sind. Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+          "hint": "In der Kanaltabelle. Die erste Messung an der Schwelle ist Ausgangspunkt; Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": true,
+          "section": "Grenzauswertung"
+        },
+        {
+          "name": "SteigungTriggerArt",
+          "label": "Softwaretrigger",
+          "kind": "Choice",
+          "default": "Kanalweise",
+          "required": false,
+          "choices": [
+            "Kanalweise",
+            "Gemeinsam"
+          ],
+          "hint": "Kanalweise: jeder Kanal mit eigener Startschwelle. Gemeinsam: genau einen Startmesswert hinterlegen, der alle Kan\u00E4le startet.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": false,
+          "section": "Grenzauswertung"
+        },
+        {
+          "name": "SteigungTriggerRichtungen",
+          "label": "Trigger-Richtung je Kanal",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "In der Kanaltabelle: leer = steigend, Fallend = \u003C= Startmesswert.",
+          "visibleWhen": {
+            "parameter": "Grenzauswertung",
+            "value": "",
+            "allowedValues": [
+              "Steigung je Nachbarpaar",
+              "Steigung in getrennten Fenstern",
+              "Steigung im gleitenden Fenster"
+            ],
+            "boolean": null,
+            "greaterThanZero": false,
+            "all": null
+          },
+          "advanced": true,
+          "section": "Grenzauswertung"
+        },
+        {
+          "name": "SteigungTriggerHysteresen",
+          "label": "Trigger-Hysterese je Kanal",
+          "kind": "Text",
+          "default": "",
+          "required": false,
+          "choices": null,
+          "hint": "In der Kanaltabelle. Bei positiver Hysterese wird der Trigger zun\u00E4chst von der Gegenseite aktiviert.",
           "visibleWhen": {
             "parameter": "Grenzauswertung",
             "value": "",

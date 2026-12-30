@@ -18,6 +18,12 @@ public sealed record TraceReplayChannel(string Name, string Unit, FrozenTraceCur
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? SlopeStartMinimum { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SlopeStartFalling { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SlopeStartHysteresis { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SharedSlopeTrigger { get; init; }
 }
 
 /// <summary>Frozen configuration and authoritative assessment, never copies of the sample time axis.</summary>
@@ -29,6 +35,10 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
 {
     public const int CurrentAlgorithmVersion = 1;
     public const int TriggerAlgorithmVersion = 2;
+    public const int ExtendedTriggerAlgorithmVersion = 3;
+    public const int IndependentTimeAlgorithmVersion = 4;
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IndependentTimes { get; init; }
     public bool InvalidData { get; init; }
 
     public static TraceRecordingSnapshot Parse(string json)
@@ -43,17 +53,20 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
     public WaveformSet Reconstruct(IReadOnlyList<Waveform> raw)
     {
         ValidateRaw(raw);
-        var definitions = Channels.Select(channel => new TraceChannelDefinition(channel.Name, channel.Unit, channel.Limits?.ToCurve(channel.Unit)) { AbortLimits = channel.AbortLimits?.ToCurve(channel.Unit), SlopeStartMinimum = channel.SlopeStartMinimum }).ToArray();
+        var definitions = Channels.Select(channel => new TraceChannelDefinition(channel.Name, channel.Unit, channel.Limits?.ToCurve(channel.Unit)) { AbortLimits = channel.AbortLimits?.ToCurve(channel.Unit), SlopeStartMinimum = channel.SlopeStartMinimum, SlopeStartFalling = channel.SlopeStartFalling,
+            SlopeStartHysteresis = channel.SlopeStartHysteresis, SharedSlopeTrigger = channel.SharedSlopeTrigger }).ToArray();
         // Disable stopping rules for display replay: saved violations and the saved rating remain authoritative.
         var replay = new EnvelopeRecording(definitions, raw[0].Start, raw[0].Start, MaxPoints, MaxGap, MinimumDuration, TouchAllowed, null,
-            Duration, Slope, LowerFormula is null ? null : new FormulaLimits(LowerFormula, UpperFormula!), null, MinimumPoints, Target, false);
+            Duration, Slope, LowerFormula is null ? null : new FormulaLimits(LowerFormula, UpperFormula!), null, MinimumPoints, Target, false, IndependentTimes);
         for (var index = 0; index < AssessedRawPoints; index++)
-            replay.Add(raw[0].TimeOf(index), raw.Select(channel => channel.Values[index]).ToArray(), raw[0].Start);
+            replay.Add(raw[0].TimeOf(index), raw.Select(channel => channel.Values[index]).ToArray(), raw[0].Start,
+                IndependentTimes ? raw.Select(channel => channel.TimeOf(index)).ToArray() : null);
         if (InvalidData) replay.Invalidate();
         var (baseline, calculated, hasSavedPartial) = EvaluateReplay(replay);
         var comparison = hasSavedPartial ? calculated : baseline;
         var newPartialViolation = !hasSavedPartial && calculated.Violations > baseline.Violations;
-        var changed = AlgorithmVersion != (Channels.Any(channel => channel.SlopeStartMinimum is not null) ? TriggerAlgorithmVersion : CurrentAlgorithmVersion) || AssessmentChanged(comparison.Channels) || newPartialViolation;
+        var changed = AlgorithmVersion != (IndependentTimes ? IndependentTimeAlgorithmVersion : definitions.Any(channel => channel.UsesExtendedTrigger) ? ExtendedTriggerAlgorithmVersion
+            : Channels.Any(channel => channel.SlopeStartMinimum is not null) ? TriggerAlgorithmVersion : CurrentAlgorithmVersion) || AssessmentChanged(comparison.Channels) || newPartialViolation;
         var waves = calculated.Data.Channels.Select(wave =>
         {
             var metadata = EnvelopeTraceMetadata.Decode(wave.Quality);
@@ -143,7 +156,7 @@ public sealed record TraceRecordingSnapshot(int AlgorithmVersion, TraceReplayCha
 
     private void AddEvaluationStart(List<Waveform> waves, Waveform source, TraceReplayChannel channel)
     {
-        if (channel.SlopeStartMinimum is null) return;
+        if (channel.SlopeStartMinimum is null && !Channels.Any(candidate => candidate.SharedSlopeTrigger)) return;
         var start = Assessments.FirstOrDefault(saved => saved.Channel == channel.Name)?.EvaluationStartTime;
         if (start is not { } time) return;
         var index = FindSample(source.TimeValues!, time);
