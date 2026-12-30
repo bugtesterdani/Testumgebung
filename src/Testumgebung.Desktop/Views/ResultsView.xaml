@@ -159,25 +159,47 @@
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Ereignisse" Margin="0,4,0,6" />
                     </StackPanel>
 
-                    <DataGrid x:Name="ResultEventsGrid" controls:AuraReadableTable.MinimumColumnWidth="90" PreviewMouseRightButtonUp="OnEventMouse" PreviewMouseLeftButtonDown="OnEventMouse" ItemsSource="{Binding Events}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" RowHeight="28">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Zeit" Binding="{Binding Time}" Width="100" />
-                            <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="110" />
-                            <DataGridTextColumn Header="Ablaufpfad" Binding="{Binding Path}" Width="2*" />
-                            <DataGridTextColumn Header="Iter." Binding="{Binding Iteration}" Width="45" />
-                            <DataGridTextColumn Header="Wert" Binding="{Binding Value}" Width="*" />
-                            <DataGridTextColumn Header="Einheit" Binding="{Binding Unit}" Width="60" />
-                            <DataGridTextColumn Header="Grenzen" Binding="{Binding Limits}" Width="90" />
-                            <DataGridTemplateColumn Header="Bewertung" Width="90">
-                                <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource Icon}" Text="{Binding Rating, Converter={StaticResource RatingGlyph}}" Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,0,6,0"/><TextBlock Text="{Binding RatingText}" FontWeight="SemiBold" Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" VerticalAlignment="Center" /></StackPanel>
-                                    </DataTemplate>
-                                </DataGridTemplateColumn.CellTemplate>
-                            </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="Meldung" Binding="{Binding Message}" Width="2*" />
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <!-- Getrennte Spaltenlayouts wie in der Werkeransicht: beide Tabellen verwenden dieselben echten Daten und Aktionen. -->
+                    <Grid>
+                        <DataGrid x:Name="ResultEventsGrid" Visibility="{DynamicResource NormalOnlyVisibility}" PreviewMouseRightButtonUp="OnEventMouse" PreviewMouseLeftButtonDown="OnEventMouse" ItemsSource="{Binding Events}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" RowHeight="28">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Zeit" Binding="{Binding Time}" Width="100" />
+                                <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="110" />
+                                <DataGridTextColumn Header="Ablaufpfad" Binding="{Binding Path}" Width="2*" />
+                                <DataGridTextColumn Header="Iter." Binding="{Binding Iteration}" Width="45" />
+                                <DataGridTextColumn Header="Wert" Binding="{Binding Value}" Width="*" />
+                                <DataGridTextColumn Header="Einheit" Binding="{Binding Unit}" Width="60" />
+                                <DataGridTextColumn Header="Grenzen" Binding="{Binding Limits}" Width="90" />
+                                <DataGridTemplateColumn Header="Bewertung" Width="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding RatingText}" FontWeight="SemiBold" Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Meldung" Binding="{Binding Message}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <DataGrid x:Name="AuraResultEventsGrid" Visibility="{DynamicResource AuraOnlyVisibility}" MinColumnWidth="90" HorizontalScrollBarVisibility="Auto" PreviewMouseRightButtonUp="OnEventMouse" PreviewMouseLeftButtonDown="OnEventMouse" ItemsSource="{Binding Events}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" RowHeight="28">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Zeit" Binding="{Binding Time}" Width="100" />
+                                <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="110" />
+                                <DataGridTextColumn Header="Ablaufpfad" Binding="{Binding Path}" Width="2*" />
+                                <DataGridTextColumn Header="Iter." Binding="{Binding Iteration}" Width="45" />
+                                <DataGridTextColumn Header="Wert" Binding="{Binding Value}" Width="*" />
+                                <DataGridTextColumn Header="Einheit" Binding="{Binding Unit}" Width="60" />
+                                <DataGridTextColumn Header="Grenzen" Binding="{Binding Limits}" Width="90" />
+                                <DataGridTemplateColumn Header="Bewertung" Width="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Style="{StaticResource Icon}" Text="{Binding Rating, Converter={StaticResource RatingGlyph}}" Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,0,6,0"/><TextBlock Text="{Binding RatingText}" FontWeight="SemiBold" Foreground="{aura:ThemeBrush Rating, Converter={StaticResource RatingBrush}}" VerticalAlignment="Center" /></StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Meldung" Binding="{Binding Message}" Width="2*" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Grid>
                 </DockPanel>
             </Grid>
         </Border>

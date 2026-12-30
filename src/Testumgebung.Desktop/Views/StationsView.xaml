@@ -152,56 +152,109 @@
                             </StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Geräte und Signale" VerticalAlignment="Center" Margin="0" />
                         </DockPanel>
-                        <DataGrid x:Name="ResourcesGrid" controls:AuraReadableTable.MinimumColumnWidth="90" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False"
-                                  CanUserDeleteRows="False" HeadersVisibility="Column" RowHeight="34" MaxHeight="340">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Bezeichnung" Binding="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="1.4*" />
-                                <DataGridTextColumn Header="Adapter" Binding="{Binding Adapter, Mode=OneWay}" IsReadOnly="True" Width="0.9*" />
-                                <DataGridTemplateColumn Header="Gerät" Width="1.6*">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <ComboBox ItemsSource="{Binding DataContext.Devices, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                      SelectedItem="{Binding Device, UpdateSourceTrigger=PropertyChanged}" DisplayMemberPath="Text" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Kanal" Width="1.1*">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <ComboBox ItemsSource="{Binding ChannelChoices}" Text="{Binding Channel, UpdateSourceTrigger=LostFocus}" IsEditable="True" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Einheit" Binding="{Binding Unit, Mode=OneWay}" IsReadOnly="True" Width="0.6*" />
-                                <DataGridCheckBoxColumn Header="Sperre" Binding="{Binding RequiresLock, UpdateSourceTrigger=PropertyChanged}" Width="0.6*" />
-                                <DataGridTemplateColumn Header="Max. Ein [s]" Width="115">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBox Text="{Binding OutputLimitText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
-                                                     ToolTip="Leer = aus; maximale Einschaltdauer in Sekunden" AutomationProperties.Name="Maximale Einschaltdauer in Sekunden" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Ein wenn &gt;" Width="100">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <TextBox Text="{Binding OutputThresholdText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
-                                                     ToolTip="Leer = ungleich 0; sonst größer als diese Schwelle" AutomationProperties.Name="Ein wenn größer als Schwelle" />
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Status" Width="1.6*" IsReadOnly="True">
-                                    <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <Ellipse Width="10" Height="10" Margin="0,0,6,0" Fill="{aura:ThemeBrush StatusKind, Converter={StaticResource StatusBrush}}" />
-                                                <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </DataGridTemplateColumn.CellTemplate>
-                                </DataGridTemplateColumn>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <!-- Getrennte Spaltenlayouts wie in der Werkeransicht: beide Tabellen verwenden dieselben echten Daten und Aktionen. -->
+                        <Grid>
+                            <DataGrid x:Name="ResourcesGrid" Visibility="{DynamicResource NormalOnlyVisibility}" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                      CanUserDeleteRows="False" HeadersVisibility="Column" RowHeight="34" MaxHeight="340">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Bezeichnung" Binding="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="1.4*" />
+                                    <DataGridTextColumn Header="Adapter" Binding="{Binding Adapter, Mode=OneWay}" IsReadOnly="True" Width="0.9*" />
+                                    <DataGridTemplateColumn Header="Gerät" Width="1.6*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ComboBox ItemsSource="{Binding DataContext.Devices, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                          SelectedItem="{Binding Device, UpdateSourceTrigger=PropertyChanged}" DisplayMemberPath="Text" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Kanal" Width="1.1*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ComboBox ItemsSource="{Binding ChannelChoices}" Text="{Binding Channel, UpdateSourceTrigger=LostFocus}" IsEditable="True" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Einheit" Binding="{Binding Unit, Mode=OneWay}" IsReadOnly="True" Width="0.6*" />
+                                    <DataGridCheckBoxColumn Header="Sperre" Binding="{Binding RequiresLock, UpdateSourceTrigger=PropertyChanged}" Width="0.6*" />
+                                    <DataGridTemplateColumn Header="Max. Ein [s]" Width="115">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBox Text="{Binding OutputLimitText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
+                                                         ToolTip="Leer = aus; maximale Einschaltdauer in Sekunden" AutomationProperties.Name="Maximale Einschaltdauer in Sekunden" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Ein wenn &gt;" Width="100">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBox Text="{Binding OutputThresholdText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
+                                                         ToolTip="Leer = ungleich 0; sonst größer als diese Schwelle" AutomationProperties.Name="Ein wenn größer als Schwelle" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Status" Width="1.6*" IsReadOnly="True">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse Width="10" Height="10" Margin="0,0,6,0" Fill="{aura:ThemeBrush StatusKind, Converter={StaticResource StatusBrush}}" />
+                                                    <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <DataGrid x:Name="AuraResourcesGrid" Visibility="{DynamicResource AuraOnlyVisibility}" MinColumnWidth="90" HorizontalScrollBarVisibility="Auto" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                      CanUserDeleteRows="False" HeadersVisibility="Column" RowHeight="34" MaxHeight="340">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Bezeichnung" Binding="{Binding Name, UpdateSourceTrigger=LostFocus}" Width="1.4*" />
+                                    <DataGridTextColumn Header="Adapter" Binding="{Binding Adapter, Mode=OneWay}" IsReadOnly="True" Width="0.9*" />
+                                    <DataGridTemplateColumn Header="Gerät" Width="1.6*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ComboBox ItemsSource="{Binding DataContext.Devices, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                          SelectedItem="{Binding Device, UpdateSourceTrigger=PropertyChanged}" DisplayMemberPath="Text" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Kanal" Width="1.1*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ComboBox ItemsSource="{Binding ChannelChoices}" Text="{Binding Channel, UpdateSourceTrigger=LostFocus}" IsEditable="True" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="Einheit" Binding="{Binding Unit, Mode=OneWay}" IsReadOnly="True" Width="0.6*" />
+                                    <DataGridCheckBoxColumn Header="Sperre" Binding="{Binding RequiresLock, UpdateSourceTrigger=PropertyChanged}" Width="0.6*" />
+                                    <DataGridTemplateColumn Header="Max. Ein [s]" Width="115">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBox Text="{Binding OutputLimitText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
+                                                         ToolTip="Leer = aus; maximale Einschaltdauer in Sekunden" AutomationProperties.Name="Maximale Einschaltdauer in Sekunden" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Ein wenn &gt;" Width="100">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBox Text="{Binding OutputThresholdText, UpdateSourceTrigger=LostFocus}" IsEnabled="{Binding CanEditOutputLimit}"
+                                                         ToolTip="Leer = ungleich 0; sonst größer als diese Schwelle" AutomationProperties.Name="Ein wenn größer als Schwelle" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="Status" Width="1.6*" IsReadOnly="True">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse Width="10" Height="10" Margin="0,0,6,0" Fill="{aura:ThemeBrush StatusKind, Converter={StaticResource StatusBrush}}" />
+                                                    <TextBlock Text="{Binding Status}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Status}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
                     </StackPanel>
                 </Border>
 

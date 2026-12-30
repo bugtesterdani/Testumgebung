@@ -65,7 +65,7 @@ public sealed partial class DevelopmentWorkspaceTests
             settingsHost.Show(); Sta.Flush(dispatcher);
             try
             {
-                var grid = Descendants(settingsView).OfType<DataGrid>().Single(g => ReferenceEquals(g.ItemsSource, shell.AccessPage.Users));
+                var grid = Descendants(settingsView).OfType<DataGrid>().Single(g => g.IsVisible && ReferenceEquals(g.ItemsSource, shell.AccessPage.Users));
                 grid.BringIntoView(); settingsHost.UpdateLayout(); Sta.Flush(dispatcher);
                 var set = Descendants(grid).OfType<Button>().Single(b => b.Content?.ToString() == "Setzen / ändern");
                 var before = shell.AccessPage.Users[0].PasswordHash; Exception? error = null;

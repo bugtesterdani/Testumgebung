@@ -39,37 +39,71 @@
                 <Border DockPanel.Dock="Top" Style="{StaticResource InfoBox}" Margin="0,0,0,8" Visibility="{Binding CheckSummary, Converter={StaticResource NullVis}}">
                     <TextBlock Text="{Binding CheckSummary}" TextWrapping="Wrap" FontSize="13" />
                 </Border>
-                <DataGrid x:Name="SystemChecksGrid" controls:AuraReadableTable.MinimumColumnWidth="90" controls:AuraReadableTable.AutoRowHeight="True" ItemsSource="{Binding Checks}" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" BorderThickness="0">
-                    <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Ergebnis" Width="100">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBlock x:Name="Level" Text="{Binding LevelText}" FontWeight="SemiBold" Foreground="{DynamicResource PassBrush}" />
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding Level}" Value="Info">
-                                            <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource MutedBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Level}" Value="Warning">
-                                            <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource WarnBrush}" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Level}" Value="Error">
-                                            <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource FailBrush}" />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Bereich" Binding="{Binding Area}" Width="130" />
-                        <DataGridTextColumn Header="Prüfpunkt" Binding="{Binding Name}" Width="200" />
-                        <DataGridTemplateColumn Header="Details" Width="*">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-                    </DataGrid.Columns>
-                </DataGrid>
+                <!-- Getrennte Spaltenlayouts wie in der Werkeransicht: beide Tabellen verwenden dieselben echten Daten und Aktionen. -->
+                <Grid>
+                    <DataGrid x:Name="SystemChecksGrid" Visibility="{DynamicResource NormalOnlyVisibility}" ItemsSource="{Binding Checks}" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" BorderThickness="0">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Ergebnis" Width="100">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock x:Name="Level" Text="{Binding LevelText}" FontWeight="SemiBold" Foreground="{DynamicResource PassBrush}" />
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Level}" Value="Info">
+                                                <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Level}" Value="Warning">
+                                                <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Level}" Value="Error">
+                                                <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource FailBrush}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Bereich" Binding="{Binding Area}" Width="130" />
+                            <DataGridTextColumn Header="Prüfpunkt" Binding="{Binding Name}" Width="200" />
+                            <DataGridTemplateColumn Header="Details" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <DataGrid x:Name="AuraSystemChecksGrid" Visibility="{DynamicResource AuraOnlyVisibility}" MinColumnWidth="90" HorizontalScrollBarVisibility="Auto" RowHeight="NaN" MinRowHeight="28" ItemsSource="{Binding Checks}" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" BorderThickness="0">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Ergebnis" Width="100">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock x:Name="Level" Text="{Binding LevelText}" FontWeight="SemiBold" Foreground="{DynamicResource PassBrush}" />
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Level}" Value="Info">
+                                                <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource MutedBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Level}" Value="Warning">
+                                                <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding Level}" Value="Error">
+                                                <Setter TargetName="Level" Property="Foreground" Value="{DynamicResource FailBrush}" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Bereich" Binding="{Binding Area}" Width="130" />
+                            <DataGridTextColumn Header="Prüfpunkt" Binding="{Binding Name}" Width="200" />
+                            <DataGridTemplateColumn Header="Details" Width="*">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
             </DockPanel>
         </Border>
 

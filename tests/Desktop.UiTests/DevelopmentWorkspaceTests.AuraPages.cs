@@ -54,9 +54,9 @@ public sealed partial class DevelopmentWorkspaceTests
                 [shell.Results.RefreshCommand, shell.Results.ReportPdfCommand], view =>
                 {
                     Assert.Same(document, shell.Results.Document);
-                    var grid = Assert.IsType<DataGrid>(view.FindName("ResultEventsGrid"));
+                    var grid = Assert.IsType<DataGrid>(view.FindName("AuraResultEventsGrid"));
                     Assert.Same(document.Events, grid.ItemsSource);
-                    VerifyAuraReadableTable(grid, 90);
+                    VerifyAuraReadableTable(view, "ResultEventsGrid", grid, 90);
                     var list = Assert.IsType<ListBox>(view.FindName("ResultFilesList"));
                     var search = Assert.IsType<TextBox>(view.FindName("AuraResultSearch"));
                     search.Text = "kein-treffer-fixture";
@@ -140,7 +140,7 @@ public sealed partial class DevelopmentWorkspaceTests
         var shell = window.Shell;
         VerifyAuraPage<StationsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Stations, "27-pruefplatz",
             [shell.StationsPage.SaveCommand, shell.StationsPage.CheckCommand], view =>
-                VerifyAuraReadableTable(Assert.IsType<DataGrid>(view.FindName("ResourcesGrid")), 90));
+                VerifyAuraReadableTable(view, "ResourcesGrid", Assert.IsType<DataGrid>(view.FindName("AuraResourcesGrid")), 90));
         VerifyAuraPage<SelectionView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Selection, "28-auswahl",
             [shell.SelectionPage.SaveCommand]);
         var settings = Assert.IsType<SettingsViewModel>(shell.SettingsPage);
@@ -158,7 +158,7 @@ public sealed partial class DevelopmentWorkspaceTests
             [shell.AccessPage.SaveCommand], view =>
             {
                 VerifyAuraColumns(view, "AccessColumns", dispatcher);
-                VerifyAuraReadableTable(Assert.IsType<DataGrid>(view.FindName("AuraUsersGrid")), 120);
+                VerifyAuraReadableTable(view, "NormalUsersGrid", Assert.IsType<DataGrid>(view.FindName("AuraUsersGrid")), 120);
             });
         VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Python, "32-python",
             [shell.SystemPage.Python.CreateCommand]);
@@ -170,8 +170,8 @@ public sealed partial class DevelopmentWorkspaceTests
         VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.System, "33-sicherung",
             [shell.SystemPage.RunCheckCommand, shell.SystemPage.BackupCommand], view =>
             {
-                var grid = Assert.IsType<DataGrid>(view.FindName("SystemChecksGrid"));
-                VerifyAuraReadableTable(grid, 90);
+                var grid = Assert.IsType<DataGrid>(view.FindName("AuraSystemChecksGrid"));
+                VerifyAuraReadableTable(view, "SystemChecksGrid", grid, 90);
                 Assert.True(double.IsNaN(grid.RowHeight));
             });
     }
@@ -196,7 +196,7 @@ public sealed partial class DevelopmentWorkspaceTests
             .Select(button => (Toggle: button, Extent: ReadPaneSize(button.Extent), Gap: ReadPaneSize(button.Gap), Visibility: button.Pane!.Visibility)).ToArray();
         var normalGrids = Descendants(view).OfType<DataGrid>().Where(grid => grid.IsVisible)
             .Select(grid => (Grid: grid, MinColumnWidth: grid.MinColumnWidth, RowHeight: grid.RowHeight, MinRowHeight: grid.MinRowHeight, Scroll: ScrollViewer.GetHorizontalScrollBarVisibility(grid))).ToArray();
-        var normalTables = Descendants(view).OfType<DataGrid>().Where(grid => grid.IsVisible && AuraReadableTable.GetMinimumColumnWidth(grid) > 0)
+        var normalTables = Descendants(view).OfType<DataGrid>().Where(grid => grid.IsVisible && IsSeparateNormalTable(grid))
             .Select(grid => (Grid: grid, Columns: grid.Columns.Select(column => (column.Width.Value, column.Width.UnitType)).ToArray(),
                 Scroll: NativeHorizontalScroll(grid))).ToArray();
         var baseline = CaptureAuraPage(window, dispatcher, output, name + "-normal-vorher", nativeRenderer);
@@ -230,6 +230,7 @@ public sealed partial class DevelopmentWorkspaceTests
         }
         foreach (var table in normalTables)
         {
+            Assert.True(table.Grid.IsVisible);
             Assert.Equal(table.Columns, table.Grid.Columns.Select(column => (column.Width.Value, column.Width.UnitType)).ToArray());
             Assert.True(table.Scroll == NativeHorizontalScroll(table.Grid),
                 $"{table.Grid.Name}: normaler Scrollbalken nach Aura: {table.Scroll} -> {NativeHorizontalScroll(table.Grid)}");
@@ -241,10 +242,22 @@ public sealed partial class DevelopmentWorkspaceTests
     private static Visibility? NativeHorizontalScroll(DataGrid grid) =>
         Descendants(grid).OfType<ScrollViewer>().FirstOrDefault()?.ComputedHorizontalScrollBarVisibility;
 
-    private static void VerifyAuraReadableTable(DataGrid grid, double minimum)
+    private static bool IsSeparateNormalTable(DataGrid grid) =>
+        grid.Name is "ResultEventsGrid" or "ResourcesGrid" or "NormalUsersGrid" or "SystemChecksGrid";
+
+    private static void VerifyAuraReadableTable(UserControl view, string normalName, DataGrid grid, double minimum)
     {
+        var normal = Assert.IsType<DataGrid>(view.FindName(normalName));
+        Assert.NotSame(normal, grid);
+        Assert.False(normal.IsVisible);
+        Assert.True(grid.IsVisible);
+        Assert.Same(normal.ItemsSource, grid.ItemsSource);
+        Assert.Equal(normal.Columns.Select(column => column.Header), grid.Columns.Select(column => column.Header));
         Assert.Equal(minimum, grid.MinColumnWidth);
         Assert.Equal(ScrollBarVisibility.Auto, ScrollViewer.GetHorizontalScrollBarVisibility(grid));
+        Assert.Equal(normal.IsReadOnly, grid.IsReadOnly);
+        Assert.Equal(normal.CanUserAddRows, grid.CanUserAddRows);
+        Assert.Equal(normal.CanUserDeleteRows, grid.CanUserDeleteRows);
     }
 
     private static GridLength? ReadPaneSize(DefinitionBase? definition) => definition switch
@@ -408,12 +421,6 @@ public sealed partial class DevelopmentWorkspaceTests
         // the native-sized screenshot too, and restore the host's layout.
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
         const int width = 1200, height = 700;
-        // The temporary off-screen arrangement must not itself leave the live
-        // DataGrid with different star widths or a horizontal scrollbar.
-        // Capture the complete WPF width (including desired/display values),
-        // then force normal column remeasurement when restoring the real host.
-        var tables = Descendants(content).OfType<DataGrid>().Where(grid => grid.IsVisible && AuraReadableTable.GetMinimumColumnWidth(grid) > 0).ToArray();
-        var columnLayouts = tables.SelectMany(grid => grid.Columns.Select(column => (Column: column, Width: column.Width))).ToArray();
         try
         {
             // The dispatcher may fire the real clock during the preceding
@@ -435,22 +442,12 @@ public sealed partial class DevelopmentWorkspaceTests
         }
         finally
         {
-            // Restore the actual host's viewport before applying its saved
-            // widths: WPF redistributes each change using the live viewport.
+            // Restore the native viewport without changing any column widths or
+            // replaying WPF's internal star-column calculations.
             content.InvalidateMeasure();
             content.InvalidateArrange();
             window.InvalidateMeasure();
             window.UpdateLayout();
-            Sta.Flush(dispatcher);
-            foreach (var (column, originalWidth) in columnLayouts)
-                column.SetCurrentValue(DataGridColumn.WidthProperty, originalWidth);
-            foreach (var table in tables)
-            {
-                var column = table.Columns.LastOrDefault(candidate => candidate.Visibility == Visibility.Visible);
-                if (column is null) continue;
-                column.SetCurrentValue(DataGridColumn.VisibilityProperty, Visibility.Collapsed);
-                column.SetCurrentValue(DataGridColumn.VisibilityProperty, Visibility.Visible);
-            }
             Sta.Flush(dispatcher);
         }
     }
