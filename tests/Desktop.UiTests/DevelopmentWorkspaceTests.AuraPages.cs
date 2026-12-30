@@ -200,7 +200,8 @@ public sealed partial class DevelopmentWorkspaceTests
             .Select(grid => (Grid: grid, Columns: grid.Columns.Select(column => (column.Width.Value, column.Width.UnitType)).ToArray(),
                 Scroll: NativeHorizontalScroll(grid))).ToArray();
         var baseline = CaptureAuraPage(window, dispatcher, output, name + "-normal-vorher", nativeRenderer);
-        foreach (var table in normalTables) Assert.Equal(table.Scroll, NativeHorizontalScroll(table.Grid));
+        foreach (var table in normalTables) Assert.True(table.Scroll == NativeHorizontalScroll(table.Grid),
+            $"{table.Grid.Name}: normaler Scrollbalken nach Testaufnahme: {table.Scroll} -> {NativeHorizontalScroll(table.Grid)}");
         activate();
         try
         {
@@ -230,7 +231,8 @@ public sealed partial class DevelopmentWorkspaceTests
         foreach (var table in normalTables)
         {
             Assert.Equal(table.Columns, table.Grid.Columns.Select(column => (column.Width.Value, column.Width.UnitType)).ToArray());
-            Assert.Equal(table.Scroll, NativeHorizontalScroll(table.Grid));
+            Assert.True(table.Scroll == NativeHorizontalScroll(table.Grid),
+                $"{table.Grid.Name}: normaler Scrollbalken nach Aura: {table.Scroll} -> {NativeHorizontalScroll(table.Grid)}");
         }
         var restored = CaptureAuraPage(window, dispatcher, output, name + "-normal-nachher", nativeRenderer);
         if (!baseline.SequenceEqual(restored)) visualDifferences.Add(page.ToString());
@@ -410,8 +412,8 @@ public sealed partial class DevelopmentWorkspaceTests
         // DataGrid with different star widths or a horizontal scrollbar.
         // Capture the complete WPF width (including desired/display values),
         // then force normal column remeasurement when restoring the real host.
-        var columnLayouts = Descendants(content).OfType<DataGrid>().Where(grid => grid.IsVisible && AuraReadableTable.GetMinimumColumnWidth(grid) > 0)
-            .SelectMany(grid => grid.Columns.Select(column => (Column: column, Width: column.Width))).ToArray();
+        var tables = Descendants(content).OfType<DataGrid>().Where(grid => grid.IsVisible && AuraReadableTable.GetMinimumColumnWidth(grid) > 0).ToArray();
+        var columnLayouts = tables.SelectMany(grid => grid.Columns.Select(column => (Column: column, Width: column.Width))).ToArray();
         try
         {
             // The dispatcher may fire the real clock during the preceding
@@ -433,15 +435,22 @@ public sealed partial class DevelopmentWorkspaceTests
         }
         finally
         {
-            foreach (var (column, originalWidth) in columnLayouts)
-            {
-                column.SetCurrentValue(DataGridColumn.WidthProperty, DataGridLength.Auto);
-                column.SetCurrentValue(DataGridColumn.WidthProperty, originalWidth);
-            }
+            // Restore the actual host's viewport before applying its saved
+            // widths: WPF redistributes each change using the live viewport.
             content.InvalidateMeasure();
             content.InvalidateArrange();
             window.InvalidateMeasure();
             window.UpdateLayout();
+            Sta.Flush(dispatcher);
+            foreach (var (column, originalWidth) in columnLayouts)
+                column.SetCurrentValue(DataGridColumn.WidthProperty, originalWidth);
+            foreach (var table in tables)
+            {
+                var column = table.Columns.LastOrDefault(candidate => candidate.Visibility == Visibility.Visible);
+                if (column is null) continue;
+                column.SetCurrentValue(DataGridColumn.VisibilityProperty, Visibility.Collapsed);
+                column.SetCurrentValue(DataGridColumn.VisibilityProperty, Visibility.Visible);
+            }
             Sta.Flush(dispatcher);
         }
     }

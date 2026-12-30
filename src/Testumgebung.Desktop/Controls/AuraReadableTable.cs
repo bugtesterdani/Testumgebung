@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Testumgebung.Desktop.Themes;
 
 namespace Testumgebung.Desktop.Controls;
@@ -76,13 +77,26 @@ public static class AuraReadableTable
             foreach (var column in normal.Columns)
             {
                 if (!_grid.Columns.Contains(column.Column)) continue;
-                // Force a fresh WPF column calculation before restoring the
-                // complete original width. Restoring only MinColumnWidth can
-                // retain the wider Aura scrollbar and altered star widths.
-                column.Column.SetCurrentValue(DataGridColumn.WidthProperty, DataGridLength.Auto);
                 column.Column.SetCurrentValue(DataGridColumn.WidthProperty, column.Width);
             }
             _grid.InvalidateMeasure();
+            // WPF distributes star widths against its current scroll viewport.
+            // Do the full recalculation only once the normal theme and panes
+            // have been measured, not against the departing Aura viewport.
+            _grid.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(ReflowNormalColumns));
+        }
+
+        private void ReflowNormalColumns()
+        {
+            if (_normal is not null || AuraState.Current.IsActive) return;
+            // A visibility notification invalidates WPF's entire column-width
+            // calculation (rather than incrementally redistributing a single
+            // column). Both changes occur before the next render; no column,
+            // item, binding, selection or column order is replaced.
+            var column = _grid.Columns.LastOrDefault(candidate => candidate.Visibility == Visibility.Visible);
+            if (column is null) return;
+            column.SetCurrentValue(DataGridColumn.VisibilityProperty, Visibility.Collapsed);
+            column.SetCurrentValue(DataGridColumn.VisibilityProperty, Visibility.Visible);
         }
     }
 }
