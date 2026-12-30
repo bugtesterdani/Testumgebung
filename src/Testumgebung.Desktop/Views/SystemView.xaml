@@ -39,7 +39,7 @@
                 <Border DockPanel.Dock="Top" Style="{StaticResource InfoBox}" Margin="0,0,0,8" Visibility="{Binding CheckSummary, Converter={StaticResource NullVis}}">
                     <TextBlock Text="{Binding CheckSummary}" TextWrapping="Wrap" FontSize="13" />
                 </Border>
-                <DataGrid ItemsSource="{Binding Checks}" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" BorderThickness="0">
+                <DataGrid x:Name="SystemChecksGrid" Style="{StaticResource AuraWrappedDetailsTable}" ItemsSource="{Binding Checks}" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" BorderThickness="0">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="Ergebnis" Width="100">
                             <DataGridTemplateColumn.CellTemplate>

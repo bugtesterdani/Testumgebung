@@ -54,7 +54,9 @@ public sealed partial class DevelopmentWorkspaceTests
                 [shell.Results.RefreshCommand, shell.Results.ReportPdfCommand], view =>
                 {
                     Assert.Same(document, shell.Results.Document);
-                    Assert.Contains(Descendants(view).OfType<DataGrid>(), table => ReferenceEquals(table.ItemsSource, document.Events));
+                    var grid = Assert.IsType<DataGrid>(view.FindName("ResultEventsGrid"));
+                    Assert.Same(document.Events, grid.ItemsSource);
+                    VerifyAuraReadableTable(grid, 90);
                     var list = Assert.IsType<ListBox>(view.FindName("ResultFilesList"));
                     var search = Assert.IsType<TextBox>(view.FindName("AuraResultSearch"));
                     search.Text = "kein-treffer-fixture";
@@ -82,6 +84,9 @@ public sealed partial class DevelopmentWorkspaceTests
                     var bar = Assert.Single(Descendants(bars).OfType<ProgressBar>());
                     Assert.Equal(2, bar.Maximum);
                     Assert.Equal(1, bar.Value);
+                    var dateInputs = Descendants(view).OfType<System.Windows.Controls.Primitives.DatePickerTextBox>().Where(box => box.IsVisible).ToArray();
+                    Assert.NotEmpty(dateInputs);
+                    Assert.All(dateInputs, box => Assert.Equal(((SolidColorBrush)Application.Current.FindResource("TextBrush")).Color, ((SolidColorBrush)box.Foreground).Color));
                 });
         }
         catch (Xunit.Sdk.XunitException failure) { visualDifferences.Add("Ergebnis-/Statistik-Testdaten: " + failure.Message); }
@@ -134,7 +139,8 @@ public sealed partial class DevelopmentWorkspaceTests
     {
         var shell = window.Shell;
         VerifyAuraPage<StationsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Stations, "27-pruefplatz",
-            [shell.StationsPage.SaveCommand, shell.StationsPage.CheckCommand]);
+            [shell.StationsPage.SaveCommand, shell.StationsPage.CheckCommand], view =>
+                VerifyAuraReadableTable(Assert.IsType<DataGrid>(view.FindName("ResourcesGrid")), 90));
         VerifyAuraPage<SelectionView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Selection, "28-auswahl",
             [shell.SelectionPage.SaveCommand]);
         var settings = Assert.IsType<SettingsViewModel>(shell.SettingsPage);
@@ -142,9 +148,18 @@ public sealed partial class DevelopmentWorkspaceTests
             [settings.SaveCommand, settings.TestDatabaseCommand], view => VerifyAuraColumns(view, "DatabaseColumns", dispatcher));
         VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Notifications, "30-meldewege",
             [settings.SaveCommand, settings.TestMqttCommand, settings.TestHttpCommand, settings.TestOpcUaCommand],
-            view => VerifyAuraColumns(view, "NotificationColumns", dispatcher));
+            view =>
+            {
+                VerifyAuraColumns(view, "NotificationColumns", dispatcher);
+                var security = Assert.IsType<CheckBox>(view.FindName("OpcUaSecurityCheck"));
+                Assert.Contains(Descendants(security).OfType<TextBlock>(), text => text.TextWrapping == TextWrapping.Wrap);
+            }, nativeRenderer: true);
         VerifyAuraPage<SettingsView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Access, "31-zugang",
-            [shell.AccessPage.SaveCommand], view => VerifyAuraColumns(view, "AccessColumns", dispatcher));
+            [shell.AccessPage.SaveCommand], view =>
+            {
+                VerifyAuraColumns(view, "AccessColumns", dispatcher);
+                VerifyAuraReadableTable(Assert.IsType<DataGrid>(view.FindName("AuraUsersGrid")), 120);
+            });
         VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Python, "32-python",
             [shell.SystemPage.Python.CreateCommand]);
         shell.SystemPage.ProbeDevices = false;
@@ -153,18 +168,23 @@ public sealed partial class DevelopmentWorkspaceTests
         check.GetAwaiter().GetResult();
         Assert.NotEmpty(shell.SystemPage.Checks);
         VerifyAuraPage<SystemView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.System, "33-sicherung",
-            [shell.SystemPage.RunCheckCommand, shell.SystemPage.BackupCommand]);
+            [shell.SystemPage.RunCheckCommand, shell.SystemPage.BackupCommand], view =>
+            {
+                var grid = Assert.IsType<DataGrid>(view.FindName("SystemChecksGrid"));
+                VerifyAuraReadableTable(grid, 90);
+                Assert.True(double.IsNaN(grid.RowHeight));
+            });
     }
 
     private static void VerifyAuraPage<T>(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output,
-        List<string> visualDifferences, ShellPage page, string name, ICommand[] commands, Action<T>? additional = null) where T : UserControl
+        List<string> visualDifferences, ShellPage page, string name, ICommand[] commands, Action<T>? additional = null, bool nativeRenderer = false) where T : UserControl
     {
-        try { VerifyAuraPageCore(window, dispatcher, activate, deactivate, output, visualDifferences, page, name, commands, additional); }
+        try { VerifyAuraPageCore(window, dispatcher, activate, deactivate, output, visualDifferences, page, name, commands, additional, nativeRenderer); }
         catch (Xunit.Sdk.XunitException failure) { visualDifferences.Add(page + ": " + failure.Message); }
     }
 
     private static void VerifyAuraPageCore<T>(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output,
-        List<string> visualDifferences, ShellPage page, string name, ICommand[] commands, Action<T>? additional = null) where T : UserControl
+        List<string> visualDifferences, ShellPage page, string name, ICommand[] commands, Action<T>? additional, bool nativeRenderer) where T : UserControl
     {
         window.Shell.Page = page;
         Sta.Flush(dispatcher);
@@ -174,7 +194,9 @@ public sealed partial class DevelopmentWorkspaceTests
         var model = view.DataContext;
         var normalPanes = Descendants(view).OfType<AuraPaneButton>().Where(button => button.Pane is not null && button.Extent is not null)
             .Select(button => (Toggle: button, Extent: ReadPaneSize(button.Extent), Gap: ReadPaneSize(button.Gap), Visibility: button.Pane!.Visibility)).ToArray();
-        var baseline = CaptureAuraPage(window, dispatcher, output, name + "-normal-vorher");
+        var normalGrids = Descendants(view).OfType<DataGrid>().Where(grid => grid.IsVisible)
+            .Select(grid => (Grid: grid, MinColumnWidth: grid.MinColumnWidth, RowHeight: grid.RowHeight, Scroll: ScrollViewer.GetHorizontalScrollBarVisibility(grid))).ToArray();
+        var baseline = CaptureAuraPage(window, dispatcher, output, name + "-normal-vorher", nativeRenderer);
         activate();
         try
         {
@@ -194,8 +216,20 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Equal(normal.Gap, ReadPaneSize(normal.Toggle.Gap));
             Assert.Equal(normal.Visibility, normal.Toggle.Pane!.Visibility);
         }
-        var restored = CaptureAuraPage(window, dispatcher, output, name + "-normal-nachher");
+        foreach (var normal in normalGrids)
+        {
+            Assert.Equal(normal.MinColumnWidth, normal.Grid.MinColumnWidth);
+            Assert.Equal(normal.RowHeight, normal.Grid.RowHeight);
+            Assert.Equal(normal.Scroll, ScrollViewer.GetHorizontalScrollBarVisibility(normal.Grid));
+        }
+        var restored = CaptureAuraPage(window, dispatcher, output, name + "-normal-nachher", nativeRenderer);
         if (!baseline.SequenceEqual(restored)) visualDifferences.Add(page.ToString());
+    }
+
+    private static void VerifyAuraReadableTable(DataGrid grid, double minimum)
+    {
+        Assert.Equal(minimum, grid.MinColumnWidth);
+        Assert.Equal(ScrollBarVisibility.Auto, ScrollViewer.GetHorizontalScrollBarVisibility(grid));
     }
 
     private static GridLength? ReadPaneSize(DefinitionBase? definition) => definition switch
@@ -304,9 +338,14 @@ public sealed partial class DevelopmentWorkspaceTests
         finally { deactivate(); }
     }
 
-    private static byte[] CaptureAuraPage(Window window, Dispatcher dispatcher, string output, string name)
+    private static byte[] CaptureAuraPage(Window window, Dispatcher dispatcher, string output, string name, bool nativeRenderer = false)
     {
         CapturePageBitmap(window, dispatcher, output, name + "-original");
+        // Form captions on the Notifications page already produce exact
+        // native rasters. Compare the full native 1200×700 image, rather than
+        // forcing the extra aliased renderer (which itself introduced 19
+        // one-level colour changes in glyphs on CI #1066).
+        var native = nativeRenderer ? CaptureMinimumPageBitmap(window, dispatcher, output, name) : null;
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
         // Save the native raster separately. The additional exact capture
         // normalizes WPF's renderer (including per-template edge and glyph
@@ -337,7 +376,8 @@ public sealed partial class DevelopmentWorkspaceTests
                 visual.InvalidateVisual();
             }
             Sta.Flush(dispatcher);
-            return CaptureMinimumPageBitmap(window, dispatcher, output, name);
+            var normalized = CaptureMinimumPageBitmap(window, dispatcher, output, nativeRenderer ? name + "-normalized" : name);
+            return native ?? normalized;
         }
         finally
         {
@@ -355,6 +395,11 @@ public sealed partial class DevelopmentWorkspaceTests
         const int width = 1200, height = 700;
         try
         {
+            // The dispatcher may fire the real clock during the preceding
+            // layout/renderer setup on a slow runner. Freeze the fixture's
+            // timestamp just before the synchronous measure and render.
+            if (window is MainWindow main)
+                Assert.IsType<TextBlock>(main.FindName("ClockText")).Text = "Mo, 28.12.2026   12:00";
             var size = new Size(width, height);
             content.Measure(size);
             content.Arrange(new Rect(size));

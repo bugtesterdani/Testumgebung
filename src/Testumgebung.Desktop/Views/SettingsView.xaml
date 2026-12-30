@@ -272,7 +272,7 @@
                     <!-- Zugang: Entra-App und Rechte je Konto (zugang.json, nur Administratoren) -->
                     <Border Style="{StaticResource Card}" Margin="0,12,0,0"
                             DataContext="{Binding DataContext.AccessPage, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                        <controls:AuraColumnsPanel x:Name="AccessColumns" MinimumColumnWidth="525">
+                        <controls:AuraColumnsPanel x:Name="AccessColumns" MinimumColumnWidth="680">
                     <CheckBox Content="Einspaltig anzeigen" Visibility="{DynamicResource AuraOnlyVisibility}" IsChecked="{Binding SingleColumn, ElementName=AccessColumns, Mode=TwoWay}" Margin="0,0,0,8"/>
                         <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="0"><StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Zugang und Rechte (dieser Prüfplatz)" />
@@ -340,7 +340,7 @@
                         </StackPanel></Border>
                         <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="1"><StackPanel>
                             <TextBlock Text="Rechte je Konto" FontWeight="SemiBold" Margin="0,4,0,4" />
-                            <DataGrid ItemsSource="{Binding Users}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" RowHeight="30" MaxHeight="220">
+                            <DataGrid x:Name="AuraUsersGrid" Style="{StaticResource AuraAccountTable}" ItemsSource="{Binding Users}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" RowHeight="30" MaxHeight="220">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Anmeldename (UPN)" Binding="{Binding Upn, UpdateSourceTrigger=PropertyChanged}" Width="2*" />
                                     <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="*" />
@@ -514,7 +514,7 @@
                     <TextBlock Text="Knotenpräfix" Style="{StaticResource Label}" Margin="0,8,0,0" />
                     <TextBox Text="{Binding OpcUaNodePrefix, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CodeBox}" />
                     <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="{Binding OpcUaNodesHint}" />
-                    <CheckBox Content="Verschlüsselt (Sign &amp; Encrypt, Serverzertifikat wird beim ersten Mal vertraut)" IsChecked="{Binding OpcUaUseSecurity}" Margin="0,8,0,0" />
+                    <CheckBox x:Name="OpcUaSecurityCheck" Style="{StaticResource AuraWrappedCheckBox}" Content="Verschlüsselt (Sign &amp; Encrypt, Serverzertifikat wird beim ersten Mal vertraut)" IsChecked="{Binding OpcUaUseSecurity}" Margin="0,8,0,0" />
                     <Grid Margin="0,8,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />

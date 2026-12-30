@@ -159,7 +159,7 @@
                         <TextBlock Style="{StaticResource SectionTitle}" Text="Ereignisse" Margin="0,4,0,6" />
                     </StackPanel>
 
-                    <DataGrid PreviewMouseRightButtonUp="OnEventMouse" PreviewMouseLeftButtonDown="OnEventMouse" ItemsSource="{Binding Events}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" RowHeight="28">
+                    <DataGrid x:Name="ResultEventsGrid" Style="{StaticResource AuraReadableTable}" PreviewMouseRightButtonUp="OnEventMouse" PreviewMouseLeftButtonDown="OnEventMouse" ItemsSource="{Binding Events}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" RowHeight="28">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Zeit" Binding="{Binding Time}" Width="100" />
                             <DataGridTextColumn Header="Art" Binding="{Binding Kind}" Width="110" />

@@ -30,7 +30,7 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource PageTitle}" Text="Auswahl und Auftragsablauf" />
                     <TextBlock Text="Konfiguration der Testauswahl und des Auftragsablaufs für diesen Prüfplatz." FontSize="14" Foreground="{DynamicResource MutedBrush}" />
-                <WrapPanel Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,4,0,0"><controls:AuraPaneButton Pane="{Binding ElementName=SelectionDetailPane}" Extent="{Binding ElementName=SelectionDetailPaneExtent}" Gap="{Binding ElementName=SelectionDetailPaneGap}" AuraSize="350" PaneName="Auswahlablauf und Vertrag" Style="{StaticResource ToolButton}" Visibility="{DynamicResource AuraOnlyVisibility}" /></WrapPanel>
+                <WrapPanel Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,4,0,0"><controls:AuraPaneButton Pane="{Binding ElementName=SelectionDetailPane}" Extent="{Binding ElementName=SelectionDetailPaneExtent}" Gap="{Binding ElementName=SelectionDetailPaneGap}" AuraSize="430" PaneName="Auswahlablauf und Vertrag" Style="{StaticResource ToolButton}" Visibility="{DynamicResource AuraOnlyVisibility}" /></WrapPanel>
                 </StackPanel>
             </DockPanel>
             <Border Style="{StaticResource InfoBox}" Margin="0,8,0,0">
