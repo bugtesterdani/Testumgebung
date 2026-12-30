@@ -261,7 +261,7 @@ public sealed partial class DevelopmentWorkspaceTests
             TextOptions.SetTextRenderingMode(content, TextRenderingMode.Aliased);
             TextOptions.SetTextHintingMode(content, TextHintingMode.Fixed);
             Sta.Flush(dispatcher);
-            var code = Assert.Single(Descendants(content).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>().Where(editor => editor.IsVisible));
+            var code = Assert.Single(Descendants(content).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>(), editor => editor.IsVisible);
             PrepareLibraryCapture(window, dispatcher, code);
             return RenderAura(window, dispatcher, output, name);
         }
