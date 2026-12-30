@@ -82,7 +82,18 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.True(station.CanStart);
                     Assert.Contains("keine Abschaltbestätigung", station.StartupSafetyStatus);
                 }
-                if (mode == "aura") VerifyAuraMilestone(window, dispatcher, projectDirectory);
+                if (mode == "aura")
+                {
+                    VerifyAuraMilestone(window, dispatcher, projectDirectory);
+                    // The editor/library acceptance test actually changes the draft.
+                    // Verify the ordinary discard confirmation before closing the fixture.
+                    Assert.True(window.Shell.Editor.IsDirty);
+                    window.Close();
+                    Assert.False(closed);
+                    Assert.True(window.IsEnabled);
+                    Assert.Single(prompts);
+                    answer = MessageBoxResult.Yes;
+                }
                 Task? running = null;
                 if (mode == "running")
                 {
