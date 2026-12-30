@@ -84,6 +84,23 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.Contains(list.Items.OfType<ResultFileInfo>(), file => file.Path == resultPaths[0]);
                     Assert.Contains(list.Items.OfType<ResultFileInfo>(), file => file.Path == resultPaths[1]);
                 });
+            // A real deletion must clear the reader, in contrast to the
+            // temporary selection reset during Refresh. A directly opened
+            // document outside the result list must remain open.
+            shell.Results.SelectedFile = Assert.Single(shell.Results.ResultFiles, file => file.Path == resultPaths[0]);
+            File.Delete(resultPaths[0]);
+            shell.Results.RefreshCommand.Execute(null);
+            Sta.Flush(dispatcher);
+            Assert.Null(shell.Results.SelectedFile);
+            Assert.Null(shell.Results.Document);
+            var externalPath = Path.Combine(reportsFolder, Path.GetFileName(resultPaths[0]));
+            shell.Results.Open(externalPath);
+            var external = Assert.IsType<ResultDocumentViewModel>(shell.Results.Document);
+            shell.Results.RefreshCommand.Execute(null);
+            Sta.Flush(dispatcher);
+            Assert.Same(external, shell.Results.Document);
+            shell.Results.Open(null);
+
             var reports = shell.ReportsPage;
             reports.Folder = reportsFolder;
             var load = reports.LoadAsync();
