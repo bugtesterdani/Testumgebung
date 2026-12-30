@@ -205,6 +205,8 @@ public sealed partial class DevelopmentWorkspaceTests
         var grid = Assert.IsType<Grid>(view.FindName("LibraryLayout"));
         var code = Assert.Single(Descendants(view).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>());
         var before = grid.ColumnDefinitions.Select(column => column.Width).ToArray();
+        var actions = Assert.IsType<StackPanel>(view.FindName("LibraryActions"));
+        var labels = actions.Children.OfType<Button>().Select(button => button.Content).ToArray();
         PrepareLibraryCapture(window, dispatcher, code);
         var normal = CaptureLibraryPixels(window, dispatcher, output, "19-codeblocks-normal-vorher");
         activate();
@@ -212,9 +214,13 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.Same(block, shell.Library.Selected);
         Assert.Same(code, Assert.Single(Descendants(view).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>()));
         Assert.True(code.IsVisible);
+        Assert.Equal(ScrollBarVisibility.Disabled, Assert.IsType<ScrollViewer>(actions.Parent).HorizontalScrollBarVisibility);
+        Assert.All(actions.Children.OfType<Button>(), button => Assert.Equal(HorizontalAlignment.Left, button.HorizontalContentAlignment));
+        Assert.Contains(actions.Children.OfType<Button>(), button => button.Content is TextBlock { Text: ".NET-DLL importieren / ersetzen", TextWrapping: TextWrapping.Wrap });
         Assert.Contains(Descendants(view).OfType<Button>(), button => button.IsVisible && ReferenceEquals(button.Command, block.BuildCommand));
         RenderAura(window, dispatcher, output, "20-aura-codeblocks");
         deactivate();
+        Assert.Equal(labels, actions.Children.OfType<Button>().Select(button => button.Content).ToArray());
         PrepareLibraryCapture(window, dispatcher, code);
         var restored = CaptureLibraryPixels(window, dispatcher, output, "21-codeblocks-normal-nachher");
         Assert.True(normal.SequenceEqual(restored), "Normale CodeBlock-Bibliothek muss nach Aura pixelgleich sein.");

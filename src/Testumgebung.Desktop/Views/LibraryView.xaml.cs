@@ -69,7 +69,10 @@ public partial class LibraryView : UserControl
         {
             // Keep the list and every import/add command accessible at small heights.
             LibraryDock.Children.Remove(LibraryActions);
-            _actionScroll = new ScrollViewer { Content = LibraryActions, MaxHeight = 250, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            // Horizontal scrolling measures the long help paragraph without
+            // a width constraint, making centered button labels disappear.
+            _actionScroll = new ScrollViewer { Content = LibraryActions, MaxHeight = 250, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            SetCompactActionLabels(true);
             DockPanel.SetDock(_actionScroll, Dock.Bottom);
             LibraryDock.Children.Insert(1, _actionScroll);
         }
@@ -79,6 +82,48 @@ public partial class LibraryView : UserControl
             LibraryDock.Children.Remove(scroll);
             LibraryDock.Children.Insert(1, LibraryActions);
             _actionScroll = null;
+            SetCompactActionLabels(false);
+        }
+    }
+
+    private void SetCompactActionLabels(bool active)
+    {
+        foreach (var button in LibraryActions.Children.OfType<Button>())
+        {
+            if (active)
+            {
+                button.HorizontalContentAlignment = HorizontalAlignment.Left;
+                button.Padding = new Thickness(8, 4, 8, 4);
+                if (button.Content is string label)
+                    button.Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap };
+                else if (button.Content is StackPanel row)
+                    SetCompactIconLabel(row, true);
+            }
+            else RestoreActionLabel(button);
+        }
+    }
+
+    private static void RestoreActionLabel(Button button)
+    {
+        button.ClearValue(HorizontalContentAlignmentProperty);
+        button.ClearValue(PaddingProperty);
+        if (button.Content is TextBlock label) button.Content = label.Text;
+        else if (button.Content is StackPanel row) SetCompactIconLabel(row, false);
+    }
+
+    private static void SetCompactIconLabel(StackPanel row, bool active)
+    {
+        // The last child is the existing command label, the first is its icon.
+        if (row.Children[^1] is not TextBlock label) return;
+        if (active)
+        {
+            label.MaxWidth = 140;
+            label.TextWrapping = TextWrapping.Wrap;
+        }
+        else
+        {
+            label.ClearValue(MaxWidthProperty);
+            label.ClearValue(TextBlock.TextWrappingProperty);
         }
     }
 
