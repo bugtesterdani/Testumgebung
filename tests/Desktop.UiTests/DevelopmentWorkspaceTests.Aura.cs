@@ -170,6 +170,7 @@ public sealed partial class DevelopmentWorkspaceTests
         Assert.NotNull(normalResult);
         Assert.Equal(ResultRating.Pass, normalResult.Value.Rating);
         Assert.Equal(normalResult, Run(true));
+        VerifyAuraRemainingPages(window, dispatcher, Activate, Deactivate, output);
         // Collect the running-simulation and scanner evidence even if the earlier screenshot differs.
         Assert.True(baseline.SequenceEqual(restored), "Die unveränderte Normalansicht muss nach dem Umschalten pixelgleich sein.");
     }

@@ -13,9 +13,10 @@ public partial class ReleasesView : UserControl
     {
         if (DataContext is not Testumgebung.Presentation.ViewModels.ShellViewModel { ReleasesPage: { } page }) return;
         _ = page.Sources.RefreshAsync();
+        var aura = Testumgebung.Desktop.Themes.AuraState.Current.IsActive;
         var window = new System.Windows.Window
         {
-            Title = "Programmquellen & Versionen", Width = 850, Height = 780, MinWidth = 620, MinHeight = 500,
+            Title = "Programmquellen & Versionen", Width = aura ? 1180 : 850, Height = aura ? 700 : 780, MinWidth = 620, MinHeight = 500,
             Owner = System.Windows.Window.GetWindow(this), WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner,
             Content = new ProgramSourcesView { DataContext = page.Sources }
         };

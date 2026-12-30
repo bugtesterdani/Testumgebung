@@ -494,3 +494,29 @@ den aktuell ausgewählten Prüfplatz und die bestehenden Freigaben der Befehle.
 Im CodeBlocks-Bereich können Bibliothek und Schnittstelle eingeklappt werden,
 um mehr Platz für den Quelltext zu gewinnen. Rechte, Notabschaltung und
 Ausführungslogik sind unabhängig von der Darstellung unverändert.
+
+### Optional: übrige Aura-Seiten
+
+Auch Releases, Programmquellen, einzelne Läufe, Statistik, Prüfplatzkonfiguration,
+Auswahl und Auftrag sowie die Verwaltungsseiten verwenden während der Sitzung
+das Aura-Erscheinungsbild. Die vorhandenen Befehle, Datenquellen, Rechte und
+Bestätigungen bleiben dieselben.
+
+- In Releases lassen sich Identität/Versionsvergleich und Audit-Log unabhängig
+  einklappen. Programmquellen und Platzzuordnung stehen bei genügend Platz
+  nebeneinander; die bestehenden Anmelde-, Import-, Export- und Freigabewege
+  bleiben vollständig verfügbar.
+- In den Ergebnissen können Ergebnisliste und Datenbank/Outbox ausgeblendet
+  werden, um Details und Kurven zu vergrößern. In Statistik lässt sich der
+  Filterbereich einklappen. Die Fehlerbalken zeigen den Anteil der tatsächlich
+  betroffenen Prüfläufe je Schritt; die detaillierte Tabelle bleibt erhalten.
+- Prüfplatz- und Auswahlkonfiguration sowie Systemprüfung/Sicherung besitzen
+  einklappbare Detailbereiche. Die Sicherheits-, Geräte- und Freigabebefehle
+  werden dadurch weder ausgelöst noch verändert.
+- Datenbank, Meldewege, Zugang und Programmquellen ordnen ihre bestehenden
+  Formulargruppen je nach verfügbarer Breite nebeneinander an. „Einspaltig
+  anzeigen“ stellt bei langen Feldern oder kleinen Fenstern die volle Breite
+  bereit. Der Python-Bereich behält die vorhandene Umgebungsverwaltung.
+
+Beim Beenden von Aura wird die vorherige normale Anordnung wiederhergestellt.
+Alle Umschalter sind rein visuell und gelten nur für diese Sitzung.

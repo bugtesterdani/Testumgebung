@@ -1,6 +1,6 @@
 <UserControl x:Class="Testumgebung.Desktop.Views.SelectionView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Testumgebung.Desktop.Controls">
     <!-- Auswahl und Auftragsablauf (Abbildung „Auswahl und Auftragsablauf konfigurieren“): Auswahlmethoden, Kennungsregeln,
          Meldungen, Regel-Simulation | eigener Auswahlablauf, Ausgabevertrag -->
     <Grid Margin="16" DataContext="{Binding SelectionPage}">
@@ -10,8 +10,8 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="12" />
-            <ColumnDefinition Width="420" />
+            <ColumnDefinition x:Name="SelectionDetailPaneGap" Width="12" />
+            <ColumnDefinition x:Name="SelectionDetailPaneExtent" Width="420" />
         </Grid.ColumnDefinitions>
 
         <!-- Kopf -->
@@ -30,6 +30,7 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource PageTitle}" Text="Auswahl und Auftragsablauf" />
                     <TextBlock Text="Konfiguration der Testauswahl und des Auftragsablaufs für diesen Prüfplatz." FontSize="14" Foreground="{DynamicResource MutedBrush}" />
+                <WrapPanel Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,4,0,0"><controls:AuraPaneButton Pane="{Binding ElementName=SelectionDetailPane}" Extent="{Binding ElementName=SelectionDetailPaneExtent}" Gap="{Binding ElementName=SelectionDetailPaneGap}" AuraSize="430" PaneName="Auswahlablauf und Vertrag" Style="{StaticResource ToolButton}" Visibility="{DynamicResource AuraOnlyVisibility}" /></WrapPanel>
                 </StackPanel>
             </DockPanel>
             <Border Style="{StaticResource InfoBox}" Margin="0,8,0,0">
@@ -200,7 +201,7 @@
         </ScrollViewer>
 
         <!-- ============================== rechts -->
-        <ScrollViewer Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer x:Name="SelectionDetailPane" Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <Border Style="{StaticResource Card}" Margin="0,0,0,12" IsEnabled="{Binding UseCustom}">
                     <StackPanel>
