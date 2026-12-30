@@ -88,11 +88,14 @@ public sealed partial class DevelopmentWorkspaceTests
                     // The editor/library acceptance test actually changes the draft.
                     // Verify the ordinary discard confirmation before closing the fixture.
                     Assert.True(window.Shell.Editor.IsDirty);
+                    Assert.DoesNotContain(window.Shell.Stations, station => station.IsRunning);
                     window.Close();
                     Assert.False(closed);
                     Assert.True(window.IsEnabled);
-                    Assert.Single(prompts);
-                    answer = MessageBoxResult.Yes;
+                    Assert.Equal("Ungespeicherte Änderungen am Projekt speichern?", Assert.Single(prompts));
+                    // No discards the fixture's unsaved draft. Yes opens a
+                    // native Save As dialog because the draft has no path.
+                    answer = MessageBoxResult.No;
                 }
                 Task? running = null;
                 if (mode == "running")
