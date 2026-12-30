@@ -181,6 +181,9 @@ public sealed partial class DevelopmentWorkspaceTests
             station.ActiveContent!.Confirm();
             Wait(() => running.IsCompleted, dispatcher);
             running.GetAwaiter().GetResult();
+            // The simulation task can finish before the dispatcher receives its
+            // final status. Wait for the actual published result, not a delay.
+            Wait(() => station.LastStatus.HasValue, dispatcher, "Aura-Editor: Simulationsergebnis fehlt.");
             Assert.Equal(ResultRating.Pass, station.LastStatus!.Value.Rating);
         }
         finally
