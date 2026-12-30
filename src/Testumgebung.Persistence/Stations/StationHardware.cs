@@ -290,9 +290,22 @@ public static class StationHardware
                 !driver.Channels.Any(channel => string.Equals(channel.Name, assignment.Channel, StringComparison.OrdinalIgnoreCase)
                     && (channel.Access & (ChannelAccess.Write | ChannelAccess.WaveformOutput)) != 0))
                 throw new StationSetupException($"{station}/{assignment.Name}: Einschaltdauer nur für schreibbare Ausgangskanäle.");
-            registry.Bind(assignment.Name, adapter, assignment.Channel, assignment.RequiresLock, key, pool.OutputActivity(setup, station, assignment), station);
+            registry.Bind(assignment.Name, adapter, assignment.Channel, assignment.RequiresLock, key, pool.OutputActivity(setup, station, assignment), station,
+                ParallelReadEndpoint(setup.Device(assignment.Device)!, station));
         }
         return registry;
+    }
+
+    // Only explicitly identifiable serial ports and separate simulated instances are
+    // currently eligible. Unknown transports remain sequential (no guessed independence).
+    private static string? ParallelReadEndpoint(DeviceConfig device, string station)
+    {
+        if (device.IsSimulation) return "sim:" + DevicePool.InstanceKey(device, station);
+        var address = device.Resource?.Trim().ToUpperInvariant() ?? "";
+        var match = System.Text.RegularExpressions.Regex.Match(address, @"^(?:COM(?<port>[0-9]+)|ASRL(?<port>[0-9]+)::INSTR)$",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        return match.Success && int.TryParse(match.Groups["port"].Value, out var port) && port > 0
+            ? "serial:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
     }
 
     /// <summary>Simulationsverhalten aus dem Projekt (Wert, Rauschen, Sinus, Kurvenausgang) für den zugeordneten Kanal.</summary>

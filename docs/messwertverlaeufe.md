@@ -43,6 +43,23 @@ Die Rohkurven behalten alle Messpunkte mit ihrer ursprünglichen Zeitachse. In d
 
 Der gespeicherte Bausteinparameter `SteigungStartwerte` ist eine Semikolonliste in Kanaltabellen-Reihenfolge (z. B. `5;0.25;` für drei Kanäle, der dritte ohne Schwelle). Projekte mit aktiver Startschwelle verwenden Projektformat 2: Ältere Testumgebung-Versionen können diese Projekte nicht unbemerkt ohne Trigger ausführen. Projekte ohne aktive Startschwelle bleiben im Projektformat 1.
 
+### Erweiterter Softwaretrigger (Steigung)
+
+Unter **Softwaretrigger** stehen zwei Modi zur Auswahl:
+
+- **Kanalweise:** Jeder Kanal mit Startmesswert wartet auf seine eigene Schwelle. Ein Kanal ohne Schwelle beginnt regulär.
+- **Gemeinsam:** Genau einen Startmesswert in der Kanaltabelle hinterlegen. Dieser Kanal löst den Start aller Kanäle aus. Bei kanalgenauer Messzeit verwendet jeder andere Kanal seinen ersten tatsächlich empfangenen Wert ab dem Triggerzeitpunkt als Ausgangspunkt; frühere Werte werden nicht zur ersten Steigung herangezogen.
+
+In der Kanaltabelle lässt sich je Trigger **Steigend** (≥ Schwelle, leer ist Standard) oder **Fallend** (≤ Schwelle) wählen. Optional kann eine positive Hysterese angegeben werden. Bei 5 V und 1 V Hysterese muss ein steigender Trigger mindestens einmal ≤ 4 V gesehen haben, bevor er bei ≥ 5 V auslöst. Ein fallender Trigger muss zunächst ≥ 6 V gesehen haben und löst bei ≤ 5 V aus. Ohne Hysterese genügt die erste Messung im Auslösebereich. Ausgelöste Trigger bleiben aktiv; Rohdaten, Punktlimit, Messlücken, harte Sicherheitsgrenzen und Abbruch bleiben während der Wartezeit wirksam.
+
+### Kanalgenaue Messzeit und parallele Abfrage
+
+Bei **Messwertverlauf aufnehmen**, Quelle **Geräte** und Steigungsauswertung kann **Kanalgenaue Messzeit / unabhängige COM-Ports parallel** aktiviert werden. In jeder Abfragerunde werden identifizierbar unabhängige COM-/ASRL-Ports und getrennte Simulationsgeräte parallel abgefragt. Derselbe Adapter oder dieselbe Schnittstelle bleibt innerhalb einer Runde seriell; bei nicht eindeutig identifizierbaren Schnittstellen wird konservativ nacheinander gelesen. Einrichtung und Reservierung der Geräte bleiben erforderlich.
+
+Jeder Kanal erhält den tatsächlichen monotonen Software-Empfangszeitpunkt nach Abschluss seiner Geräteabfrage. Das Abfrageintervall steuert weiterhin die geplanten Abfragerunden, nicht die tatsächlichen Zeitpositionen. Die Steigung verwendet weiterhin die gewählte Punktzahl und die tatsächlich vergangene Zeit dieses Kanals. Die erste Runde beziehungsweise die zuletzt erreichte Startbasis beginnt die Messdauer; die Aufnahme beendet sich erst, wenn alle Kanäle die erforderliche Endzeit abdecken. Die letzte Runde kann wegen realer Gerätelaufzeiten über die geplante Dauer hinausreichen und bleibt vollständig aufgezeichnet. Daher benötigt die kanalgenaue Aufnahme als Mindest-Punktlimit `ceil(Dauer / Intervall) + 2` anstelle von `ceil(Dauer / Intervall) + 1` (beispielsweise vier statt drei Punkte bei 0,2 s und 0,1 s Intervall). Bei aktivem Trigger zählt die Wartezeit weiterhin zum absoluten Punktlimit; dafür zusätzlichen Puffer vorsehen. Es handelt sich nicht um hardwareseitige Synchronisation oder um einen geräteinternen Sample-Zeitstempel. Andere Grenzauswertungen und manuell vorgegebene Messzeiten verwenden weiterhin die bisherige Zeitbasis.
+
+Aktive neue Triggeroptionen und kanalgenaue Messzeit benötigen **Projektformat 3**. Bestehende Projekte (inklusive bisheriger steigender Startschwelle) und ihre Auswertung behalten Format 1 beziehungsweise 2. Neue Auswertungsdetails sind im eingefrorenen Rohdatensnapshot enthalten; es werden keine Rohdaten geglättet oder ersetzt.
+
 ## Zwei getrennte Grenzen: Bewertung und vorzeitiges Aufnahmeende
 
 Das normale Grenzband entscheidet immer über PASS/FAIL. Die zusätzliche Abweichung erweitert dieses zulässige Band nicht. Sie entscheidet ausschließlich, ob die Aufnahme früher endet. Die nächsten Prüfschritte laufen anschließend regulär weiter; ein späteres PASS überschreibt das bereits entstandene FAIL nicht.
@@ -173,7 +190,7 @@ Die vorhandenen Kurven-Speicheroptionen führen Messung und Grenzen zu Ergebnisd
 
 ## Rohdatenformat und Anzeige (Ergebnisformat 2)
 
-Neue Messwertverläufe speichern nur tatsächlich erfasste Messwerte, je Kanal als f64le, und einmal die gemeinsamen relativen Messzeitpunkte. Das gilt für Grenzband-, Formel- und Steigungsauswertung. In der Ergebnisdatei und in `tu_waveform_chunks` stehen keine abgeleiteten Steigungen, interpolierten Punkte oder vervielfachten Grenzlinien mehr. Das Punktlimit bleibt maximal 100000 erfasste Punkte je Kanal; ein Sicherheitsabbruch-Messpunkt ist darin enthalten.
+Neue Messwertverläufe speichern nur tatsächlich erfasste Messwerte, je Kanal als f64le, und einmal die gemeinsamen relativen Messzeitpunkte. Das gilt für Grenzband-, Formel- und Steigungsauswertung. In der Ergebnisdatei und in `tu_waveform_chunks` stehen keine abgeleiteten Steigungen, interpolierten Punkte oder vervielfachten Grenzlinien mehr. Das Punktlimit bleibt maximal 100000 erfasste Punkte je Kanal; ein Sicherheitsabbruch-Messpunkt ist darin enthalten. Bei aktivierter kanalgenauer Messzeit enthält dagegen jeder Rohkanal seine eigene tatsächliche Zeitachse (Kennung `TraceRaw:2:`), sonst wäre die Steigung des jeweiligen Kanals nicht reproduzierbar.
 
 Die Quality-Information des ersten Kanals enthält unter `TraceRaw:1:` die unveränderliche Aufnahme-Momentaufnahme: Auswerteversion, vollständige Einstellungen einschließlich Filter, Sicherheitsgrenzen, Zielband, Formeln, Grenzkurven mit Version, Hash und Stützpunkten sowie die gespeicherte Bewertung mit Verletzungen, Abbruch und ausgenommenen Steigungen. Die Momentaufnahme benötigt deshalb weder ein Release noch die aktuelle Projektdatei. Die Zeitachse liegt nur beim ersten Kanal; `sync_group` verbindet die anderen Kanäle derselben Aufnahme damit. Die Quality-Momentaufnahme liegt nur im ersten Chunk.
 
@@ -226,3 +243,15 @@ ORDER BY w.waveform_no,w.part,n;
 ```
 
 `start_utc` enthält zusätzlich den absoluten Aufnahmebeginn in UTC-Ticks (100 ns seit 0001-01-01); `seconds_from_start` ist der tatsächliche relative Messzeitpunkt. Durch den Join erhält auch jeder weitere Kanal die einmal gespeicherte Zeitachse.
+
+Bei `TraceRaw:2:` enthält jeder Kanal seine eigene Zeitachse. Für solche Aufnahmen direkt `tu_f64le(w.times,n)` verwenden, ohne den Join auf die Zeitachse des ersten Kanals:
+ 
+```sql
+SELECT w.run_id, w.channel, w.unit, w.sample_offset+n AS sample_index,
+       tu_f64le(w.times,n) AS seconds_from_start,
+       tu_f64le(w.samples,n) AS measured_value
+FROM tu_waveform_chunks w
+CROSS JOIN LATERAL generate_series(0,w.sample_count-1) n
+WHERE w.run_id='GEWUENSCHTE-LAUF-ID' AND w.sync_group LIKE 'TraceRaw:2:%'
+ORDER BY w.waveform_no,w.part,n;
+```

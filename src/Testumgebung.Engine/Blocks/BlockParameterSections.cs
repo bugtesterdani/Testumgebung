@@ -49,7 +49,7 @@ internal static class BlockParameterSections
         ("Kanäle und Quelle", ["Aufnahme", "Kanaele", "Einheiten", "Quelle", "Werte", "Ressourcen", "Messversuche"]),
         ("Sicherheit", ["SicherheitMin", "SicherheitMax", TraceBlocks.StopEnabledParameter, TraceBlocks.StopMarginModeParameter,
             TraceBlocks.PercentMarginParameter, TraceBlocks.AbsoluteMarginParameter, TraceBlocks.AbortCurvesParameter]),
-        ("Zeit und Vollständigkeit", ["Dauer", "Zeit", "Intervall", "MaxPunkte", "MaxLuecke", "MinPunkte", "MinDauer"]),
+        ("Zeit und Vollständigkeit", ["Dauer", "Zeit", "Intervall", TraceBlocks.IndependentTimeParameter, "MaxPunkte", "MaxLuecke", "MinPunkte", "MinDauer"]),
         ("Zielerkennung", [TraceBlocks.TargetEnabledParameter, "ZielbandMin", "ZielbandMax", "ZielbandPunkte", "StabilesZiel"]),
         ("Ende und Exit", ["ErgebnisZiel", "VorzeitigesEndeZiel", TraceBlocks.ExitDutOnEarlyStopParameter, TraceBlocks.ExitDutOnEndParameter]));
 

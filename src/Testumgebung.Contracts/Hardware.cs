@@ -117,6 +117,8 @@ public sealed record ResourceBinding(string Name, IHardwareAdapter Adapter, stri
 {
     /// <summary>Schlüssel für die Ressourcenvermittlung.</summary>
     public string Key => LockKey ?? Name;
+    /// <summary>Verified physical read endpoint; null means that concurrency cannot be inferred.</summary>
+    public string? ParallelReadEndpoint { get; init; }
     public IOutputActivity? OutputActivity { get; init; }
     public string Station { get; init; } = "";
 

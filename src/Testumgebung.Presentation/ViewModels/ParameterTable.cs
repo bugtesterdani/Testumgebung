@@ -64,16 +64,16 @@ public sealed record ParameterTable(string[] Columns, IReadOnlyList<string?[]> R
         throw new ArgumentException("Prozent muss eine Zahl zwischen 0 und 100 sein.");
     }
 
-    private static readonly string[] ChannelFields = ["Kanaele", "Einheiten", "Grenzkurven", TraceBlocks.AbortCurvesParameter, TraceBlocks.SlopeStartParameter];
+    private static readonly string[] ChannelFields = ["Kanaele", "Einheiten", "Grenzkurven", TraceBlocks.AbortCurvesParameter, TraceBlocks.SlopeStartParameter, TraceBlocks.SlopeTriggerDirectionParameter, TraceBlocks.SlopeTriggerHysteresisParameter];
 
-    private static char ChannelSeparator(string name) => name == TraceBlocks.SlopeStartParameter ? ';' : ',';
+    private static char ChannelSeparator(string name) => name is TraceBlocks.SlopeStartParameter or TraceBlocks.SlopeTriggerDirectionParameter or TraceBlocks.SlopeTriggerHysteresisParameter ? ';' : ',';
 
     private static bool UsesCurves(StepPropertiesViewModel owner) =>
         owner.Parameters.Single(row => row.Descriptor.Name == TraceBlocks.EvaluationParameter).Value == TraceBlocks.ValueBand;
 
     private static ParameterTable ReadChannels(StepPropertiesViewModel owner)
     {
-        string[] columns = ["Kanalname", "Einheit", "Grenzkurve (ID@Version)", "Abbruchgrenzkurve (optional)", "Auswertungsstart ≥ Messwert (optional, Steigung)"];
+        string[] columns = ["Kanalname", "Einheit", "Grenzkurve (ID@Version)", "Abbruchgrenzkurve (optional)", "Auswertungsstart (optional, Steigung)", "Richtung (leer = steigend)", "Hysterese (optional)"];
         var values = ChannelFields.Take(columns.Length).Select(name =>
             owner.Parameters.Single(row => row.Descriptor.Name == name).Value.Split(ChannelSeparator(name), StringSplitOptions.TrimEntries)).ToArray();
         return new(columns, Enumerable.Range(0, values.Max(column => column.Length))
@@ -90,12 +90,38 @@ public sealed record ParameterTable(string[] Columns, IReadOnlyList<string?[]> R
             if (requireCurves) Required(row[2], "Grenzkurve");
             if (row.Take(4).Any(cell => cell?.Contains(',') == true)) throw new ArgumentException("Kanalspalten dürfen kein Komma enthalten.");
             _ = NormalizeSlopeStart(row.ElementAtOrDefault(4));
+            _ = NormalizeDirection(row.ElementAtOrDefault(5));
+            _ = NormalizeHysteresis(row.ElementAtOrDefault(6));
         }
         if (rows.Select(row => row[0]?.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Count)
             throw new ArgumentException("Kanalnamen müssen eindeutig sein.");
         return Enumerable.Range(0, ChannelFields.Length).ToDictionary(index => ChannelFields[index],
-            index => string.Join(ChannelSeparator(ChannelFields[index]), rows.Select(row =>
-                index == 4 ? NormalizeSlopeStart(row.ElementAtOrDefault(index)) : row[index]?.Trim())));
+            index => NormalizeChannelColumn(index, string.Join(ChannelSeparator(ChannelFields[index]), rows.Select(row =>
+                index switch
+                {
+                    4 => NormalizeSlopeStart(row.ElementAtOrDefault(index)),
+                    5 => NormalizeDirection(row.ElementAtOrDefault(index)),
+                    6 => NormalizeHysteresis(row.ElementAtOrDefault(index)),
+                    _ => row[index]?.Trim()
+                }))));
+    }
+
+    private static string NormalizeChannelColumn(int index, string value)
+        => index >= 5 && !TraceBlocks.HasSlopeStartValues(value) ? "" : value;
+
+    private static string? NormalizeDirection(string? entry) => entry?.Trim() switch
+    {
+        null or "" or "Steigend" => null,
+        "Fallend" => "Fallend",
+        _ => throw new ArgumentException("Triggerrichtung muss Steigend oder Fallend sein.")
+    };
+
+    private static string? NormalizeHysteresis(string? entry)
+    {
+        var value = NormalizeSlopeStart(entry);
+        if (value is not null && double.Parse(value, CultureInfo.InvariantCulture) < 0)
+            throw new ArgumentException("Triggerhysterese darf nicht negativ sein.");
+        return value;
     }
 
     private static string? NormalizeSlopeStart(string? entry)
