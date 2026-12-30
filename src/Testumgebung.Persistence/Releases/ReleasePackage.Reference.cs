@@ -50,6 +50,27 @@ public static partial class ReleasePackage
         }
     }
 
+    /// <summary>
+    /// Fail-closed guard at the SQL write boundary. A remote release may never
+    /// be inserted as a materialized project, even through a different caller
+    /// or when the configured storage has changed during draft creation.
+    /// Existing stored packages can still be opened unchanged.
+    /// </summary>
+    public static void ValidateForSqlStorage(ReleaseInfo info, byte[] bytes)
+    {
+        if (info.Source is null && ReadSource(bytes) is null) return;
+        var manifest = ReadReference(bytes);
+        if (manifest is null || manifest.Source != info.Source)
+            throw new ReleasePackageException("SQL-Remote-Freigaben benötigen eine Quellreferenz mit übereinstimmendem Quellnachweis; vollständige Quellpakete werden nicht gespeichert.");
+        if (manifest.ProjectName != info.ProjectName || manifest.Version != info.Version
+            || bytes.LongLength != info.PackageSize || Sha256(bytes) != info.PackageSha256)
+            throw new ReleasePackageException("SQL-Quellreferenz stimmt nicht mit den Paketmetadaten überein.");
+        using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
+        var allowed = new HashSet<string>(StringComparer.Ordinal) { "manifest.json", "runtime.json" };
+        if (zip.Entries.Any(entry => !allowed.Remove(entry.FullName)))
+            throw new ReleasePackageException("SQL-Quellreferenz darf ausschließlich Manifest und optionalen Laufzeitnachweis enthalten.");
+    }
+
     public static RuntimeSnapshot? ReferenceEnvironment(byte[] bytes)
     {
         using var zip = new ZipArchive(new MemoryStream(bytes), ZipArchiveMode.Read);
