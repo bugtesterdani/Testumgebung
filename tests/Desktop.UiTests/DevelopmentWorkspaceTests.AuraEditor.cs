@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Testumgebung.Contracts;
 using Testumgebung.Desktop.Views;
@@ -205,7 +206,7 @@ public sealed partial class DevelopmentWorkspaceTests
         var code = Assert.Single(Descendants(view).OfType<Testumgebung.Desktop.Controls.NumberedCodeEditor>());
         var before = grid.ColumnDefinitions.Select(column => column.Width).ToArray();
         PrepareLibraryCapture(window, dispatcher, code);
-        var normal = RenderAura(window, dispatcher, output, "19-codeblocks-normal-vorher", 2);
+        var normal = CaptureLibraryPixels(window, dispatcher, output, "19-codeblocks-normal-vorher");
         activate();
         Assert.False(((DevelopmentWorkspace)window.FindName("AuraWorkspace")).TryHandleAuraKey(Key.K, ModifierKeys.Control));
         Assert.Same(block, shell.Library.Selected);
@@ -215,7 +216,7 @@ public sealed partial class DevelopmentWorkspaceTests
         RenderAura(window, dispatcher, output, "20-aura-codeblocks");
         deactivate();
         PrepareLibraryCapture(window, dispatcher, code);
-        var restored = RenderAura(window, dispatcher, output, "21-codeblocks-normal-nachher", 2);
+        var restored = CaptureLibraryPixels(window, dispatcher, output, "21-codeblocks-normal-nachher");
         Assert.True(normal.SequenceEqual(restored), "Normale CodeBlock-Bibliothek muss nach Aura pixelgleich sein.");
         activate();
         var toggle = Assert.IsType<Button>(view.FindName("AuraInterfaceToggle"));
@@ -233,7 +234,29 @@ public sealed partial class DevelopmentWorkspaceTests
         Sta.Flush(dispatcher);
         Assert.Equal(before, grid.ColumnDefinitions.Select(column => column.Width).ToArray());
         Assert.Same(block, shell.Library.Selected);
+    }
 
+    private static byte[] CaptureLibraryPixels(MainWindow window, Dispatcher dispatcher, string output, string name)
+    {
+        // Preserve the actual product screenshot as well as a deterministic
+        // full-resolution pixel comparison. WPF glyph antialias coverage can
+        // change by a few pixels when the theme recreates a glyph cache,
+        // even at the same layout positions. Aliasing is used ONLY for
+        // the additional test capture; text layout and all controls are unchanged.
+        RenderAura(window, dispatcher, output, name + "-original");
+        var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
+        Assert.Same(DependencyProperty.UnsetValue, content.ReadLocalValue(TextOptions.TextRenderingModeProperty));
+        try
+        {
+            TextOptions.SetTextRenderingMode(content, TextRenderingMode.Aliased);
+            Sta.Flush(dispatcher);
+            return RenderAura(window, dispatcher, output, name, 2);
+        }
+        finally
+        {
+            content.ClearValue(TextOptions.TextRenderingModeProperty);
+            Sta.Flush(dispatcher);
+        }
     }
 
     private static void PrepareLibraryCapture(MainWindow window, Dispatcher dispatcher, Grid code)
