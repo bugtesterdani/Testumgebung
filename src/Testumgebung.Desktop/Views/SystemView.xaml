@@ -1,6 +1,6 @@
 <UserControl x:Class="Testumgebung.Desktop.Views.SystemView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Testumgebung.Desktop.Controls">
     <!-- Pilot: Systemprüfung des Prüfrechners | Konfiguration sichern und wiederherstellen -->
     <Grid Margin="16" DataContext="{Binding SystemPage}">
         <Grid.RowDefinitions>
@@ -9,14 +9,15 @@
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="12" />
-            <ColumnDefinition Width="460" />
+            <ColumnDefinition x:Name="SystemDetailPaneGap" Width="12" />
+            <ColumnDefinition x:Name="SystemDetailPaneExtent" Width="460" />
         </Grid.ColumnDefinitions>
 
         <StackPanel Grid.ColumnSpan="3" Margin="0,0,0,10"
                     Visibility="{Binding DataContext.Page, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PageVis}, ConverterParameter=System}">
             <TextBlock Style="{StaticResource PageTitle}" Text="System &amp; Sicherung" />
             <TextBlock Text="Prüfrechner vor dem Pilotbetrieb prüfen; Rechnerkonfiguration sichern und wiederherstellen." FontSize="14" Foreground="{DynamicResource MutedBrush}" />
+                <WrapPanel Visibility="{DynamicResource AuraOnlyVisibility}" Margin="0,4,0,0"><controls:AuraPaneButton Pane="{Binding ElementName=SystemDetailPane}" Extent="{Binding ElementName=SystemDetailPaneExtent}" Gap="{Binding ElementName=SystemDetailPaneGap}" AuraSize="420" PaneName="Sicherung und Lizenz" Style="{StaticResource ToolButton}" Visibility="{DynamicResource AuraOnlyVisibility}" /></WrapPanel>
         </StackPanel>
 
         <!-- ============================== Systemprüfung -->
@@ -106,7 +107,7 @@
                 </Border>
             </StackPanel>
         </ScrollViewer>
-        <ScrollViewer Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer x:Name="SystemDetailPane" Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto"
                       Visibility="{Binding DataContext.Page, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PageVis}, ConverterParameter=System}">
             <StackPanel>
                 <Border Style="{StaticResource Card}" Margin="0,0,0,12">

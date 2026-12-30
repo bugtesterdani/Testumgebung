@@ -1,6 +1,6 @@
 <UserControl x:Class="Testumgebung.Desktop.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Testumgebung.Desktop.Controls" xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes"
              xmlns:vm="clr-namespace:Testumgebung.Presentation.ViewModels;assembly=Testumgebung.Presentation">
     <!-- Einstellungen (Etappe 6): Ergebnisdateien | Datenbank und Outbox | MQTT-Meldeweg -->
     <DockPanel Margin="16" DataContext="{Binding SettingsPage}">
@@ -45,8 +45,9 @@
             <!-- ============================== Ergebnisdateien + Datenbank -->
             <ScrollViewer VerticalScrollBarVisibility="Auto"
                           Visibility="{Binding DataContext.Page, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PageVis}, ConverterParameter=Settings}">
-                <StackPanel>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                <controls:AuraColumnsPanel x:Name="DatabaseColumns" MinimumColumnWidth="430">
+                    <CheckBox Content="Einspaltig anzeigen" Visibility="{DynamicResource AuraOnlyVisibility}" IsChecked="{Binding SingleColumn, ElementName=DatabaseColumns, Mode=TwoWay}" Margin="0,0,0,8"/>
+                    <Border controls:AuraColumnsPanel.Group="1" Style="{StaticResource Card}" Margin="0,0,0,12"
                             DataContext="{Binding DataContext.StationsPage, RelativeSource={RelativeSource AncestorType=UserControl}}">
                         <StackPanel IsEnabled="{Binding DataContext.CanManage, RelativeSource={RelativeSource AncestorType=UserControl}}">
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Anzeige · Live-Kurve" />
@@ -154,7 +155,7 @@
                             <TextBlock Text="{Binding CheckSummary}" TextWrapping="Wrap" Style="{StaticResource Caption}" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <Border controls:AuraColumnsPanel.Group="1" Style="{StaticResource Card}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Werkeransicht" />
                             <CheckBox Content="Zwei Prüfplätze gemeinsam anzeigen" IsChecked="{Binding ShowPairedStations}" Margin="0,0,0,8" />
@@ -165,7 +166,7 @@
                             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" Text="Mit Speichern und übernehmen aktivieren. Werker können weder die Anzeige noch die Seitenzuordnung ändern. Änderungen sind erst nach Ende aller Prüfungen möglich." />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,12"
+                    <Border controls:AuraColumnsPanel.Group="1" Style="{StaticResource Card}" Margin="0,0,0,12"
                             Visibility="{Binding DataContext.IsDeveloper, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolVis}}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Code-Laufzeit" />
@@ -179,7 +180,7 @@
                             <TextBox Text="{Binding CppCacheDirectory, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <Border controls:AuraColumnsPanel.Group="1" Style="{StaticResource Card}" Margin="0,0,0,12">
                         <StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Ergebnisdateien" />
                             <TextBlock Text="Ordner" Style="{StaticResource Label}" />
@@ -263,7 +264,7 @@
                         </StackPanel>
                     </Border>
 
-                </StackPanel>
+                </controls:AuraColumnsPanel>
             </ScrollViewer>
 
             <ScrollViewer VerticalScrollBarVisibility="Auto"
@@ -271,7 +272,9 @@
                     <!-- Zugang: Entra-App und Rechte je Konto (zugang.json, nur Administratoren) -->
                     <Border Style="{StaticResource Card}" Margin="0,12,0,0"
                             DataContext="{Binding DataContext.AccessPage, RelativeSource={RelativeSource AncestorType=UserControl}}">
-                        <StackPanel>
+                        <controls:AuraColumnsPanel x:Name="AccessColumns" MinimumColumnWidth="525">
+                    <CheckBox Content="Einspaltig anzeigen" Visibility="{DynamicResource AuraOnlyVisibility}" IsChecked="{Binding SingleColumn, ElementName=AccessColumns, Mode=TwoWay}" Margin="0,0,0,8"/>
+                        <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="0"><StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="Zugang und Rechte (dieser Prüfplatz)" />
                             <TextBlock Text="{Binding ModeText}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,6" />
                             <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,8"
@@ -334,6 +337,8 @@
                             <TextBox Text="{Binding ManageRole, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CodeBox}" Margin="0,0,0,8" />
                             <CheckBox Content="Lokalen Benutzer-/Passwortzugang als Übergang aktivieren" IsChecked="{Binding AllowLocalPasswords}" Margin="0,8"/>
                             <TextBlock Text="Vor dem Aktivieren für jedes Konto ein Passwort setzen. Passwörter werden gesalzen gehasht in zugang.json gespeichert. Werkerbetrieb ohne Anmeldung bleibt möglich; für zentrale Firmenidentitäten Entra verwenden." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        </StackPanel></Border>
+                        <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="1"><StackPanel>
                             <TextBlock Text="Rechte je Konto" FontWeight="SemiBold" Margin="0,4,0,4" />
                             <DataGrid ItemsSource="{Binding Users}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column" RowHeight="30" MaxHeight="220">
                                 <DataGrid.Columns>
@@ -374,7 +379,8 @@
                                 <Run Text="Datei: " /><Run Text="{Binding Path, Mode=OneWay}" />
                                 <Run Text=" – gilt für alle Windows-Benutzer dieses Rechners; Schreibrecht nur für Administratoren vorsehen." />
                             </TextBlock>
-                        </StackPanel>
+                        </StackPanel></Border>
+                        </controls:AuraColumnsPanel>
                     </Border>
             </ScrollViewer>
 
@@ -382,7 +388,9 @@
             <Border Style="{StaticResource Card}"
                     Visibility="{Binding DataContext.Page, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource PageVis}, ConverterParameter=Notifications}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel>
+                <controls:AuraColumnsPanel x:Name="NotificationColumns" MaxColumns="3" MinimumColumnWidth="440">
+                    <CheckBox Content="Einspaltig anzeigen" Visibility="{DynamicResource AuraOnlyVisibility}" IsChecked="{Binding SingleColumn, ElementName=NotificationColumns, Mode=TwoWay}" Margin="0,0,0,8"/>
+                    <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="0"><StackPanel>
                     <StackPanel>
                         <DockPanel>
                             <CheckBox DockPanel.Dock="Right" Content="aktiv" IsChecked="{Binding MqttEnabled}" VerticalAlignment="Center" />
@@ -459,6 +467,8 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
+                    </StackPanel></Border>
+                    <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="1"><StackPanel>
                     <!-- ============================== HTTP -->
                     <DockPanel Margin="0,18,0,0">
                         <CheckBox DockPanel.Dock="Right" Content="aktiv" IsChecked="{Binding HttpEnabled}" VerticalAlignment="Center" />
@@ -491,6 +501,8 @@
                     <TextBlock Text="{Binding HttpStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"
                                Visibility="{Binding HttpStatus, Converter={StaticResource NullVis}}" />
 
+                    </StackPanel></Border>
+                    <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="2"><StackPanel>
                     <!-- ============================== OPC UA -->
                     <DockPanel Margin="0,18,0,0">
                         <CheckBox DockPanel.Dock="Right" Content="aktiv" IsChecked="{Binding OpcUaEnabled}" VerticalAlignment="Center"
@@ -526,6 +538,8 @@
                     <TextBlock Text="{Binding OpcUaStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,6,0,0"
                                Visibility="{Binding OpcUaStatus, Converter={StaticResource NullVis}}" />
 
+                    </StackPanel></Border>
+                    <Border Style="{StaticResource AuraSectionCard}" controls:AuraColumnsPanel.Group="3"><StackPanel>
                     <TextBlock Style="{StaticResource SectionTitle}" Text="Alarmierung" Margin="0,14,0,6" />
                     <TextBlock Text="ERROR-Prüfläufe in Folge (0 = aus)" Style="{StaticResource Label}" Margin="0,6,0,0" />
                     <TextBox Text="{Binding Alarms.ErrorStreak}" />
@@ -565,7 +579,8 @@
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
-                </StackPanel>
+                </StackPanel></Border>
+                </controls:AuraColumnsPanel>
                 </ScrollViewer>
             </Border>
         </Grid>

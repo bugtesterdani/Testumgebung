@@ -1,9 +1,12 @@
-/**
+﻿/**
  * @file
  * @brief WPF-Anbindung für Ergebnisansicht. Ereignisse und Bindings verbinden diese Ansicht mit ihrem Datenkontext.
  */
 
 using System.Windows.Controls;
+using System.ComponentModel;
+using Testumgebung.Desktop.Themes;
+using Testumgebung.Persistence.Results;
 using System.Windows;
 using System.Windows.Input;
 using Testumgebung.Presentation.ViewModels;
@@ -12,7 +15,31 @@ namespace Testumgebung.Desktop.Views;
 
 public partial class ResultsView : UserControl
 {
-    public ResultsView() => InitializeComponent();
+    public ResultsView()
+    {
+        InitializeComponent();
+        PropertyChangedEventManager.AddHandler(AuraState.Current, OnAuraSearchState, nameof(AuraState.IsActive));
+    }
+
+    private bool _auraSearchFiltered;
+
+    private void OnAuraSearchState(object? sender, PropertyChangedEventArgs args)
+    {
+        if (AuraState.Current.IsActive) return;
+        AuraResultSearch.Clear();
+        if (_auraSearchFiltered && ResultFilesList.Items.CanFilter) ResultFilesList.Items.Filter = null;
+        _auraSearchFiltered = false;
+    }
+
+    private void OnAuraResultSearch(object sender, TextChangedEventArgs args)
+    {
+        if (!AuraState.Current.IsActive || ResultFilesList is null || !ResultFilesList.Items.CanFilter) return;
+        var query = AuraResultSearch.Text.Trim();
+        var selected = ResultFilesList.SelectedItem;
+        ResultFilesList.Items.Filter = query.Length == 0 ? null
+            : item => ReferenceEquals(item, selected) || item is ResultFileInfo file && file.FileName.Contains(query, StringComparison.OrdinalIgnoreCase);
+        _auraSearchFiltered = query.Length != 0;
+    }
     private void OnEventMouse(object sender, MouseButtonEventArgs args)
     {
         if (sender is not DataGrid grid || NavigationRowMenu.Shell(this) is not { } shell) return;
