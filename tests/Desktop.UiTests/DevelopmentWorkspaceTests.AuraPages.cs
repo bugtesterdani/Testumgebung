@@ -81,7 +81,8 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.Equal(resultPaths[0], Assert.Single(list.Items.OfType<ResultFileInfo>()).Path);
                     search.Clear();
                     Sta.Flush(dispatcher);
-                    Assert.Equal(2, list.Items.OfType<ResultFileInfo>().Count());
+                    Assert.Contains(list.Items.OfType<ResultFileInfo>(), file => file.Path == resultPaths[0]);
+                    Assert.Contains(list.Items.OfType<ResultFileInfo>(), file => file.Path == resultPaths[1]);
                 });
             var reports = shell.ReportsPage;
             reports.Folder = reportsFolder;
