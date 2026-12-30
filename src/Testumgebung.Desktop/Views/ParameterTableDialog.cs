@@ -23,6 +23,7 @@ internal static class ParameterTableDialog
         foreach (var row in table.Rows) data.Rows.Add(row.Select(cell => (object?)cell ?? DBNull.Value).ToArray());
         var grid = new DataGrid { ItemsSource = data.DefaultView, AutoGenerateColumns = true, CanUserAddRows = false, CanUserDeleteRows = false, CanUserSortColumns = false, SelectionMode = DataGridSelectionMode.Extended };
         var dialog = CreateWindow(source, field.Label);
+        if (table.Columns.Length > 5) dialog.Width = 1080;
         var content = Layout(dialog, grid, out var save, out var errorText);
         var buttons = (StackPanel)content.Children[0];
         var add = new Button { Content = "Zeile hinzufügen", Margin = new Thickness(4), MinWidth = 110 };

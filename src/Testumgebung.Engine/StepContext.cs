@@ -108,6 +108,48 @@ internal sealed class StepContext(
             return await action(binding.Adapter, binding.Channel, token).ConfigureAwait(false);
     }
 
+    public async Task<T[]> UseIndependentDevicesAsync<T>(IReadOnlyList<string> resources, string operation,
+        Func<string, IHardwareAdapter, string, CancellationToken, Task<T>> action)
+    {
+        var bindings = resources.Select(CheckAccess).ToArray();
+        var result = new T[bindings.Length];
+        if (!CanPartitionReads(bindings))
+        {
+            for (var index = 0; index < bindings.Length; index++)
+                result[index] = await ReadOneAsync(index).ConfigureAwait(false);
+            return result;
+        }
+
+        // Reserve the entire set atomically for a step in an existing parallel group.
+        if (_parallelAccess is not null) await _parallelAccess.AcquireAsync(bindings.Select(binding => binding.Key)).ConfigureAwait(false);
+        var started = run.Clock.Now;
+        var groups = Enumerable.Range(0, bindings.Length).GroupBy(index => bindings[index].ParallelReadEndpoint).ToArray();
+        await Task.WhenAll(groups.Select(group => Task.Run(async () =>
+        {
+            using var branch = (run.Clock as IParallelClock)?.BeginBranch(started);
+            foreach (var index in group)
+                result[index] = await ReadOneAsync(index).ConfigureAwait(false);
+        }, token))).ConfigureAwait(false);
+        return result;
+
+        Task<T> ReadOneAsync(int index)
+        {
+            var resource = resources[index];
+            return UseDeviceAsync(resource, operation, (adapter, channel, ct) => action(resource, adapter, channel, ct));
+        }
+    }
+
+    private static bool CanPartitionReads(ResourceBinding[] bindings)
+    {
+        if (bindings.Any(binding => binding.ParallelReadEndpoint is null)) return false;
+        // Never split aliases of the same adapter or reservation across groups.
+        return bindings.GroupBy(binding => binding.Adapter, ReferenceEqualityComparer.Instance)
+                .All(group => group.Select(binding => binding.ParallelReadEndpoint).Distinct().Count() == 1)
+            && bindings.GroupBy(binding => binding.Key, StringComparer.Ordinal)
+                .All(group => group.Select(binding => binding.ParallelReadEndpoint).Distinct().Count() == 1)
+            && bindings.Select(binding => binding.ParallelReadEndpoint).Distinct().Count() > 1;
+    }
+
     /// <summary>Zugriff im gemeinsamen Protokoll erfassen (falls vorhanden).</summary>
     private IDisposable? Track(ResourceBinding binding, string operation)
     {

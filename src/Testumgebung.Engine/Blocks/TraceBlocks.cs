@@ -19,6 +19,26 @@ public static class TraceBlocks
     public const string PercentMarginParameter = "AbweichungProzent", AbsoluteMarginParameter = "AbweichungAbsolut";
     public const string AbortCurvesParameter = "Abbruchgrenzkurven";
     public const string SlopeStartParameter = "SteigungStartwerte";
+    public const string SlopeTriggerModeParameter = "SteigungTriggerArt";
+    public const string SlopeTriggerIndependent = "Kanalweise", SlopeTriggerShared = "Gemeinsam";
+    public const string SlopeTriggerDirectionParameter = "SteigungTriggerRichtungen";
+    public const string SlopeTriggerHysteresisParameter = "SteigungTriggerHysteresen";
+    public const string IndependentTimeParameter = "KanalgenaueMesszeit";
+    public static bool UsesIndependentTime(StepDefinition step) => step.BlockType == Record
+        && step.Parameters.GetValueOrDefault(IndependentTimeParameter)?.Trim().ToLowerInvariant() is "true" or "1" or "ja";
+
+    public static bool UsesExtendedSlopeTrigger(StepDefinition step)
+        => step.BlockType is Start or Record
+            && step.Parameters.GetValueOrDefault(EvaluationParameter) is PairSlope or DisjointSlope or RollingSlope
+            && (step.Parameters.GetValueOrDefault(SlopeTriggerModeParameter) == SlopeTriggerShared
+                || HasSlopeStartValues(step.Parameters.GetValueOrDefault(SlopeTriggerDirectionParameter))
+                || HasSlopeStartValues(step.Parameters.GetValueOrDefault(SlopeTriggerHysteresisParameter)));
+
+    public static bool IsDefaultTriggerParameter(string name, string value)
+        => name == IndependentTimeParameter && value == "false"
+            || name == SlopeTriggerModeParameter && value == SlopeTriggerIndependent
+            || name is SlopeTriggerDirectionParameter or SlopeTriggerHysteresisParameter && string.IsNullOrEmpty(value);
+
     public static bool UsesSlopeStart(StepDefinition step)
         => step.BlockType is Start or Record
             && step.Parameters.GetValueOrDefault(EvaluationParameter) is PairSlope or DisjointSlope or RollingSlope
@@ -88,7 +108,11 @@ public static class TraceBlocks
                 { ExitDut = parameters.Bool(ExitDutOnEndParameter) || (parameters.Bool(ExitDutOnEarlyStopParameter) && result.EarlyStop is not null) });
             })));
         catalog.Register(new(Record, "Messwertverlauf aufnehmen", "Messwertverläufe", "measure", "Misst über die eingestellte Dauer im Abfragetakt. Rohmesswerte erscheinen sofort, auch vor dem ersten vollständigen Steigungsfenster. Jede Grenzverletzung ergibt FAIL; zusätzliche Abweichung beendet diese Aufnahme früher. Danach folgen die nächsten Schritte.",
-            RecordingParameters(true).Concat(ReaderParameters()).Concat([new("Intervall", "Abfrageintervall [s]", ParameterKind.Number, "0.1"), ResultTarget(), ExitDutOption(), ExitOnEndOption()]).ToArray(),
+            RecordingParameters(true).Concat(ReaderParameters()).Concat([new("Intervall", "Abfrageintervall [s]", ParameterKind.Number, "0.1"),
+                new(IndependentTimeParameter, "Kanalgenaue Messzeit / unabhängige COM-Ports parallel", ParameterKind.Bool, "false",
+                    Hint: "Nur bei Gerätequelle und Steigungsauswertung. Speichert tatsächliche Empfangszeit je Kanal; keine hardwareseitige Synchronisation.",
+                    VisibleWhen: new(All: [new("Quelle", "Geräte"), new(EvaluationParameter, AllowedValues: [PairSlope, DisjointSlope, RollingSlope])])),
+                ResultTarget(), ExitDutOption(), ExitOnEndOption()]).ToArray(),
             parameters => new TimedTraceAction(new(parameters), new(parameters), parameters.Number("Intervall") ?? 0,
                 parameters.Optional("ErgebnisZiel"), parameters.Bool(ExitDutOnEarlyStopParameter), parameters.Bool(ExitDutOnEndParameter))));
     }
@@ -114,9 +138,16 @@ public static class TraceBlocks
         Hint: "t = Messzeit in Sekunden. Beispiel: 6 + 0.2 * t"),
      new("Steigungsfenster", "Punkte je Steigungsfenster", ParameterKind.Number, "5",
         Hint: "Für getrennte und gleitende Fenster. Getrennte Restfenster werden am regulären Aufnahmeende verkürzt bewertet; ein einzelner Restpunkt verwendet den vorherigen Messpunkt."),
-     new(SlopeStartParameter, "Auswertungsstart ab Messwert ≥ (je Kanal, Semikolon; leer = aus)", ParameterKind.Text,
-        Hint: "In der Kanaltabelle. Erste Messung ≥ Schwelle ist Ausgangspunkt; Messdauer beginnt, wenn alle Kanäle bereit sind. Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
+     new(SlopeStartParameter, "Auswertungsstart ab Messwert (je Kanal, Semikolon; leer = aus)", ParameterKind.Text,
+        Hint: "In der Kanaltabelle. Die erste Messung an der Schwelle ist Ausgangspunkt; Rohdaten, Punktlimit und Sicherheitsgrenzen gelten von Beginn an.",
         Advanced: true),
+     new(SlopeTriggerModeParameter, "Softwaretrigger", ParameterKind.Choice, SlopeTriggerIndependent,
+        Choices: [SlopeTriggerIndependent, SlopeTriggerShared],
+        Hint: "Kanalweise: jeder Kanal mit eigener Startschwelle. Gemeinsam: genau einen Startmesswert hinterlegen, der alle Kanäle startet."),
+     new(SlopeTriggerDirectionParameter, "Trigger-Richtung je Kanal", ParameterKind.Text,
+        Hint: "In der Kanaltabelle: leer = steigend, Fallend = <= Startmesswert.", Advanced: true),
+     new(SlopeTriggerHysteresisParameter, "Trigger-Hysterese je Kanal", ParameterKind.Text,
+        Hint: "In der Kanaltabelle. Bei positiver Hysterese wird der Trigger zunächst von der Gegenseite aktiviert.", Advanced: true),
      new("SteigungMin", "Minimale Steigung [Kanaleinheit/s]", ParameterKind.Number),
      new("SteigungMax", "Maximale Steigung [Kanaleinheit/s]", ParameterKind.Number),
      new("SteigungAnlaufAnzahl", "Anlaufausnahmen: Anzahl je Kanal (0 = aus)", ParameterKind.Number, "0",

@@ -18,11 +18,15 @@ internal sealed class TraceRecordingSettings
     private readonly double? _stopPercent, _stopAbsolute;
     private readonly SlopeLimits? _slope;
     private readonly double?[] _slopeStarts;
+    private readonly bool[] _fallingTriggers;
+    private readonly double?[] _triggerHysteresis;
+    private readonly bool _sharedTrigger;
     private readonly FormulaLimits? _formula;
     public string Name { get; }
     public int Maximum { get; }
     public double MaxGap { get; }
     public double? Duration { get; }
+    public bool IndependentTimes { get; }
     public TraceRecordingSettings(BlockParameters p)
     {
         Name = p.Text("Aufnahme"); _names = Split(p.Text("Kanaele"), ','); _units = Split(p.Text("Einheiten"), ','); _curves = Split(p.Text("Grenzkurven"), ',');
@@ -33,7 +37,14 @@ internal sealed class TraceRecordingSettings
         Maximum = (int)maximum; MaxGap = p.Number("MaxLuecke") ?? 0;
         var mode = p.Choice(TraceBlocks.EvaluationParameter);
         _slope = ReadSlopeLimits(p, Maximum, mode);
+        IndependentTimes = p.Raw.ContainsKey(TraceBlocks.IndependentTimeParameter) && p.Bool(TraceBlocks.IndependentTimeParameter);
+        if (IndependentTimes && (_slope is null || p.Choice("Quelle") != "Geräte"))
+            throw new BlockConfigurationException("Kanalgenaue Messzeit ist nur bei Gerätequelle und Steigungsauswertung verfügbar.");
         _slopeStarts = ReadSlopeStarts(_slope is null ? "" : p.Text(TraceBlocks.SlopeStartParameter), _names.Length);
+        _sharedTrigger = _slope is not null && p.Choice(TraceBlocks.SlopeTriggerModeParameter) == TraceBlocks.SlopeTriggerShared;
+        _fallingTriggers = ReadTriggerDirections(_slope is null ? "" : p.Text(TraceBlocks.SlopeTriggerDirectionParameter), _names.Length);
+        _triggerHysteresis = ReadSlopeStarts(_slope is null ? "" : p.Text(TraceBlocks.SlopeTriggerHysteresisParameter), _names.Length);
+        ValidateTriggerOptions();
         if (mode == TraceBlocks.FormulaBand) _formula = ReadFormulaLimits(p);
         if (mode == TraceBlocks.ValueBand && (_names.Length != _curves.Length || _curves.Any(string.IsNullOrWhiteSpace)))
             throw new BlockConfigurationException("Je Messkanal eine Grenzkurve angeben.");
@@ -64,12 +75,14 @@ internal sealed class TraceRecordingSettings
         var channels = _names.Select((name, index) => new TraceChannelDefinition(name, _units[index], _slope is null && _formula is null ? Resolve(ctx, _curves[index]) : null)
         {
             AbortLimits = _abortCurves[index].Length == 0 ? null : Resolve(ctx, _abortCurves[index]),
-            SafetyMinimum = safetyMin, SafetyMaximum = safetyMax, SlopeStartMinimum = _slopeStarts[index]
+            SafetyMinimum = safetyMin, SafetyMaximum = safetyMax, SlopeStartMinimum = _slopeStarts[index],
+            SlopeStartFalling = _fallingTriggers[index], SlopeStartHysteresis = _triggerHysteresis[index],
+            SharedSlopeTrigger = _sharedTrigger && _slopeStarts[index] is not null
         }).ToArray();
         var minimum = _minimumPoints is null ? 2 : BlockCatalog.ToDouble(_minimumPoints.Evaluate(new ContextResolver(ctx)), "Mindestanzahl");
         if (minimum < 2 || minimum > Maximum || minimum != Math.Truncate(minimum))
             throw new BlockConfigurationException("Mindestanzahl gültiger Messpunkte muss ganzzahlig zwischen 2 und dem Punktlimit liegen.");
-        ctx.Recordings.Start(ctx.ProcessOwner, Name, channels, ctx.Clock.Now, ctx.Clock.MonotonicNow, Maximum, MaxGap, _minimumDuration, _touchAllowed, _stopPercent, Duration, _slope, _formula, _stopAbsolute, (int)minimum, ResolveTarget(ctx));
+        ctx.Recordings.Start(ctx.ProcessOwner, Name, channels, ctx.Clock.Now, ctx.Clock.MonotonicNow, Maximum, MaxGap, _minimumDuration, _touchAllowed, _stopPercent, Duration, _slope, _formula, _stopAbsolute, (int)minimum, ResolveTarget(ctx), IndependentTimes);
     }
     private TraceTargetBand? ResolveTarget(IStepContext ctx)
     {
@@ -160,6 +173,33 @@ internal sealed class TraceRecordingSettings
             _ => SlopeExceptionDirection.Rising
         };
 
+    private static bool[] ReadTriggerDirections(string text, int channelCount)
+    {
+        if (!TraceBlocks.HasSlopeStartValues(text)) return new bool[channelCount];
+        var entries = Split(text, ';');
+        if (entries.Length != channelCount) throw new BlockConfigurationException("Je Messkanal eine Triggerrichtung oder einen leeren Eintrag angeben.");
+        return entries.Select(entry => entry switch
+        {
+            "" or "Steigend" => false,
+            "Fallend" => true,
+            _ => throw new BlockConfigurationException("Triggerrichtung muss Steigend oder Fallend sein.")
+        }).ToArray();
+    }
+
+    private void ValidateTriggerOptions()
+    {
+        if (_sharedTrigger && _slopeStarts.Count(value => value is not null) != 1)
+            throw new BlockConfigurationException("Gemeinsamer Softwaretrigger benötigt genau einen Startmesswert.");
+        for (var index = 0; index < _slopeStarts.Length; index++)
+        {
+            var hysteresis = _triggerHysteresis[index];
+            if (_slopeStarts[index] is null && (_fallingTriggers[index] || hysteresis is not null))
+                throw new BlockConfigurationException("Triggerrichtung und Hysterese benötigen einen Startmesswert.");
+            if (hysteresis is < 0 || !double.IsFinite((_slopeStarts[index] ?? 0) + (_fallingTriggers[index] ? hysteresis ?? 0 : -(hysteresis ?? 0))))
+                throw new BlockConfigurationException("Triggerhysterese muss endlich und nichtnegativ sein.");
+        }
+    }
+
     private static double?[] ReadSlopeStarts(string text, int channelCount)
     {
         if (!TraceBlocks.HasSlopeStartValues(text)) return new double?[channelCount];
@@ -199,12 +239,14 @@ internal sealed class TraceRecordingSettings
 internal sealed class TraceSampleReader
 {
     private readonly bool _devices;
+    private readonly bool _independentTimes;
     private readonly string[] _resources;
     private readonly Expression[] _expressions;
     private readonly Expression? _attempts;
     public TraceSampleReader(BlockParameters p)
     {
         _attempts = p.Expr("Messversuche");
+        _independentTimes = p.Raw.ContainsKey(TraceBlocks.IndependentTimeParameter) && p.Bool(TraceBlocks.IndependentTimeParameter);
         _devices = p.Choice("Quelle") == "Geräte"; _resources = TraceRecordingSettings.Split(p.Text("Ressourcen"), ',');
         try { _expressions = _devices ? [] : TraceRecordingSettings.Split(p.Text("Werte"), ';').Select(Expression.Parse).ToArray(); }
         catch (ExpressionException ex) { throw new BlockConfigurationException("Wertausdrücke: " + ex.Message); }
@@ -217,13 +259,18 @@ internal sealed class TraceSampleReader
             var count = _attempts is null ? 1 : BlockCatalog.ToDouble(_attempts.Evaluate(resolver), "Messversuche");
             if (count < 1 || count > 10 || count != Math.Truncate(count))
                 throw new BlockConfigurationException("Messversuche müssen ganzzahlig zwischen 1 und 10 liegen.");
-            var values = await ReadWithRetriesAsync(ctx, resolver, name, (int)count, maxReadSeconds).ConfigureAwait(false);
-            return ctx.Recordings.Add(ctx.ProcessOwner, name, time, values, ctx.Clock.MonotonicNow);
+            var reading = await ReadWithRetriesAsync(ctx, resolver, name, (int)count, maxReadSeconds).ConfigureAwait(false);
+            return reading.Received is { } received
+                ? ctx.Recordings.AddMeasuredTimes(ctx.ProcessOwner, name, reading.Values, received, ctx.Clock.MonotonicNow)
+                : ctx.Recordings.Add(ctx.ProcessOwner, name, time, reading.Values, ctx.Clock.MonotonicNow);
         }
         catch { ctx.Recordings.Invalidate(ctx.ProcessOwner, name); throw; }
     }
 
-    private async Task<double[]> ReadWithRetriesAsync(IStepContext ctx, ContextResolver resolver, string name, int attempts, double? maxReadSeconds)
+    private readonly record struct SampleRead(double[] Values, DateTimeOffset[]? Received = null);
+    private readonly record struct DeviceReading(double Value, string Unit, DateTimeOffset Received);
+
+    private async Task<SampleRead> ReadWithRetriesAsync(IStepContext ctx, ContextResolver resolver, string name, int attempts, double? maxReadSeconds)
     {
         var started = ctx.Clock.MonotonicNow;
         var source = _devices ? string.Join(", ", _resources) : "Wertausdrücke";
@@ -233,7 +280,7 @@ internal sealed class TraceSampleReader
             try
             {
                 var values = _devices ? await ReadDevicesAsync(ctx, name).ConfigureAwait(false)
-                    : _expressions.Select(expression => BlockCatalog.ToDouble(expression.Evaluate(resolver), "Messwert")).ToArray();
+                    : new SampleRead(_expressions.Select(expression => BlockCatalog.ToDouble(expression.Evaluate(resolver), "Messwert")).ToArray());
                 ctx.CancellationToken.ThrowIfCancellationRequested();
                 if (ReadTimeExceeded(ctx, started, maxReadSeconds))
                     throw new TimeoutException($"Messgeräteabfrage ({source}) überschreitet die maximale Abfragedauer.");
@@ -247,28 +294,35 @@ internal sealed class TraceSampleReader
         }
     }
 
-    private async Task<double[]> ReadDevicesAsync(IStepContext ctx, string name)
+    private async Task<SampleRead> ReadDevicesAsync(IStepContext ctx, string name)
     {
-        var values = new double[_resources.Length];
-        var units = new string[_resources.Length];
-        for (var index = 0; index < _resources.Length; index++)
+        DeviceReading[] readings;
+        if (_independentTimes)
+            readings = await ctx.UseIndependentDevicesAsync(_resources, "Verlauf lesen", ReadOneAsync).ConfigureAwait(false);
+        else
         {
-            var resource = _resources[index];
-            var reading = await ctx.UseDeviceAsync(resource, "Verlauf lesen", async (adapter, channel, token) =>
+            readings = new DeviceReading[_resources.Length];
+            for (var index = 0; index < _resources.Length; index++)
             {
-                double value;
-                try { value = await adapter.ReadAsync(channel, token).ConfigureAwait(false); }
-                catch (Exception error) when (error is not OperationCanceledException and not NotSupportedException)
-                { throw new SampleReadException($"Gerät „{resource}“: {error.Message}", error); }
-                if (!double.IsFinite(value))
-                    throw new SampleReadException($"Gerät „{resource}“ liefert keinen endlichen Messwert.");
-                return (Value: value, Unit: adapter.GetCapabilities(channel).Unit);
-            }).ConfigureAwait(false);
-            values[index] = reading.Value;
-            units[index] = reading.Unit;
+                var resource = _resources[index];
+                readings[index] = await ctx.UseDeviceAsync(resource, "Verlauf lesen", (adapter, channel, token) =>
+                    ReadOneAsync(resource, adapter, channel, token)).ConfigureAwait(false);
+            }
         }
-        ctx.Recordings.CheckUnits(ctx.ProcessOwner, name, units);
-        return values;
+        ctx.Recordings.CheckUnits(ctx.ProcessOwner, name, readings.Select(reading => reading.Unit).ToArray());
+        return new(readings.Select(reading => reading.Value).ToArray(),
+            _independentTimes ? readings.Select(reading => reading.Received).ToArray() : null);
+
+        async Task<DeviceReading> ReadOneAsync(string resource, IHardwareAdapter adapter, string channel, CancellationToken token)
+        {
+            double value;
+            try { value = await adapter.ReadAsync(channel, token).ConfigureAwait(false); }
+            catch (Exception error) when (error is not OperationCanceledException and not NotSupportedException)
+            { throw new SampleReadException($"Gerät „{resource}“: {error.Message}", error); }
+            var received = _independentTimes ? ctx.Clock.MonotonicNow : default;
+            if (!double.IsFinite(value)) throw new SampleReadException($"Gerät „{resource}“ liefert keinen endlichen Messwert.");
+            return new(value, adapter.GetCapabilities(channel).Unit, received);
+        }
     }
 
     private static bool ReadTimeExceeded(IStepContext ctx, DateTimeOffset started, double? limit)
@@ -311,7 +365,8 @@ internal sealed class TimedTraceAction : IStepAction
                 if (preview is not null) ctx.ReportTrace(preview.Data, preview.Channels.Any(channel => channel.Violations.Length > 0));
                 if (ctx.Recordings.IsEnded(ctx.ProcessOwner, _settings.Name)) break;
                 var next = Math.Max(time + _interval, (ctx.Clock.MonotonicNow - started).TotalSeconds);
-                time = Math.Min(ctx.Recordings.EndTime(ctx.ProcessOwner, _settings.Name) ?? double.PositiveInfinity, next);
+                var end = ctx.Recordings.EndTime(ctx.ProcessOwner, _settings.Name);
+                time = _settings.IndependentTimes ? next : Math.Min(end ?? double.PositiveInfinity, next);
             }
             var result = ctx.Recordings.Stop(ctx.ProcessOwner, _settings.Name, !ctx.IsOperatorAborted);
             TraceBlocks.WriteDetails(ctx, _target, result);
