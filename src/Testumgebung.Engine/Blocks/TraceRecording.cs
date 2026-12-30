@@ -30,34 +30,68 @@ internal sealed class TraceRecordingSettings
     public TraceRecordingSettings(BlockParameters p)
     {
         Name = p.Text("Aufnahme"); _names = Split(p.Text("Kanaele"), ','); _units = Split(p.Text("Einheiten"), ','); _curves = Split(p.Text("Grenzkurven"), ',');
-        if (_names.Length != _units.Length) throw new BlockConfigurationException("Je Messkanal eine Einheit angeben.");
-        var maximum = p.Number("MaxPunkte") ?? 0;
-        if (maximum != Math.Truncate(maximum) || maximum is < 2 or > 100000) throw new BlockConfigurationException("Ganzzahliges Punktlimit 2..100000 angeben.");
+        ValidateChannelUnits(_names, _units);
         _minimumPoints = p.Expr("MinPunkte");
-        Maximum = (int)maximum; MaxGap = p.Number("MaxLuecke") ?? 0;
+        Maximum = ReadMaximum(p); MaxGap = p.Number("MaxLuecke") ?? 0;
         var mode = p.Choice(TraceBlocks.EvaluationParameter);
         _slope = ReadSlopeLimits(p, Maximum, mode);
-        IndependentTimes = p.Raw.ContainsKey(TraceBlocks.IndependentTimeParameter) && p.Bool(TraceBlocks.IndependentTimeParameter);
-        if (IndependentTimes && (_slope is null || p.Choice("Quelle") != "Geräte"))
-            throw new BlockConfigurationException("Kanalgenaue Messzeit ist nur bei Gerätequelle und Steigungsauswertung verfügbar.");
-        _slopeStarts = ReadSlopeStarts(_slope is null ? "" : p.Text(TraceBlocks.SlopeStartParameter), _names.Length);
-        _sharedTrigger = _slope is not null && p.Choice(TraceBlocks.SlopeTriggerModeParameter) == TraceBlocks.SlopeTriggerShared;
-        _fallingTriggers = ReadTriggerDirections(_slope is null ? "" : p.Text(TraceBlocks.SlopeTriggerDirectionParameter), _names.Length);
-        _triggerHysteresis = ReadSlopeStarts(_slope is null ? "" : p.Text(TraceBlocks.SlopeTriggerHysteresisParameter), _names.Length);
+        IndependentTimes = ReadIndependentTimes(p, _slope);
+        (_slopeStarts, _sharedTrigger, _fallingTriggers, _triggerHysteresis) = ReadTriggerSettings(p, _slope, _names.Length);
         ValidateTriggerOptions();
         if (mode == TraceBlocks.FormulaBand) _formula = ReadFormulaLimits(p);
-        if (mode == TraceBlocks.ValueBand && (_names.Length != _curves.Length || _curves.Any(string.IsNullOrWhiteSpace)))
-            throw new BlockConfigurationException("Je Messkanal eine Grenzkurve angeben.");
+        ValidateCurveSelection(mode, _names, _curves);
         _abortCurves = ReadAbortCurves(mode == TraceBlocks.ValueBand ? p.Text(TraceBlocks.AbortCurvesParameter) : "", _names.Length);
-        var duration = p.Number("Dauer") ?? 0;
-        if (!double.IsFinite(duration) || duration < 0) throw new BlockConfigurationException("Messdauer muss endlich und >= 0 sein.");
-        Duration = duration == 0 ? null : duration;
+        Duration = ReadDuration(p);
         _minimumDuration = p.Number("MinDauer") ?? 0; _touchAllowed = p.Bool("Beruehren");
         (_stopPercent, _stopAbsolute) = ReadStopMargins(p);
         (_targetEnabled, _targetMinimum, _targetMaximum, _targetPoints) = ReadTargetSettings(p);
         _safetyMinimum = p.Expr("SicherheitMin");
         _safetyMaximum = p.Expr("SicherheitMax");
     }
+    private static void ValidateChannelUnits(string[] names, string[] units)
+    {
+        if (names.Length != units.Length) throw new BlockConfigurationException("Je Messkanal eine Einheit angeben.");
+    }
+
+    private static int ReadMaximum(BlockParameters p)
+    {
+        var maximum = p.Number("MaxPunkte") ?? 0;
+        if (maximum != Math.Truncate(maximum) || maximum is < 2 or > 100000)
+            throw new BlockConfigurationException("Ganzzahliges Punktlimit 2..100000 angeben.");
+        return (int)maximum;
+    }
+
+    private static bool ReadIndependentTimes(BlockParameters p, SlopeLimits? slope)
+    {
+        var independent = p.Raw.ContainsKey(TraceBlocks.IndependentTimeParameter) && p.Bool(TraceBlocks.IndependentTimeParameter);
+        if (independent && (slope is null || p.Choice("Quelle") != "Geräte"))
+            throw new BlockConfigurationException("Kanalgenaue Messzeit ist nur bei Gerätequelle und Steigungsauswertung verfügbar.");
+        return independent;
+    }
+
+    private static (double?[] Starts, bool Shared, bool[] Falling, double?[] Hysteresis) ReadTriggerSettings(
+        BlockParameters p, SlopeLimits? slope, int channelCount)
+        => slope is null
+            ? (ReadSlopeStarts("", channelCount), false, ReadTriggerDirections("", channelCount), ReadSlopeStarts("", channelCount))
+            : (ReadSlopeStarts(p.Text(TraceBlocks.SlopeStartParameter), channelCount),
+                p.Choice(TraceBlocks.SlopeTriggerModeParameter) == TraceBlocks.SlopeTriggerShared,
+                ReadTriggerDirections(p.Text(TraceBlocks.SlopeTriggerDirectionParameter), channelCount),
+                ReadSlopeStarts(p.Text(TraceBlocks.SlopeTriggerHysteresisParameter), channelCount));
+
+    private static void ValidateCurveSelection(string mode, string[] names, string[] curves)
+    {
+        if (mode == TraceBlocks.ValueBand && (names.Length != curves.Length || curves.Any(string.IsNullOrWhiteSpace)))
+            throw new BlockConfigurationException("Je Messkanal eine Grenzkurve angeben.");
+    }
+
+    private static double? ReadDuration(BlockParameters p)
+    {
+        var duration = p.Number("Dauer") ?? 0;
+        if (!double.IsFinite(duration) || duration < 0)
+            throw new BlockConfigurationException("Messdauer muss endlich und >= 0 sein.");
+        return duration == 0 ? null : duration;
+    }
+
     private static (bool Enabled, Expression? Minimum, Expression? Maximum, Expression? Points) ReadTargetSettings(BlockParameters p)
     {
         var enabled = p.Raw.ContainsKey(TraceBlocks.TargetEnabledParameter) ? p.Bool(TraceBlocks.TargetEnabledParameter)

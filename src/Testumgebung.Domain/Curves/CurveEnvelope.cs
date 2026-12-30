@@ -166,13 +166,9 @@ internal sealed class EnvelopeRecording
         _minimumPoints = minimumPoints;
         _stopMargin = StopMargin.Create(stopPercent, stopAbsolute);
         _slope = slope;
-        if (independentTimes && slope is null) throw new ArgumentException("Kanalgenaue Messzeit erfordert Steigungsauswertung.");
-        _channelTimes = independentTimes ? channels.Select(_ => new List<double>()).ToArray() : null;
-        if (formula is not null && slope is not null)
-            throw new ArgumentException("Für die Aufnahme entweder Formelgrenzen oder Steigungsgrenzen wählen.");
+        _channelTimes = CreateChannelTimes(channels, independentTimes, slope);
+        ValidateLimitMode(slope, formula, maxPoints, touchAllowed);
         _formula = formula;
-        slope?.Validate(maxPoints);
-        slope?.ValidateThresholdRange(touchAllowed);
         _channels = channels.ToArray();
         _hasSlopeTrigger = channels.Any(channel => channel.SlopeStartMinimum is not null);
         ValidateSlopeTriggers(channels, slope);
@@ -183,10 +179,8 @@ internal sealed class EnvelopeRecording
         _evaluationStart = _hasSlopeTrigger || independentTimes ? null : 0;
         _slopeTimes = channels.Select(_ => new List<double>()).ToArray();
         _partialWindowTimes = new double?[channels.Count];
-        _envelopes = slope is null && formula is null ? channels.Select(channel => new CurveEnvelope(
-            channel.Limits ?? throw new ArgumentException("Je Messkanal eine Grenzkurve angeben."), channel.Unit)).ToArray() : [];
-        _abortEnvelopes = channels.Select(channel => slope is null && formula is null && channel.AbortLimits is { } limits
-            ? new CurveEnvelope(limits, channel.Unit) : null).ToArray();
+        _envelopes = CreateEnvelopes(channels, slope, formula);
+        _abortEnvelopes = CreateAbortEnvelopes(channels, slope, formula);
         ValidateDuration(duration, minimumDuration);
         _duration = duration;
         target?.Validate(maxPoints);
@@ -197,6 +191,31 @@ internal sealed class EnvelopeRecording
         _slopeFilters = CreateSlopeFilters(slope, channels.Count);
         _maxPoints = maxPoints; _maxGap = maxGap; _minimumDuration = minimumDuration; _touchAllowed = touchAllowed;
     }
+    private static List<double>[]? CreateChannelTimes(IReadOnlyList<TraceChannelDefinition> channels, bool independentTimes, SlopeLimits? slope)
+    {
+        if (independentTimes && slope is null)
+            throw new ArgumentException("Kanalgenaue Messzeit erfordert Steigungsauswertung.");
+        return independentTimes ? channels.Select(_ => new List<double>()).ToArray() : null;
+    }
+
+    private static void ValidateLimitMode(SlopeLimits? slope, FormulaLimits? formula, int maxPoints, bool touchAllowed)
+    {
+        if (formula is not null && slope is not null)
+            throw new ArgumentException("Für die Aufnahme entweder Formelgrenzen oder Steigungsgrenzen wählen.");
+        slope?.Validate(maxPoints);
+        slope?.ValidateThresholdRange(touchAllowed);
+    }
+
+    private static CurveEnvelope[] CreateEnvelopes(IReadOnlyList<TraceChannelDefinition> channels, SlopeLimits? slope, FormulaLimits? formula)
+        => slope is null && formula is null
+            ? channels.Select(channel => new CurveEnvelope(
+                channel.Limits ?? throw new ArgumentException("Je Messkanal eine Grenzkurve angeben."), channel.Unit)).ToArray()
+            : [];
+
+    private static CurveEnvelope?[] CreateAbortEnvelopes(IReadOnlyList<TraceChannelDefinition> channels, SlopeLimits? slope, FormulaLimits? formula)
+        => channels.Select(channel => slope is null && formula is null && channel.AbortLimits is { } limits
+            ? new CurveEnvelope(limits, channel.Unit) : null).ToArray();
+
     private static SlopeSampleFilter[] CreateSlopeFilters(SlopeLimits? limits, int channelCount)
         => limits is null ? [] : Enumerable.Range(0, channelCount).Select(_ => new SlopeSampleFilter(limits)).ToArray();
 
@@ -381,18 +400,9 @@ internal sealed class EnvelopeRecording
 
     private TraceRecordingData CaptureSource(TraceEvaluation evaluation, bool stopped)
     {
-        var hardStop = EarlyStop is { HardLimit: true };
-        var sharedTimes = IndependentTimes ? null : RawTimes(0);
-        var channels = _channels.Select((channel, index) => new Waveform(channel.Name, channel.Unit, 0, _wallStart,
-            hardStop ? [.. _values[index], _hardStopValues![index]] : _values[index].ToArray(), sharedTimes ?? RawTimes(index))).ToArray();
+        var channels = CaptureRawChannels();
         var snapshot = new TraceRecordingSnapshot(
-            IndependentTimes ? TraceRecordingSnapshot.IndependentTimeAlgorithmVersion
-                : _channels.Any(channel => channel.UsesExtendedTrigger) ? TraceRecordingSnapshot.ExtendedTriggerAlgorithmVersion
-                : _hasSlopeTrigger ? TraceRecordingSnapshot.TriggerAlgorithmVersion : TraceRecordingSnapshot.CurrentAlgorithmVersion,
-            _channels.Select((channel, index) => new TraceReplayChannel(channel.Name, channel.Unit,
-                _envelopes.Length > index ? _envelopes[index].Freeze() : null, _abortEnvelopes[index]?.Freeze(),
-                channel.SafetyMinimum, channel.SafetyMaximum) { SlopeStartMinimum = channel.SlopeStartMinimum, SlopeStartFalling = channel.SlopeStartFalling,
-                    SlopeStartHysteresis = channel.SlopeStartHysteresis, SharedSlopeTrigger = channel.SharedSlopeTrigger }).ToArray(),
+            CaptureAlgorithmVersion(), CaptureReplayChannels(),
             _slope, _formula?.LowerSource, _formula?.UpperSource, _duration, _touchAllowed,
             _maxPoints, _maxGap, _minimumPoints, _minimumDuration, _target,
             _stopMargin is { Absolute: false } percent ? percent.Value : null,
@@ -401,6 +411,29 @@ internal sealed class EnvelopeRecording
             evaluation.Channels.Select(metadata => metadata with { OriginalTimes = [] }).ToArray()) { InvalidData = _faulted, IndependentTimes = IndependentTimes };
         return new(System.Text.Json.JsonSerializer.Serialize(snapshot), channels);
     }
+
+    private Waveform[] CaptureRawChannels()
+    {
+        var hardStop = EarlyStop is { HardLimit: true };
+        var sharedTimes = IndependentTimes ? null : RawTimes(0);
+        return _channels.Select((channel, index) => new Waveform(channel.Name, channel.Unit, 0, _wallStart,
+            hardStop ? [.. _values[index], _hardStopValues![index]] : _values[index].ToArray(),
+            sharedTimes ?? RawTimes(index))).ToArray();
+    }
+
+    private int CaptureAlgorithmVersion()
+        => IndependentTimes ? TraceRecordingSnapshot.IndependentTimeAlgorithmVersion
+            : _channels.Any(channel => channel.UsesExtendedTrigger) ? TraceRecordingSnapshot.ExtendedTriggerAlgorithmVersion
+            : _hasSlopeTrigger ? TraceRecordingSnapshot.TriggerAlgorithmVersion : TraceRecordingSnapshot.CurrentAlgorithmVersion;
+
+    private TraceReplayChannel[] CaptureReplayChannels()
+        => _channels.Select((channel, index) => new TraceReplayChannel(channel.Name, channel.Unit,
+            _envelopes.Length > index ? _envelopes[index].Freeze() : null, _abortEnvelopes[index]?.Freeze(),
+            channel.SafetyMinimum, channel.SafetyMaximum)
+        {
+            SlopeStartMinimum = channel.SlopeStartMinimum, SlopeStartFalling = channel.SlopeStartFalling,
+            SlopeStartHysteresis = channel.SlopeStartHysteresis, SharedSlopeTrigger = channel.SharedSlopeTrigger
+        }).ToArray();
 
     private double[] RawTimes(int channel) => EarlyStop is { HardLimit: true } stop
         ? [.. TimesFor(channel), _hardStopTimes?[channel] ?? stop.Time] : TimesFor(channel).ToArray();

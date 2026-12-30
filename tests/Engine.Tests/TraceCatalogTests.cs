@@ -35,8 +35,10 @@ public sealed class TraceCatalogTests
             timed.Remove(parameter.Name);
         }
 
+        Assert.Equal("false", timed[TraceBlocks.IndependentTimeParameter].Default);
+        Assert.NotNull(timed[TraceBlocks.IndependentTimeParameter].VisibleWhen);
         Assert.Equal(
-            new[] { TraceEndOptions.Parameter, TraceBlocks.ExitDutOnEndParameter, "ErgebnisZiel", "Intervall", "Messversuche", "Quelle", "Ressourcen", "Werte", TraceBlocks.ExitDutOnEarlyStopParameter }.Order(StringComparer.Ordinal),
+            new[] { TraceBlocks.IndependentTimeParameter, TraceEndOptions.Parameter, TraceBlocks.ExitDutOnEndParameter, "ErgebnisZiel", "Intervall", "Messversuche", "Quelle", "Ressourcen", "Werte", TraceBlocks.ExitDutOnEarlyStopParameter }.Order(StringComparer.Ordinal),
             timed.Keys.Order(StringComparer.Ordinal));
     }
 }
