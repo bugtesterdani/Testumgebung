@@ -379,8 +379,15 @@ internal sealed class TimedTraceAction : IStepAction
         _duration = settings.Duration ?? throw new BlockConfigurationException("Zeitgesteuerte Messung benötigt eine Dauer > 0.");
         if (!double.IsFinite(interval) || interval < 1e-7 || _duration > TimeSpan.MaxValue.TotalSeconds)
             throw new BlockConfigurationException("Endliche Dauer und Abfrageintervall >= 0,0000001 s angeben.");
-        if (Math.Ceiling(_duration / interval) + 1 > settings.Maximum)
-            throw new BlockConfigurationException("Abfragetakt und Dauer überschreiten das eingestellte Punktlimit.");
+        // In independent-time mode the first round may finish later than its earliest
+        // channel receipt. The next round starts no earlier than the completed round,
+        // so allow one additional round to cover the full duration on every channel.
+        // Trigger waiting can consume further points; its absolute point limit remains.
+        var requiredPoints = Math.Ceiling(_duration / interval) + (settings.IndependentTimes ? 2 : 1);
+        if (requiredPoints > settings.Maximum)
+            throw new BlockConfigurationException(settings.IndependentTimes
+                ? "Abfragetakt und Dauer einschließlich zusätzlicher Abdeckungsrunde überschreiten das eingestellte Punktlimit."
+                : "Abfragetakt und Dauer überschreiten das eingestellte Punktlimit.");
     }
     public async Task<StepOutcome> ExecuteAsync(IStepContext ctx)
     {

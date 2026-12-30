@@ -126,13 +126,31 @@ public sealed class ExtendedSoftwareTriggerTests
         var hardware = new HardwareRegistry().Bind("a", a, "u", parallelReadEndpoint: "serial:1")
             .Bind("b", b, "u", parallelReadEndpoint: independent ? "serial:2" : "serial:1");
         var step = CreateBlock();
+        step.Parameters["MaxPunkte"] = "4";
+        Assert.Empty(BlockCatalog.Default.Rebuild(step));
         var run = new TestRun(Test(Group("loop").Add(step)), new TestRunOptions { Clock = clock, Hardware = hardware });
         Assert.Equal(ResultRating.Pass, (await run.RunAsync().Within()).Rating);
         var waveform = Assert.IsType<WaveformSet>(Assert.Single(run.Steps("capture")).Value);
         var source = waveform.Recording!;
+        Assert.All(source.RawChannels, channel => Assert.Equal(4, channel.Count));
         Assert.Equal(0.02, source.RawChannels[0].TimeOf(0), 6);
         Assert.Equal(independent ? 0.06 : 0.08, source.RawChannels[1].TimeOf(0), 6);
         Assert.All(waveform.Channels.Where(wave => wave.Channel is "U" or "I"), wave => Assert.All(wave.Values, slope => Assert.Equal(1, slope, 6)));
+    }
+
+    [Fact]
+    public void Independent_time_requires_additional_point_budget_for_full_channel_coverage()
+    {
+        var step = CreateBlock();
+        step.Parameters["MaxPunkte"] = "3";
+        Assert.Contains(BlockCatalog.Default.Rebuild(step), diagnostic => diagnostic.Contains("Punktlimit"));
+        step.Parameters["MaxPunkte"] = "4";
+        Assert.Empty(BlockCatalog.Default.Rebuild(step));
+
+        // Conventional acquisition still accepts the original point limit.
+        step.Parameters[TraceBlocks.IndependentTimeParameter] = "false";
+        step.Parameters["MaxPunkte"] = "3";
+        Assert.Empty(BlockCatalog.Default.Rebuild(step));
     }
 
     [Theory]
