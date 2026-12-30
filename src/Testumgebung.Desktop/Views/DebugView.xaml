@@ -153,8 +153,14 @@
                     <Border Grid.Column="4" Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="Elternbewertung" FontWeight="SemiBold" />
-                            <TextBlock FontSize="24" FontWeight="Bold" Margin="0,8,0,0" Text="{Binding ParentRating, Converter={StaticResource RatingText}}"
-                                       Foreground="{aura:ThemeBrush ParentRating, Converter={StaticResource RatingBrush}}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Style="{StaticResource Icon}" FontSize="24" Margin="0,0,10,0"
+                                           Visibility="{DynamicResource AuraOnlyVisibility}"
+                                           Text="{Binding ParentRating, Converter={StaticResource RatingGlyph}}"
+                                           Foreground="{aura:ThemeBrush ParentRating, Converter={StaticResource RatingBrush}}" />
+                                <TextBlock FontSize="24" FontWeight="Bold" Text="{Binding ParentRating, Converter={StaticResource RatingText}}"
+                                           Foreground="{aura:ThemeBrush ParentRating, Converter={StaticResource RatingBrush}}" />
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>

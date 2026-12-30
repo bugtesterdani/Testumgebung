@@ -278,6 +278,11 @@ public partial class MainWindow : Window
             return;
         }
         Shell.NoteActivity();
+        if (AuraWorkspace.TryHandleAuraKey(args.Key, System.Windows.Input.Keyboard.Modifiers))
+        {
+            args.Handled = true;
+            return;
+        }
         if (args.Key != System.Windows.Input.Key.F1) return;
         args.Handled = true;
         ShowContextHelp();

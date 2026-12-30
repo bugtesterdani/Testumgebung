@@ -475,3 +475,22 @@ des Laufs. Der Sprung selbst ändert den Ablauf nicht.
 ## Navigation aus Prüfmeldungen, Versionsvergleich und Ablaufaufzeichnung
 
 Im Kontextmenü einer konkreten Prüfmeldung, einer Änderung im Release-Vergleich oder einer Zeile der Ablaufaufzeichnung steht **Im Ablaufeditor anzeigen** zur Verfügung, wenn die Knoten-ID und Herkunft bekannt sind. Bei entfernten Knoten verwendet der Vergleich die Vergleichsbasis; bei neuen und geänderten Knoten den gewählten Stand. Ein Doppelklick springt ebenfalls zum Knoten. Über das Kontextmenü können außerdem die Zeile und der Ablaufpfad kopiert werden. Der Flugschreiber nutzt die Lauf-Metadaten des Aufzeichnungskopfs. Allgemeine Meldungen und ältere Dateien ohne Herkunft bieten keinen Sprung an. Entwicklerrechte und Versionsprüfung gelten wie bei Protokoll und Ergebnissen.
+
+### Optional: Aura-Editor
+
+Aura ist eine rein sitzungsbezogene Darstellung (fünf Klicks auf das App-Logo
+innerhalb von drei Sekunden; „Aura beenden“ stellt die Normalansicht wieder her).
+In der Listenansicht stehen der Ablauf links, die vorhandenen Schrittfelder in
+der Mitte, gültige Variablennamen bzw. tatsächliche Debugwerte rechts und die
+Debugger-/Protokollwerkzeuge unten. Baum, Variablen und Debugdetails lassen sich
+einklappen. „Projekt & Suche“ öffnet die vollständige Projektleiste, einschließlich
+der Ablauf-Suche (Strg+F). „Schrittaktionen“ enthält die vorhandenen
+Bearbeitungs- und Haltepunktbefehle.
+
+**Strg+K** oder „+ Baustein“ öffnet die vorhandene filterbare Bausteinpalette,
+auch in der Block- und Knotenansicht. Die Einfüge- und Drag-and-Drop-Regeln
+bleiben unverändert. Die Debuggerbefehle F5, F10, F11 und Umschalt+F11 verwenden
+den aktuell ausgewählten Prüfplatz und die bestehenden Freigaben der Befehle.
+Im CodeBlocks-Bereich können Bibliothek und Schnittstelle eingeklappt werden,
+um mehr Platz für den Quelltext zu gewinnen. Rechte, Notabschaltung und
+Ausführungslogik sind unabhängig von der Darstellung unverändert.

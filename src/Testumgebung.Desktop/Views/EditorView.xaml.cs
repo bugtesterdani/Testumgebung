@@ -77,10 +77,11 @@ public partial class EditorView : UserControl
     public EditorView()
     {
         InitializeComponent();
+        InitializeAuraEditor();
         Loaded += (_, _) => { TrackBlockLayout(); TrackNavigation(); };
         Unloaded += (_, _) => { if (_navigationShell is not null) _navigationShell.EditorNodeRevealed -= OnNavigationReveal; _navigationShell = null; };
         DataContextChanged += (_, _) => TrackBlockLayout();
-        Unloaded += (_, _) => { if (_layoutEditor is not null) _layoutEditor.PropertyChanged -= OnBlockLayoutChanged; _layoutEditor = null; };
+        Unloaded += (_, _) => { if (_layoutEditor is not null) { _layoutEditor.PropertyChanged -= OnBlockLayoutChanged; _layoutEditor.Changed -= RefreshAuraVariables; } _layoutEditor = null; };
         // Strg+F: Suche (auch aus der Kartenliste)
         InputBindings.Add(new KeyBinding(new FocusSearchCommand(this), Key.F, ModifierKeys.Control));
     }
@@ -108,18 +109,24 @@ public partial class EditorView : UserControl
     private EditorViewModel? _layoutEditor;
     private void TrackBlockLayout()
     {
-        if (_layoutEditor is not null) _layoutEditor.PropertyChanged -= OnBlockLayoutChanged;
+        if (_layoutEditor is not null) { _layoutEditor.PropertyChanged -= OnBlockLayoutChanged; _layoutEditor.Changed -= RefreshAuraVariables; }
         _layoutEditor = Editor;
-        if (_layoutEditor is not null) _layoutEditor.PropertyChanged += OnBlockLayoutChanged;
+        if (_layoutEditor is not null) { _layoutEditor.PropertyChanged += OnBlockLayoutChanged; _layoutEditor.Changed += RefreshAuraVariables; }
         ApplyBlockLayout();
     }
     private void OnBlockLayoutChanged(object? sender, PropertyChangedEventArgs eventArgs)
-    { if (eventArgs.PropertyName is nameof(EditorViewModel.VisualBlocks) or nameof(EditorViewModel.GraphView) or nameof(EditorViewModel.Project)) ApplyBlockLayout(); }
+    {
+        if (eventArgs.PropertyName is nameof(EditorViewModel.VisualBlocks) or nameof(EditorViewModel.GraphView) or nameof(EditorViewModel.Project))
+            ApplyBlockLayout();
+        if (eventArgs.PropertyName is nameof(EditorViewModel.SelectedNode) or nameof(EditorViewModel.Project))
+            RefreshAuraVariables();
+    }
     private void ApplyBlockLayout()
     {
         var visibility = Editor is { VisualBlocks: true } or { GraphView: true } ? Visibility.Collapsed : Visibility.Visible;
         foreach (var panel in new FrameworkElement[] { PalettePanel, PropertiesPanel, PaletteSplitter, PropertiesSplitter }) panel.Visibility = visibility;
         ProjectInline.Content = null;
+        ApplyAuraEditorLayout();
     }
     // Texte markieren, Listen öffnen und Zahlen bearbeiten darf weder einen
     // Ablaufblock ziehen noch dessen Entf-/Strg+C-Befehle auslösen.
@@ -138,6 +145,7 @@ public partial class EditorView : UserControl
 
         public void Execute(object? parameter)
         {
+            view.OpenAuraProjectToolbar();
             view.SearchBox.Focus();
             view.SearchBox.SelectAll();
         }
@@ -168,7 +176,9 @@ public partial class EditorView : UserControl
         }
     }
 
-    private NodeContextLocation TreeContextLocation => Editor?.VisualBlocks == true ? NodeContextLocation.Block : NodeContextLocation.Baum;
+    private NodeContextLocation TreeContextLocation => Editor?.VisualBlocks == true ? NodeContextLocation.Block
+        : Testumgebung.Desktop.Themes.AuraState.Current.IsActive && DataContext is ShellViewModel { Page: ShellPage.Debug }
+            ? NodeContextLocation.Debug : NodeContextLocation.Baum;
 
     private void OnTreeContextMouse(object sender, MouseButtonEventArgs eventArgs)
     {
