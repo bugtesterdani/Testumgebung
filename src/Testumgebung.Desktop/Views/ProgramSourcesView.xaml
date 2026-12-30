@@ -1,5 +1,16 @@
 <UserControl x:Class="Testumgebung.Desktop.Views.ProgramSourcesView" Background="{DynamicResource AuraToneFFFFFF}"
- xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Testumgebung.Desktop.Controls">
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="clr-namespace:Testumgebung.Desktop.Controls" xmlns:aura="clr-namespace:Testumgebung.Desktop.Themes">
+ <UserControl.Resources>
+  <Style x:Key="SourceConfirmationCheckBox" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding IsActive, Source={x:Static aura:AuraState.Current}}" Value="True">
+     <Setter Property="ContentTemplate">
+      <Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></Setter.Value>
+     </Setter>
+    </DataTrigger>
+   </Style.Triggers>
+  </Style>
+ </UserControl.Resources>
  <DockPanel>
   <DockPanel DockPanel.Dock="Top" Visibility="{DynamicResource AuraOnlyVisibility}" Margin="8">
    <Button DockPanel.Dock="Right" Content="Notabschaltung auslösen" Background="#B42318" Foreground="White"
@@ -15,8 +26,8 @@
   <TextBlock Text="{Binding SchemaText}" TextWrapping="Wrap"/>
   <WrapPanel><Button Content="Neu laden" Command="{Binding RefreshCommand}" Style="{StaticResource ToolButton}"/>
    <Button Content="Datenbank auf Programmkatalog v1 aktualisieren" Command="{Binding UpgradeCommand}" Style="{StaticResource ToolButton}"/></WrapPanel>
-  <CheckBox Content="Alle verbundenen Plätze sind in Wartung; kompatible Software ist ausgerollt." IsChecked="{Binding MaintenanceConfirmed}"/>
-  <CheckBox Content="Aktuelle Datenbanksicherung ist vorhanden." IsChecked="{Binding BackupConfirmed}"/>
+  <CheckBox Style="{StaticResource SourceConfirmationCheckBox}" Content="Alle verbundenen Plätze sind in Wartung; kompatible Software ist ausgerollt." IsChecked="{Binding MaintenanceConfirmed}"/>
+  <CheckBox Style="{StaticResource SourceConfirmationCheckBox}" Content="Aktuelle Datenbanksicherung ist vorhanden." IsChecked="{Binding BackupConfirmed}"/>
   <TextBlock Text="Die Aktualisierung ergänzt ausschließlich den Programmkatalog. Verbundene Fremdrechner können hier nicht automatisch auf laufende Prüfungen geprüft werden." TextWrapping="Wrap" Style="{StaticResource Caption}"/>
   <Separator Margin="0,8"/>
   <ComboBox ItemsSource="{Binding Sources}" DisplayMemberPath="Title" SelectedItem="{Binding Selected}" ToolTip="Gespeicherte Programmquelle"/>
@@ -56,7 +67,7 @@
   <TextBlock Text="Platzzuordnung &amp; Standardprogramm" FontWeight="SemiBold"/>
   <TextBlock Text="{Binding ComputerName}"/>
   <ComboBox ItemsSource="{Binding StationNames}" SelectedItem="{Binding StationName}" ToolTip="Prüfplatz"/>
-  <CheckBox Content="Neueste Freigabe der ausgewählten Quelle automatisch übernehmen" IsChecked="{Binding AutoUpdate}"/>
+  <CheckBox Style="{StaticResource SourceConfirmationCheckBox}" Content="Neueste Freigabe der ausgewählten Quelle automatisch übernehmen" IsChecked="{Binding AutoUpdate}"/>
   <TextBlock Text="Freigegebene Version (für Festsetzung oder Standard)"/>
   <ComboBox ItemsSource="{Binding Versions}" DisplayMemberPath="SourceTitle" SelectedItem="{Binding SelectedVersion}"/>
   <WrapPanel>

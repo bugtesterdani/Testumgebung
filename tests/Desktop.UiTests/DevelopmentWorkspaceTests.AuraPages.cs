@@ -38,7 +38,8 @@ public sealed partial class DevelopmentWorkspaceTests
         sourceRefresh.GetAwaiter().GetResult();
         VerifyAuraPage<ReleasesView>(window, dispatcher, activate, deactivate, output, visualDifferences, ShellPage.Releases, "23-releases",
             [releases.CreateDraftCommand, releases.ReleaseCommand, releases.LoadInEditorCommand]);
-        VerifyAuraSources(window, dispatcher, activate, deactivate, output, releases.Sources, visualDifferences);
+        try { VerifyAuraSources(window, dispatcher, activate, deactivate, output, releases.Sources, visualDifferences); }
+        catch (Xunit.Sdk.XunitException failure) { visualDifferences.Add("Programmquellen: " + failure.Message); }
 
         var resultFolder = Assert.IsType<ResultFileStore>(shell.Results.Files).Folder;
         var reportsFolder = Path.Combine(resultFolder, "aura-statistik");
@@ -83,6 +84,7 @@ public sealed partial class DevelopmentWorkspaceTests
                     Assert.Equal(1, bar.Value);
                 });
         }
+        catch (Xunit.Sdk.XunitException failure) { visualDifferences.Add("Ergebnis-/Statistik-Testdaten: " + failure.Message); }
         finally
         {
             shell.Results.SelectedFile = null;
@@ -103,7 +105,7 @@ public sealed partial class DevelopmentWorkspaceTests
         deactivate();
         shell.Login();
         Wait(() => shell.IsDeveloper, dispatcher);
-        Assert.Empty(visualDifferences);
+        if (visualDifferences.Count > 0) throw new Xunit.Sdk.XunitException(string.Join(Environment.NewLine, visualDifferences));
     }
 
     private static string[] WriteAuraResultFixtures(string resultFolder, string reportsFolder)
@@ -157,6 +159,13 @@ public sealed partial class DevelopmentWorkspaceTests
     private static void VerifyAuraPage<T>(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output,
         List<string> visualDifferences, ShellPage page, string name, ICommand[] commands, Action<T>? additional = null) where T : UserControl
     {
+        try { VerifyAuraPageCore(window, dispatcher, activate, deactivate, output, visualDifferences, page, name, commands, additional); }
+        catch (Xunit.Sdk.XunitException failure) { visualDifferences.Add(page + ": " + failure.Message); }
+    }
+
+    private static void VerifyAuraPageCore<T>(MainWindow window, Dispatcher dispatcher, Action activate, Action deactivate, string output,
+        List<string> visualDifferences, ShellPage page, string name, ICommand[] commands, Action<T>? additional = null) where T : UserControl
+    {
         window.Shell.Page = page;
         Sta.Flush(dispatcher);
         Assert.Equal(page, window.Shell.Page);
@@ -173,8 +182,9 @@ public sealed partial class DevelopmentWorkspaceTests
             Assert.Equal(page, window.Shell.Page);
             Assert.All(commands, command => Assert.Contains(Descendants(view).OfType<Button>(), button => ReferenceEquals(command, button.Command)));
             Assert.Contains(Descendants(window).OfType<Button>(), button => button.IsVisible && ReferenceEquals(button.Command, window.Shell.TriggerEmergencyCommand));
-            additional?.Invoke(view);
             RenderAura(window, dispatcher, output, name + "-aura");
+            CaptureMinimumPageBitmap(window, dispatcher, output, name + "-aura-1200x700");
+            additional?.Invoke(view);
             VerifyAuraPaneButtons(view, dispatcher);
         }
         finally { deactivate(); }
@@ -248,6 +258,7 @@ public sealed partial class DevelopmentWorkspaceTests
                 Assert.Contains(Descendants(view).OfType<Button>(), button => ReferenceEquals(button.Command, sources.SaveAssignmentCommand));
                 Assert.Contains(Descendants(view).OfType<Button>(), button => button.IsVisible && ReferenceEquals(button.Command, owner.Shell.TriggerEmergencyCommand));
                 CapturePageBitmap(host, dispatcher, output, "24-programmquellen-aura");
+                CaptureMinimumPageBitmap(host, dispatcher, output, "24-programmquellen-aura-1200x700");
             }
             finally { deactivate(); }
             var restored = CaptureAuraPage(host, dispatcher, output, "24-programmquellen-normal-nachher");
@@ -268,11 +279,19 @@ public sealed partial class DevelopmentWorkspaceTests
                 var dialog = owner.OwnedWindows.OfType<Window>().Single(window => window.Title == "Programmquellen & Versionen");
                 try
                 {
-                    Assert.Equal(1180, dialog.Width);
-                    Assert.Equal(700, dialog.Height);
+                    // WPF can reduce a requested window size on a smaller desktop
+                    // (the CI runner clamps 1180 to 1044). Tests must exercise
+                    // the visible dialog at that actual size, not assume a monitor.
+                    Assert.InRange(dialog.ActualWidth, dialog.MinWidth, 1180d);
+                    Assert.InRange(dialog.ActualHeight, dialog.MinHeight, 700d);
+                    if (SystemParameters.WorkArea.Width >= 1180) Assert.Equal(1180, dialog.ActualWidth);
+                    if (SystemParameters.WorkArea.Height >= 700) Assert.Equal(700, dialog.ActualHeight);
                     var panel = Assert.IsType<ProgramSourcesView>(dialog.Content);
                     Assert.Same(sources, panel.DataContext);
                     Assert.Contains(Descendants(panel).OfType<Button>(), button => button.IsVisible && ReferenceEquals(button.Command, owner.Shell.TriggerEmergencyCommand));
+                    VerifyAuraColumns(panel, "SourcesColumns", dispatcher);
+                    var confirmation = Assert.Single(Descendants(panel).OfType<CheckBox>(), box => Equals(box.Content, "Alle verbundenen Plätze sind in Wartung; kompatible Software ist ausgerollt."));
+                    Assert.Contains(Descendants(confirmation).OfType<TextBlock>(), text => text.TextWrapping == TextWrapping.Wrap);
                     CapturePageBitmap(dialog, dispatcher, output, "24-programmquellen-dialog-aura");
                 }
                 catch (Exception error) { failure = error; }
@@ -289,26 +308,71 @@ public sealed partial class DevelopmentWorkspaceTests
     {
         CapturePageBitmap(window, dispatcher, output, name + "-original");
         var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
-        // Keep the unmodified product raster above. In the exact additional raster,
-        // snap the WPF layout and borders to whole pixels as well as glyphs:
-        // DataGrid star-column remeasurement can otherwise change fractional header
-        // edge coverage after a resize (20 edge pixels in the Release audit table).
-        // No masks, thresholds, or skipped pixels are used in either comparison.
-        Assert.Same(DependencyProperty.UnsetValue, content.ReadLocalValue(FrameworkElement.UseLayoutRoundingProperty));
-        Assert.Same(DependencyProperty.UnsetValue, content.ReadLocalValue(UIElement.SnapsToDevicePixelsProperty));
-        content.UseLayoutRounding = true;
-        content.SnapsToDevicePixels = true;
-        TextOptions.SetTextFormattingMode(content, TextFormattingMode.Display);
-        TextOptions.SetTextRenderingMode(content, TextRenderingMode.Aliased);
-        TextOptions.SetTextHintingMode(content, TextHintingMode.Fixed);
-        try { return CapturePageBitmap(window, dispatcher, output, name); }
+        // Save the native raster separately. The additional exact capture
+        // normalizes WPF's renderer (including per-template edge and glyph
+        // rendering) and requests a complete fresh layout. The Release audit
+        // header and the Git ComboBox otherwise retain fractional edge/glyph
+        // cache differences from the previous theme. No pixels are masked.
+        var visuals = Descendants(content).OfType<FrameworkElement>().Prepend(content)
+            .Where(element => element.IsVisible).Distinct().ToArray();
+        var localValues = new List<(DependencyObject Element, DependencyProperty Property)>();
+        void SetCaptureValue(DependencyObject element, DependencyProperty property, object value)
+        {
+            if (element.ReadLocalValue(property) != DependencyProperty.UnsetValue) return;
+            element.SetValue(property, value);
+            localValues.Add((element, property));
+        }
+        try
+        {
+            foreach (var visual in visuals)
+            {
+                SetCaptureValue(visual, FrameworkElement.UseLayoutRoundingProperty, true);
+                SetCaptureValue(visual, UIElement.SnapsToDevicePixelsProperty, true);
+                SetCaptureValue(visual, RenderOptions.EdgeModeProperty, EdgeMode.Aliased);
+                SetCaptureValue(visual, TextOptions.TextFormattingModeProperty, TextFormattingMode.Display);
+                SetCaptureValue(visual, TextOptions.TextRenderingModeProperty, TextRenderingMode.Aliased);
+                SetCaptureValue(visual, TextOptions.TextHintingModeProperty, TextHintingMode.Fixed);
+                visual.InvalidateMeasure();
+                visual.InvalidateArrange();
+                visual.InvalidateVisual();
+            }
+            Sta.Flush(dispatcher);
+            return CaptureMinimumPageBitmap(window, dispatcher, output, name);
+        }
         finally
         {
-            content.ClearValue(TextOptions.TextFormattingModeProperty);
-            content.ClearValue(TextOptions.TextRenderingModeProperty);
-            content.ClearValue(TextOptions.TextHintingModeProperty);
-            content.ClearValue(FrameworkElement.UseLayoutRoundingProperty);
-            content.ClearValue(UIElement.SnapsToDevicePixelsProperty);
+            foreach (var (element, property) in Enumerable.Reverse(localValues)) element.ClearValue(property);
+            Sta.Flush(dispatcher);
+        }
+    }
+
+    private static byte[] CaptureMinimumPageBitmap(Window window, Dispatcher dispatcher, string output, string name)
+    {
+        // Lay out the same live controls at the exact acceptance resolution,
+        // independently of the size imposed by the runner's desktop. Preserve
+        // the native-sized screenshot too, and restore the host's layout.
+        var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
+        const int width = 1200, height = 700;
+        try
+        {
+            var size = new Size(width, height);
+            content.Measure(size);
+            content.Arrange(new Rect(size));
+            Assert.Equal((double)width, content.ActualWidth);
+            Assert.Equal((double)height, content.ActualHeight);
+            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(content);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(Path.Combine(output, name + ".png"))) encoder.Save(stream);
+            var pixels = new byte[width * height * 4]; bitmap.CopyPixels(pixels, width * 4, 0);
+            return pixels;
+        }
+        finally
+        {
+            content.InvalidateMeasure();
+            content.InvalidateArrange();
+            window.InvalidateMeasure();
+            window.UpdateLayout();
             Sta.Flush(dispatcher);
         }
     }
