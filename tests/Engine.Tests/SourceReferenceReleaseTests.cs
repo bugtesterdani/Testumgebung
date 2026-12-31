@@ -90,6 +90,13 @@ public sealed class SourceReferenceReleaseTests : IDisposable
         provider.Available = true;
         Assert.True((await Restart(service, provider).OpenAsync(draft)).IsIntact); // repair cache from exact source
         await Assert.ThrowsAsync<ReleasePackageException>(() => service.OpenAsync(draft with { PackageSha256 = new string('0', 64) }));
+        Assert.All(await service.ReviewAsync(draft, Actor), check => Assert.True(check.Passed, check.Detail));
+        var reviewed = Assert.Single(await service.ListAsync());
+        var released = await service.ReleaseAsync(reviewed, Actor, true);
+        Assert.Equal(ReleaseState.Released, released.State);
+        Assert.Equal(bytes, await service.Store.GetPackageAsync(released.ReleaseId));
+        Assert.Equal(draft.PackageSha256, released.PackageSha256);
+        Assert.Null(AuditChain.Verify(await service.Store.ReadAuditAsync()));
     }
 
     [Fact]
@@ -107,6 +114,9 @@ public sealed class SourceReferenceReleaseTests : IDisposable
         var reference = ReleasePackage.ToReference(full);
         using (var zip = new ZipArchive(new MemoryStream(reference)))
             Assert.Equal(new[] { "manifest.json", "runtime.json" }, zip.Entries.Select(entry => entry.FullName));
+        var info = new ReleaseInfo("runtime-reference", project.Definition.Name, project.Definition.Version,
+            ReleaseState.Draft, ReleasePackage.Sha256(reference), reference.LongLength, Actor.User, DateTimeOffset.UnixEpoch, Source: snapshot.Version);
+        ReleasePackage.ValidateForSqlStorage(info, reference);
         var opened = ReleasePackage.OpenReferenced(reference, full);
         Assert.Equal(environment.Components, opened.Environment!.Components);
         project.Definition.Library.Single().Source = "return 999;";
@@ -142,6 +152,48 @@ public sealed class SourceReferenceReleaseTests : IDisposable
     }
 
     [SqliteFact]
+    public async Task Sql_write_boundary_rejects_embedded_remote_packages_and_disguised_reference_payloads()
+    {
+        var database = new SqlRunDatabase(NativeSqliteFactory.Instance, $"Data Source={Path.Combine(_root, "guard.db")}", new SqliteDialect());
+        var sql = new SqlReleaseStore(database);
+        var (folderService, _, source) = Setup(new FolderReleaseStore(Path.Combine(_root, "guard-folder")));
+        var original = await folderService.CreateRemoteDraftAsync(source, null, "guard", Actor);
+        var embedded = await folderService.Store.GetPackageAsync(original.ReleaseId);
+        var audit = new AuditDraft(DateTimeOffset.UtcNow, Actor.User, "draft", "guard", original.ReleaseId);
+
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(original, embedded, audit));
+        // A caller cannot hide a remote package merely by omitting the source field on the ReleaseInfo.
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(original with { Source = null }, embedded, audit));
+        var reference = ReleasePackage.ToReference(embedded);
+        var info = original with { PackageSha256 = ReleasePackage.Sha256(reference), PackageSize = reference.LongLength };
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(info with { Source = original.Source! with { Revision = "different" } }, reference, audit));
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(info with { PackageSha256 = new string('0', 64) }, reference, audit));
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(info with { PackageSize = 1 }, reference, audit));
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(info with { Version = "falsified" }, reference, audit));
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(info with { ProjectName = "falsified" }, reference, audit));
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(info with { Source = null }, reference, audit));
+        await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(info, [1, 2, 3], audit));
+
+        foreach (var name in new[] { "projekt.tproj.json", "source.zip", "code/secret.py", "manifest.json", "runtime.json/extra" })
+        {
+            using var stream = new MemoryStream();
+            stream.Write(reference);
+            stream.Position = 0;
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true))
+            using (var writer = new StreamWriter(zip.CreateEntry(name).Open()))
+                writer.Write(Secret);
+            var contents = stream.ToArray();
+            var disguised = info with { PackageSha256 = ReleasePackage.Sha256(contents), PackageSize = contents.LongLength };
+            await Assert.ThrowsAsync<ReleasePackageException>(() => sql.CreateAsync(disguised, contents, audit));
+        }
+        Assert.Empty(await sql.ListAsync());
+        Assert.Empty(await sql.ReadAuditAsync());
+        await sql.CreateAsync(info, reference, audit);
+        Assert.Equal(reference, await sql.GetPackageAsync(info.ReleaseId));
+        Assert.Equal(original.Source, Assert.Single(await sql.ListAsync()).Source);
+    }
+
+    [SqliteFact]
     public async Task Legacy_embedded_and_unversioned_sql_releases_remain_readable()
     {
         var database = new SqlRunDatabase(NativeSqliteFactory.Instance, $"Data Source={Path.Combine(_root, "sql.db")}", new SqliteDialect());
@@ -150,7 +202,33 @@ public sealed class SourceReferenceReleaseTests : IDisposable
         var (legacyService, _, _) = Setup(new FolderReleaseStore(Path.Combine(_root, "legacy")));
         var legacy = await legacyService.CreateRemoteDraftAsync(source, null, "old", Actor);
         var embedded = await legacyService.Store.GetPackageAsync(legacy.ReleaseId);
-        await sql.CreateAsync(legacy, embedded, new AuditDraft(DateTimeOffset.UtcNow, Actor.User, "legacy", "import"));
+        // Seed an existing pre-guard row directly, rather than weakening the
+        // new INSERT contract. No production migration/rewriting is performed.
+        await database.TestConnectionAsync(default);
+        await using (var connection = NativeSqliteFactory.Instance.CreateConnection()!)
+        {
+            connection.ConnectionString = $"Data Source={Path.Combine(_root, "sql.db")}";
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                INSERT INTO tu_releases (release_id, project_name, version, state, package, package_sha256, package_size, created_by, created_utc)
+                VALUES (@id, @name, @version, @state, @package, @sha, @size, @by, @at)
+                """;
+            foreach (var (name, value) in new (string Name, object Value)[]
+            {
+                ("@id", legacy.ReleaseId), ("@name", legacy.ProjectName), ("@version", legacy.Version),
+                ("@state", ReleaseStateText.Code(legacy.State)), ("@package", embedded),
+                ("@sha", legacy.PackageSha256), ("@size", embedded.LongLength), ("@by", legacy.CreatedBy),
+                ("@at", legacy.CreatedAt.UtcTicks)
+            })
+            {
+                var parameter = command.CreateParameter();
+                parameter.ParameterName = name;
+                parameter.Value = value;
+                command.Parameters.Add(parameter);
+            }
+            await command.ExecuteNonQueryAsync();
+        }
         provider.Available = false;
         Assert.True((await service.OpenAsync(legacy)).IsIntact);
         Assert.Null(ReleasePackage.ReadReference(embedded));

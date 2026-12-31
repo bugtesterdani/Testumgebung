@@ -67,7 +67,9 @@ public sealed class SqlReleaseStore(SqlRunDatabase database) : IReleaseStore
     }
 
     public Task CreateAsync(ReleaseInfo info, byte[] package, AuditDraft audit, CancellationToken cancellationToken = default)
-        => InTransaction(async writer =>
+    {
+        ReleasePackage.ValidateForSqlStorage(info, package);
+        return InTransaction(async writer =>
         {
             if (await writer.ScalarAsync("SELECT COUNT(*) FROM tu_releases WHERE project_name = @p AND version = @v",
                     ("p", info.ProjectName), ("v", info.Version)).ConfigureAwait(false) > 0)
@@ -83,6 +85,7 @@ public sealed class SqlReleaseStore(SqlRunDatabase database) : IReleaseStore
             await AppendAsync(writer, audit).ConfigureAwait(false);
             return true;
         }, cancellationToken);
+    }
 
     public Task<bool> TransitionAsync(ReleaseTransition t, AuditDraft audit, CancellationToken cancellationToken = default)
         => InTransaction(async writer =>
